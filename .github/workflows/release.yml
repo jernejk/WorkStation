@@ -1,0 +1,110 @@
+# Builds a WorkStation release when desktop/publish-github.ps1 pushes its tag (v<version>) and leaves it as a draft:
+# the installer, the changelog PDF, the diagnostics script, and what Update now reads (latest.json, manifest.json,
+# files.zip and files-from-<previous>.zip, made by desktop/release.py against the last published release).
+# Publish the draft and every WorkStation finds it within a day (saw/updates.py reads releases/latest).
+# Re-running a failed run replaces its draft; a published release is never replaced.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  PG_VERSION: "16.14-1"
+
+jobs:
+  release:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the tag matches the version
+        id: version
+        run: |
+          # actions/checkout leaves the tag lightweight; fetch it again for its message ("full: true").
+          git fetch --force origin "+refs/tags/${env:TAG}:refs/tags/${env:TAG}"
+          $version = (Select-String saw/__init__.py -Pattern 'APP_VERSION\s*=\s*"([^"]+)"').Matches[0].Groups[1].Value
+          if ("v$version" -ne $env:TAG) { throw "The tag is $env:TAG but saw/__init__.py says $version." }
+          $full = [bool]@(git tag -l --format='%(contents)' $env:TAG | Where-Object { $_ -match '^full:\s*true\s*$' }).Count
+          "version=$version" >> $env:GITHUB_OUTPUT
+          "full=$full" >> $env:GITHUB_OUTPUT
+          Write-Output "WorkStation $version$(if ($full) { ', needs the installer' })"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Cache the Postgres download
+        uses: actions/cache@v4
+        with:
+          path: ~/AppData/Local/WorkStation-build/postgresql-${{ env.PG_VERSION }}-windows-x64-binaries.zip
+          key: postgres-${{ env.PG_VERSION }}
+
+      - name: Inno Setup
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
+            choco install innosetup --no-progress -y
+            if ($LASTEXITCODE) { throw "Couldn't install Inno Setup" }
+          }
+
+      - name: Build the app and installer
+        run: ./desktop/build.ps1 -Installer -PgVersion $env:PG_VERSION -Python python
+
+      - name: Pack for Update now
+        id: pack
+        run: |
+          $v = "${{ steps.version.outputs.version }}"
+          New-Item -ItemType Directory out, previous | Out-Null
+          # The last published release: a WorkStation on it downloads only files-from-<it>.zip.
+          $prev = gh release list --repo $env:GITHUB_REPOSITORY --exclude-drafts --exclude-pre-releases --limit 1 --json tagName --jq '.[0].tagName'
+          if ($LASTEXITCODE) { throw "Couldn't list the releases" }
+          $packArgs = @()
+          if ($prev) {
+            gh release download $prev --repo $env:GITHUB_REPOSITORY --pattern manifest.json --dir previous
+            if ($LASTEXITCODE) { throw "Couldn't download $prev's manifest.json" }
+            $packArgs = @("--previous", "previous/manifest.json")
+          }
+          python desktop/release.py pack desktop/dist/WorkStation out @packArgs | Set-Content packs.json
+          if ($LASTEXITCODE) { throw "Couldn't pack the release" }
+          Get-Content packs.json
+          $latestArgs = @()
+          if ("${{ steps.version.outputs.full }}" -eq "True") { $latestArgs += "--full" }
+          python desktop/release.py latest $v "desktop/dist/WorkStation-Setup-$v.exe" packs.json out/latest.json @latestArgs
+          if ($LASTEXITCODE) { throw "Couldn't write latest.json" }
+          $latest = Get-Content out/latest.json -Raw | ConvertFrom-Json
+          Set-Content notes.md $latest.notes
+          "title=WorkStation $($latest.title)" >> $env:GITHUB_OUTPUT
+
+      - name: Draft the release
+        env:
+          TITLE: ${{ steps.pack.outputs.title }}
+        run: |
+          $v = "${{ steps.version.outputs.version }}"
+          $draft = gh release view $env:TAG --repo $env:GITHUB_REPOSITORY --json isDraft --jq .isDraft 2>$null
+          if ($draft -eq "true") { gh release delete $env:TAG --repo $env:GITHUB_REPOSITORY --yes }
+          elseif ($draft) { throw "$env:TAG is already published." }
+          $global:LASTEXITCODE = 0
+          $assets = @("desktop/dist/WorkStation-Setup-$v.exe", "desktop/dist/WorkStation-Changelog.pdf",
+                      "scripts/collect-diagnostics.ps1") + (Get-ChildItem out -File).FullName
+          gh release create $env:TAG --repo $env:GITHUB_REPOSITORY --draft --verify-tag `
+            --title $env:TITLE --notes-file notes.md @assets
+          if ($LASTEXITCODE) { throw "Couldn't create the release" }

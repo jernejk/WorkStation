@@ -1,0 +1,25 @@
+# Example only. Copy to exclusions.yaml (gitignored) and adjust.
+drop:                          # never stored
+  subject_prefixes_server: []  # excluded by Graph before download, e.g. 'Calendar update for '
+  subject_patterns:
+    - '\[SEC=(OFFICIAL|PROTECTED|SECRET)'
+  body_patterns:
+    - '\[SEC=(OFFICIAL|PROTECTED|SECRET)'
+  sender_domains: []           # e.g. a client whose content must never be stored
+  addresses: []                # e.g. a calendar-forwarding address
+  personal_domains: []         # messages only to/from these domains are treated as personal
+  personal_addresses: []       # people from my personal life on work accounts (also settable in the portal)
+automated:                     # stored as metadata only (no body), hidden by default
+  sender_patterns:
+    - 'no-?reply'
+    - 'donotreply'
+    - 'notifications?[_@.]'
+    - 'mailer@'
+    - 'quarantine@'
+  subject_patterns:
+    - '^Automatic reply:'
+    - '^(Accepted|Declined|Tentative|Canceled|Cancelled):'
+personal_calendar:             # solo calendar blocks shown only as "Private appointment"
+  subject_patterns:
+    - 'school'
+    - 'doctor|dentist|telehealth'

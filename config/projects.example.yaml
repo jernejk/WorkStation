@@ -1,0 +1,22 @@
+# Example only: never loaded itself (#129). Copy to projects.yaml (gitignored) to seed clients and topics on
+# first run only; after that, manage them in Settings.
+# Clients: who the work is for. Matched by participant email domains (strong) or names in text.
+clients:
+  - name: Contoso
+    domains: [contoso.com]
+    keywords: [contoso]
+  - name: Fabrikam
+    domains: [fabrikam.com]
+# Topics: what the work is about. kind: engagement | opportunity | theme | event | internal.
+# A conversation gets one main topic (a client's own topics are preferred); themes are tags.
+projects:
+  - name: Contoso Copilot rollout
+    kind: engagement
+    client: Contoso
+  - name: Fabrikam governance
+    kind: opportunity
+    client: Fabrikam
+    keywords: [governance framework]
+  - name: Agent 365
+    kind: theme
+    keywords: [agent 365, agent365]

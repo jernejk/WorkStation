@@ -1,0 +1,41 @@
+{
+  "manifest_version": 3,
+  "name": "WorkStation: Copilot",
+  "version": "1.7.0",
+  "description": "Sends your Microsoft 365 Copilot Cowork credits (numbers only) and the titles of your Copilot Chat and Cowork sessions (never prompts or answers) to WorkStation on this machine.",
+  "content_scripts": [
+    {
+      "matches": [
+        "https://copilot.cloud.microsoft/*",
+        "https://m365.cloud.microsoft/*"
+      ],
+      "js": [
+        "page.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": [
+        "https://copilot.cloud.microsoft/*",
+        "https://m365.cloud.microsoft/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "run_at": "document_start"
+    }
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "host_permissions": [
+    "http://127.0.0.1:8015/*",
+    "http://127.0.0.1:8010/*"
+  ],
+  "icons": {
+    "16": "icon-16.png",
+    "48": "icon-48.png",
+    "128": "icon-128.png"
+  }
+}

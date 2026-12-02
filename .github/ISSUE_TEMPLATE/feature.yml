@@ -1,0 +1,21 @@
+name: Feature idea
+description: Suggest something WorkStation could do, or do better.
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What's hard, slow or missing today? A real example helps (with names and content made up).
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help
+      description: How you'd like WorkStation to handle it. Rough is fine.
+  - type: textarea
+    id: else
+    attributes:
+      label: Anything else
+      description: Workarounds you use now, or how you'd know it's working.

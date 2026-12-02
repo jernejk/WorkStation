@@ -1,0 +1,20 @@
+.env
+.env.*
+!.env.example
+*.local
+*.url
+config/projects.yaml
+config/exclusions.yaml
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+frontend/node_modules/
+frontend/dist/
+*.tsbuildinfo
+desktop/dist/
+desktop/build/
+*.egg-info/
+# SQLite files left by tests (tests/test_actions.py)
+*.db
+*.db-journal

@@ -1,0 +1,49 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+html, body, #root { height: 100%; }
+/* Native scrollbars and form controls follow the theme. */
+html.dark { color-scheme: dark; }
+
+body {
+  @apply bg-slate-50 text-slate-900 antialiased dark:bg-slate-900 dark:text-slate-100;
+}
+
+@layer components {
+  /* Cards lift off the page: a soft drop shadow, and in dark mode a faint top highlight so edges read. */
+  .card {
+    @apply rounded-xl border border-slate-200 bg-white dark:border-slate-600/60 dark:bg-slate-800;
+    box-shadow: 0 1px 2px rgb(15 23 42 / 0.06), 0 6px 16px -4px rgb(15 23 42 / 0.10);
+  }
+  .dark .card {
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.09), 0 1px 2px rgb(0 0 0 / 0.6), 0 12px 32px -8px rgb(0 0 0 / 0.85);
+  }
+  /* A card inside a card stays flat. */
+  .card .card,
+  .dark .card .card {
+    box-shadow: none;
+  }
+  .input {
+    @apply w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500;
+  }
+  .btn-primary {
+    @apply rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-60;
+  }
+  .btn-secondary {
+    @apply rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-700;
+  }
+  .muted { @apply text-slate-500 dark:text-slate-400; }
+  .eyebrow { @apply text-xs uppercase tracking-wide text-slate-400; }
+  /* Long-form text: comfortable line length and spacing. */
+  .reading { @apply max-w-[75ch] leading-relaxed; }
+}
+
+/* Waiting: each status line, fact or tip fades in (not when the person prefers less motion). */
+@keyframes fadein {
+  from { opacity: 0; transform: translateY(2px); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  [class*="animate-[fadein"] { animation: none !important; }
+}

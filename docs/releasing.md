@@ -1,0 +1,69 @@
+# Releasing WorkStation
+
+WorkStation is worked on in a private Gitea repo. GitHub (`loryanstrant/WorkStation`) gets one commit per release:
+the source at that version, without the history. GitHub Actions builds each release from that commit, so the
+installer is built from public source (which code signing needs).
+
+## Once per computer
+
+- **Git and the GitHub CLI**, signed in with permission to push workflow files:
+  `gh auth login`, then `gh auth refresh -h github.com -s workflow`.
+- **gitleaks**: `winget install Gitleaks.Gitleaks`, or `gitleaks.exe` in `%LOCALAPPDATA%\WorkStation-build`.
+- **The deny-list**: `%LOCALAPPDATA%\WorkStation-build\public-denylist.txt`, outside the repo because it names the
+  real organisations, people and tenants that must never be published. One regular expression per line, matched
+  case-insensitively; start a line with `case:` to match it as written, and `#` for a comment. Without it nothing
+  is published.
+
+## Each release
+
+1. On Gitea, merge a PR that sets the version in `saw/__init__.py` and gives it a numbered section in
+   `CHANGELOG.md` (with its highlights in `saw/data/whats_new.md`).
+2. Make and check the snapshot without publishing anything:
+
+   ```powershell
+   .\desktop\publish-github.ps1 -WhatIf
+   ```
+
+   It takes Gitea's `main`, checks it against the deny-list (`desktop\public_check.py`) and gitleaks, and lists the
+   images and other binary files that are new or changed since the last release. Neither check can read those, so
+   look at each one.
+3. Publish it:
+
+   ```powershell
+   .\desktop\publish-github.ps1          # add -Full if this version needs the installer rather than Update now
+   ```
+
+   After you confirm, it pushes the commit and the tag `v<version>` to GitHub together, and tags the same commit on
+   Gitea.
+4. The tag starts the **Release** workflow (`.github/workflows/release.yml`). It builds the app and installer on
+   Windows, then runs `desktop/release.py pack` against the last published release's `manifest.json` and
+   `release.py latest`. It leaves a **draft** release with:
+   - the installer
+   - the changelog PDF
+   - `collect-diagnostics.ps1`
+   - Update now's files: `latest.json`, `manifest.json`, `files.zip` and `files-from-<previous>.zip`
+5. Check the draft, then **Publish release**. Every WorkStation finds it within a day: each one reads
+   `releases/latest/download/latest.json`, which skips drafts and pre-releases.
+
+If the workflow fails, fix the cause and re-run it from the Actions tab: it replaces its own draft, never a
+published release. Fixing the source itself means a new version.
+
+## The bridge release (once)
+
+WorkStation 0.8.0 and earlier check a SharePoint folder, not GitHub. The first version released on GitHub also goes
+to that folder, once, so those copies update to a version that checks GitHub from then on:
+
+```powershell
+git checkout v<version>
+.\desktop\build.ps1 -Installer
+.\desktop\publish.ps1 -Folder "<the synced SharePoint folder>"
+```
+
+The bridge build is made on this computer, so a few of its files can differ from the GitHub build of the same
+version. At the next release, Update now notices that the small pack hasn't got a file such a copy needs and
+downloads the full one instead.
+
+## Code signing
+
+Releases are unsigned until SignPath Foundation signs them (#174). Signing will become a step in the release workflow,
+between the build and the draft.

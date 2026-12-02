@@ -1,0 +1,5 @@
+# Which screens this repo's interface is used on. Mockups and UI checks are made
+# at these sizes only. Allowed: desktop, phone, panel, watch; [] = no interface.
+# Update it in the same PR that adds or drops a layout.
+# Format: dev-standards standards/ux.md, "Screens".
+screens: [desktop]

@@ -1,0 +1,172 @@
+[
+  {
+    "anchor": "agent365",
+    "correct": "Agent 365",
+    "wrong": [
+      "Agent365"
+    ],
+    "why": "I don't understand why you removed the space in the first place. Are there other Microsoft products without spaces between the name and the number? I'm not sure what's going on. How did we get here!?"
+  },
+  {
+    "anchor": "bluesky",
+    "correct": "Bluesky",
+    "wrong": [
+      "BlueSky"
+    ],
+    "why": "Because SharePoint maybe? Or maybe you think that CoPilot is correct."
+  },
+  {
+    "anchor": "clipchamp",
+    "correct": "Clipchamp",
+    "wrong": [
+      "ClipChamp"
+    ],
+    "why": "Because it feels like it should be, but it’s just not, so it’s like, totally weird… right?"
+  },
+  {
+    "anchor": "cloudflare",
+    "correct": "Cloudflare",
+    "wrong": [
+      "CloudFlare"
+    ],
+    "why": "Because why shouldn’t it have a capital F? Because it’s not. It’s not a Microsoft product after all!"
+  },
+  {
+    "anchor": "copilot",
+    "correct": "Copilot",
+    "wrong": [
+      "Co-pilot",
+      "CoPilot",
+      "Co-Pilot",
+      "copilot"
+    ],
+    "why": "Because SharePoint broke you, and now you write words with an uppercase “P” in them just in case."
+  },
+  {
+    "anchor": "cowork",
+    "correct": "Cowork",
+    "wrong": [
+      "CoWork"
+    ],
+    "why": "Because you didn't learn from Copilot, you've decided to continue with Cowork."
+  },
+  {
+    "anchor": "entraid",
+    "correct": "Entra ID",
+    "wrong": [
+      "EntraId",
+      "entraid",
+      "Azure AD"
+    ],
+    "why": "Some of it is because Microsoft changed the product name after about 12 years, but the rest of it is on you."
+  },
+  {
+    "anchor": "intune",
+    "correct": "Intune",
+    "wrong": [
+      "InTune",
+      "Intunes"
+    ],
+    "why": "Because Apple iTunes."
+  },
+  {
+    "anchor": "on-premises",
+    "correct": "On-premises",
+    "wrong": [
+      "On-premise"
+    ],
+    "why": "Hard to put a finger on this one. Words mean things, and a letter difference can really change its meaning – in this case literally."
+  },
+  {
+    "anchor": "onedrive",
+    "correct": "OneDrive",
+    "wrong": [
+      "Onedrive",
+      "One Drive",
+      "SkyDrive"
+    ],
+    "why": "Look, SkyDrive was renamed to OneDrive back in 2014 so there’s really no reason for that one."
+  },
+  {
+    "anchor": "onenote",
+    "correct": "OneNote",
+    "wrong": [
+      "Onenote",
+      "One Note"
+    ],
+    "why": "No reason really. It’s been around since 2003. Just because it’s new to you, doesn’t mean you can write incorrectly."
+  },
+  {
+    "anchor": "powerapps",
+    "correct": "Power Apps",
+    "wrong": [
+      "PowerApps"
+    ],
+    "why": "This is actually Microsoft’s fault, because it was originally actually written as “PowerApps”. However, it was renamed several years ago – so you have no excuse now."
+  },
+  {
+    "anchor": "powerbi",
+    "correct": "Power BI",
+    "wrong": [
+      "PowerBI",
+      "PowerBi",
+      "Power Bi",
+      "Fabric (yeah, I’ll fight you on this one)"
+    ],
+    "why": "The “BI” in this product name refers to “Business Intelligence” – something you’re not demonstrating when writing it incorrectly."
+  },
+  {
+    "anchor": "powerfx",
+    "correct": "Power Fx",
+    "wrong": [
+      "PowerFx",
+      "Power FX",
+      "PowerFX"
+    ],
+    "why": "Because the idea of a space between a buzzword and a trendy abbreviation fries people’s brains nearly as much as seeing every variation of Copilot."
+  },
+  {
+    "anchor": "powerpoint",
+    "correct": "PowerPoint",
+    "wrong": [
+      "Powerpoint"
+    ],
+    "why": "It’s existed since 1987 so you really don’t have an excuse at this point."
+  },
+  {
+    "anchor": "powershell",
+    "correct": "PowerShell",
+    "wrong": [
+      "Powershell",
+      "Power shell"
+    ],
+    "why": "I’m confused here too. I thought Microsoft only capitalised the letter “P” in the middle of words? (Except in the case of Copilot.)"
+  },
+  {
+    "anchor": "sharepoint",
+    "correct": "SharePoint",
+    "wrong": [
+      "Sharepoint",
+      "Share point",
+      "Share Point"
+    ],
+    "why": "Because you were raised by wolves."
+  },
+  {
+    "anchor": "team",
+    "correct": "Team",
+    "wrong": [
+      "Team site"
+    ],
+    "why": "Because you never used SharePoint before it was forced upon you with Microsoft Teams. Now you refer to a Team in Microsoft Teams as a “team site” – except that’s actually a type of site template in SharePoint. So if you say “it’s in the team site” to someone who used SharePoint before 2017, they’ll go looking in the SharePoint site."
+  },
+  {
+    "anchor": "windowsautopilot",
+    "correct": "Windows Autopilot",
+    "wrong": [
+      "Autopilot",
+      "Windows AutoPilot"
+    ],
+    "why": "Because for some reason you thought that “CoPilot” was the correct spelling, and decided to apply that to Windows Autopilot."
+  }
+]

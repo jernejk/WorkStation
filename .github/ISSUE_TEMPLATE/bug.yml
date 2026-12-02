@@ -1,0 +1,46 @@
+name: Bug report
+description: Something in WorkStation isn't working as it should.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time. Issues are public: **don't paste your messages, logs or screenshots without removing names, email addresses, client names and content first.** For a security problem, follow SECURITY.md instead.
+  - type: input
+    id: version
+    attributes:
+      label: WorkStation version
+      description: From **About** in WorkStation's menu.
+      placeholder: "0.9.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: How do you run it?
+      options:
+        - Windows app (installer)
+        - Docker
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what you saw instead. Include any message WorkStation showed.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open …
+        2. Choose …
+        3. See …
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostics (optional)
+      description: The summary `collect-diagnostics.ps1` shows on screen, or relevant log lines, after checking them for anything private.
+      render: text

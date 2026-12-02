@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security problem
+    url: https://github.com/loryanstrant/WorkStation/security/advisories/new
+    about: Privately, not in a public issue.
+  - name: Installation guide
+    url: https://github.com/loryanstrant/WorkStation/blob/main/docs/install.md
+    about: Every step of setting WorkStation up, and what to do if something goes wrong.

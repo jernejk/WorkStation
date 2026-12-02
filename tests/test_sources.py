@@ -1,0 +1,245 @@
+"""Browser history, OneNote, directory profiles, the Files page and meeting prep."""
+
+import sqlite3
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+from api.main import app
+from saw import prep
+from saw.collect import browsing
+from saw.collect.base import Ctx, Me
+from saw.collect.browsing import collect_browsing, normalise
+from saw.collect.notes import collect_notes
+from saw.collect.people import collect_people
+from saw.config import settings
+from saw.db import Base, SessionLocal, engine
+from saw.knowledge import Fact
+from saw.mcp import McpClient, McpError
+from saw.models import BrowseDay, BrowsePage, Client, Event, File, Item, Note, Project, Thread
+from saw.rules import Exclusions
+from saw.state import get_state, set_state
+
+NOW = datetime.now(timezone.utc).replace(microsecond=0)
+ME = Me(id="u-me", email="me@strantheavy.example", name="Pat Me", given="Pat")
+
+
+@pytest.fixture()
+def s():
+    Base.metadata.drop_all(engine)
+    Base.metadata.create_all(engine)
+    with SessionLocal() as session:
+        set_state(session, "me", {"email": ME.email, "name": ME.name, "given": "Pat"})
+        c = Client(name="Meridian", domains=["meridian.example"], keywords=["meridian"], active=True)
+        session.add(c)
+        session.flush()
+        session.add(Project(name="Meridian Q7 Transformation", keywords=["Q7"], domains=[], active=True, kind="engagement", client_id=c.id))
+        session.commit()
+        yield session
+
+
+# ---------------------------------------------------------------- browser history
+
+
+def test_normalise_keeps_what_identifies_a_page():
+    d = normalise("https://strantheavy.sharepoint.com/:w:/r/sites/Meridian/_layouts/15/Doc.aspx?sourcedoc=%7BAB%7D&file=Plan.docx&action=default",
+                  "Plan.docx - Microsoft Word Online")
+    assert d["kind"] == "doc" and d["name"] == "Plan.docx" and d["key"] == "doc:strantheavy.sharepoint.com:{ab}"
+    assert normalise("https://strantheavy.sharepoint.com/:p:/s/Meridian/EaBcD?e=xyz", "Q7 deck.pptx")["kind"] == "doc"
+    assert normalise("https://strantheavy.sharepoint.com/sites/Meridian/Shared%20Documents/x.pdf", None)["name"] == "x.pdf"
+    assert normalise("https://strantheavy.sharepoint.com/sites/Meridian/SitePages/Home.aspx?web=1", "Home")["kind"] == "site"
+    assert normalise("https://www.bing.com/search?q=power+automate+expressions&form=QBLH", "x")["name"] == "power automate expressions"
+    assert normalise("https://outlook.office.com/mail/inbox/id/AAMk", "Mail")["key"] == "app:outlook.office.com"
+    assert normalise("https://kestrelintl.sharepoint.com/_forms/default.aspx?ReturnUrl=x", "Sign in") is None
+    assert normalise("https://x.sharepoint.com/sites/a/Shared%20Documents", "Sign in to your account") is None
+    assert browsing.tenant_client("kestrelintl.sharepoint.com", [Client(id=7, name="Kestrel", keywords=[])]) == 7
+    assert browsing.tenant_client("strantheavy.sharepoint.com", [Client(id=7, name="Kestrel", keywords=[])]) is None
+    assert normalise("https://learn.microsoft.com/en-us/graph/api/x?view=graph-rest-1.0#y", "Docs")["key"] == "web:learn.microsoft.com/en-us/graph/api/x"
+    assert normalise("https://login.microsoftonline.com/common/oauth2", "Sign in") is None
+    assert normalise("edge://settings", "Settings") is None
+
+
+def _history(path: Path, visits: list[tuple[str, str, datetime, int]]):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    db = sqlite3.connect(path)
+    db.execute("CREATE TABLE urls (id INTEGER PRIMARY KEY, url TEXT, title TEXT)")
+    db.execute("CREATE TABLE visits (id INTEGER PRIMARY KEY, url INTEGER, visit_time INTEGER, visit_duration INTEGER, transition INTEGER)")
+    for i, (url, title, when, trans) in enumerate(visits):
+        db.execute("INSERT INTO urls VALUES (?,?,?)", (i + 1, url, title))
+        db.execute("INSERT INTO visits VALUES (?,?,?,?,?)", (i + 1, i + 1, browsing._us(when), 90_000_000, trans))
+    db.commit()
+    db.close()
+
+
+def test_collects_work_profiles_only_and_matches(s, tmp_path, monkeypatch):
+    doc = "https://strantheavy.sharepoint.com/sites/Meridian-Q7/_layouts/15/Doc.aspx?sourcedoc=%7B11%7D&file=Meridian%20Q7%20plan.docx"
+    _history(tmp_path / "Default" / "History", [
+        (doc, "Meridian Q7 plan.docx", NOW - timedelta(hours=3), 1),
+        (doc, "Meridian Q7 plan.docx", NOW - timedelta(hours=1), 1),
+        ("https://ads.example.com/frame", "ad", NOW - timedelta(hours=1), 3),  # an embedded frame, not a page
+        ("https://login.microsoftonline.com/x", "Sign in", NOW - timedelta(hours=1), 1),
+    ])
+    _history(tmp_path / "Profile 1" / "History", [("https://personal.example.com/", "Personal", NOW, 1)])
+    monkeypatch.setattr(settings, "browser_dir", str(tmp_path))
+    monkeypatch.setattr(settings, "browser_profiles", ["Default", "Missing"])
+    ctx = Ctx(s=s, client=None, me=ME, excl=Exclusions(), now=NOW)
+    collect_browsing(ctx)
+    s.commit()
+    pages = s.query(BrowsePage).all()
+    assert [(p.kind, p.name, p.visits) for p in pages] == [("doc", "Meridian Q7 plan.docx", 2)]
+    assert pages[0].client_id and pages[0].project_id and pages[0].seconds == 180
+    assert ctx.stats["browse_profiles_missing"] == 1
+    assert s.query(BrowseDay).count() == 1
+    # A second run picks up only what's new.
+    s.query(BrowsePage).delete()
+    set_state(s, "browse.last_run", None)
+    collect_browsing(Ctx(s=s, client=None, me=ME, excl=Exclusions(), now=NOW))
+    assert s.query(BrowsePage).count() == 0
+
+
+# ---------------------------------------------------------------- OneNote and people
+
+
+class FakeProxy:
+    def __init__(self):
+        self.calls = []
+
+    def rest(self, server, path, queries=None):
+        self.calls.append((server, path))
+        if server == "onenote":
+            if path == "/notebooks":
+                return [{"FileName": "Clients", "Key": "Clients|$|x"}]
+            if path.endswith("/sections"):
+                return {"value": [
+                    {"name": "Meridian", "pagesUrl": "p1", "lastModifiedTime": (NOW - timedelta(days=1)).isoformat()},
+                    {"name": "Old", "pagesUrl": "p2", "lastModifiedTime": (NOW - timedelta(days=900)).isoformat()},
+                ]}
+            if path == "/sections/Dynamic/pages":
+                assert queries["sectionId"] == "p1"
+                return {"value": [{"id": "pg1", "title": "Q7 workshop notes", "contentUrl": "cu1", "createdTime": NOW.isoformat(),
+                                   "lastModifiedTime": NOW.isoformat(), "links": {"oneNoteWebUrl": {"href": "https://on/1"}}}]}
+            if path == "/pages/Dynamic/content":
+                assert queries["pageId"] == "cu1" and queries["preAuthenticated"] == "true"
+                return "<html><body><p>Agreed the pilot group with Meridian.</p></body></html>"
+        if server == "users":
+            if path.endswith("/manager"):
+                return {"displayName": "Reid Thomas", "mail": "russell.todd@strantheavy.example", "jobTitle": "Director"}
+            if "guest@" in path:
+                raise McpError("users GET /codeless/v1.0/users/guest@x.com: 404 {'error': 'Request_ResourceNotFound'}")
+            assert "onPremisesExtensionAttributes" not in queries["$select"]
+            return {"displayName": "Someone", "jobTitle": "Manager", "department": "Advisory",
+                    "onPremisesExtensionAttributes": {"extensionAttribute3": "AI Workforce", "extensionAttribute4": "Noah West"}}
+        raise AssertionError((server, path))
+
+
+def test_onenote_pages_are_read_and_matched(s):
+    collect_notes(Ctx(s=s, client=FakeProxy(), me=ME, excl=Exclusions(), now=NOW))
+    s.commit()
+    n = s.query(Note).one()
+    assert n.title == "Q7 workshop notes" and "pilot group" in n.text and n.web_url == "https://on/1"
+    assert n.client_id and n.project_id and n.content_at
+    # Unchanged pages aren't re-read.
+    fake = FakeProxy()
+    set_state(s, "notes.last_run", None)
+    collect_notes(Ctx(s=s, client=fake, me=ME, excl=Exclusions(), now=NOW))
+    assert ("onenote", "/pages/Dynamic/content") not in fake.calls
+
+
+def test_people_profiles_and_manager_fact(s):
+    s.add(Item(id="i1", source="mail", thread_key="t", title="x", sender_name="Penny", sender_email="penny@strantheavy.example",
+               from_me=False, ts=NOW - timedelta(days=1), participants=[]))
+    s.add(Item(id="i2", source="mail", thread_key="t", title="x", sender_name="G", sender_email="guest@x.com",
+               from_me=False, ts=NOW - timedelta(days=1), participants=[]))
+    s.commit()
+    collect_people(Ctx(s=s, client=FakeProxy(), me=ME, excl=Exclusions(), now=NOW))
+    s.commit()
+    prof = get_state(s, "people.profiles")
+    assert prof["penny@strantheavy.example"]["jobTitle"] == "Manager" and prof["penny@strantheavy.example"]["manager"] == "Reid Thomas"
+    assert "team_lead" not in prof["penny@strantheavy.example"] and "team" not in prof["penny@strantheavy.example"]
+    assert prof["guest@x.com"]["external"] is True
+    leads = {f.meta["directory"]: f.text for f in s.query(Fact).filter(Fact.category == "role")}
+    assert leads == {"manager": "Manager: Reid Thomas, Director"}
+    # Running again doesn't propose them twice.
+    set_state(s, "people.last_run", None)
+    collect_people(Ctx(s=s, client=FakeProxy(), me=ME, excl=Exclusions(), now=NOW))
+    assert s.query(Fact).filter(Fact.category == "role").count() == 1
+    rows = TestClient(app).get("/api/people").json()
+    assert next(r for r in rows if r["email"] == "penny@strantheavy.example")["title"] == "Manager"
+
+
+def test_write_tools_are_refused():
+    c = McpClient("http://proxy.invalid")
+    for tool in ("CreateDocument", "SendEmail", "AddComment", "EnvironmentManagement_DeleteEnvironment"):
+        with pytest.raises(McpError, match="read-only"):
+            c.call("word", tool, {})
+
+
+# ---------------------------------------------------------------- files page
+
+
+def test_files_merge_opened_with_known_files(s):
+    topic = s.query(Project).one()
+    s.add(File(id="d:1", source="sharepoint", name="Meridian Q7 plan.docx", web_url="https://x/plan", origin="folder",
+               project_id=topic.id, client_id=topic.client_id, modified_at=NOW - timedelta(days=2), folder_path="aaCLIENTS/Meridian - Q7"))
+    s.add(BrowsePage(id="b1", key="doc:a", url="https://x/plan?web=1", name="Meridian Q7 plan.docx", domain="x", kind="doc",
+                     first_seen=NOW, last_seen=NOW - timedelta(hours=1), visits=4, seconds=60))
+    s.add(BrowsePage(id="b2", key="doc:b", url="https://x/other", name="Other deck.pptx", domain="x", kind="doc",
+                     first_seen=NOW, last_seen=NOW - timedelta(hours=5), visits=1, seconds=10))
+    s.add(Note(id="n1", notebook="Clients", section="Meridian", title="Q7 notes", text="pilot", modified_at=NOW - timedelta(days=3),
+               project_id=topic.id))
+    s.commit()
+    c = TestClient(app)
+    out = c.get("/api/files").json()
+    names = [f["name"] for f in out["files"]]
+    assert names == ["Meridian Q7 plan.docx", "Other deck.pptx", "Q7 notes"]
+    plan = out["files"][0]
+    assert plan["origins"] == ["folder", "opened"] and plan["opened_visits"] == 4 and plan["type"] == "word"
+    assert out["facets"]["origin"] == {"folder": 1, "opened": 2, "note": 1}
+    assert [f["name"] for f in c.get("/api/files?origin=opened").json()["files"]] == ["Meridian Q7 plan.docx", "Other deck.pptx"]
+    assert [f["name"] for f in c.get(f"/api/files?project_id={topic.id}").json()["files"]] == ["Meridian Q7 plan.docx", "Q7 notes"]
+    assert [f["name"] for f in c.get("/api/files?q=pilot").json()["files"]] == ["Q7 notes"]
+    assert [f["name"] for f in c.get("/api/files?kind=powerpoint").json()["files"]] == ["Other deck.pptx"]
+
+
+# ---------------------------------------------------------------- meeting prep
+
+
+def test_meeting_prep_gathers_and_caches(s, monkeypatch):
+    topic = s.query(Project).one()
+    start = NOW + timedelta(hours=2)
+    s.add(Event(id="ev/1==", subject="Q7 weekly", start=start, end=start + timedelta(hours=1), organizer_name="Alex",
+                organizer_email="alex@meridian.example", attendees=[{"name": "Alex", "email": "alex@meridian.example", "response": "accepted"},
+                                                                {"name": "Pat Me", "email": ME.email}],
+                project_id=topic.id, client_id=topic.client_id, body_preview="Agenda: pilot group"))
+    s.add(Event(id="ev0", subject="Q7 weekly", start=start - timedelta(days=7), end=start - timedelta(days=7, hours=-1),
+                ical_uid="u0", project_id=topic.id))
+    s.add(Thread(key="event:u0", source="recap", title="Q7 weekly", summary="Agreed to pick a pilot group.", last_ts=start - timedelta(days=7)))
+    s.add(Thread(key="t1", source="mail", title="Pilot group", summary="Alex asked for the pilot list.", status="waiting_on_me",
+                 last_ts=NOW - timedelta(days=1), project_id=topic.id, asks=[{"text": "Send the pilot list"}]))
+    s.add(Item(id="i1", source="mail", thread_key="t1", title="Pilot group", sender_name="Alex", sender_email="alex@meridian.example",
+               from_me=False, ts=NOW - timedelta(days=1), participants=[]))
+    s.add(File(id="d:1", source="sharepoint", name="Q7 plan.docx", web_url="https://x/plan", origin="folder", project_id=topic.id,
+               modified_at=NOW - timedelta(days=2)))
+    s.commit()
+    seen = {}
+
+    def fake_llm(system, user):
+        seen["user"] = user
+        return {"headline": "Agree the pilot group", "context": "Alex is waiting on the list.",
+                "people": [{"name": "Alex", "role": "Meridian", "note": "Asked for the pilot list", "new": False}],
+                "open_loops": [{"text": "Send the pilot list", "owner": "me", "ref": "c1"}, {"text": "bogus", "owner": "me", "ref": "zz"}],
+                "talking_points": ["Confirm pilot group"], "watch_outs": [], "documents": [{"ref": "f1", "why": "The plan"}],
+                "before": ["Read the plan"]}
+
+    out = prep.prepare(s, "ev/1==", None, complete=fake_llm)
+    s.commit()
+    assert "Agenda: pilot group" in seen["user"] and "Agreed to pick a pilot group" in seen["user"]
+    assert "Send the pilot list" in seen["user"] and "Q7 plan.docx" in seen["user"] and "alex@meridian.example" in seen["user"]
+    b = out["brief"]
+    assert b["headline"] == "Agree the pilot group" and b["open_loops"][1]["ref"] is None
+    assert out["sources"]["f1"]["url"] == "https://x/plan" and out["sources"]["c1"]["type"] == "conversation"
+    cached = TestClient(app).get("/api/events/ev%2F1%3D%3D/prep").json()
+    assert cached["prep"]["brief"]["talking_points"] == ["Confirm pilot group"]
+    assert TestClient(app).get("/api/events/nope/prep").status_code == 404

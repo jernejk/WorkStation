@@ -1,0 +1,275 @@
+# Installing WorkStation
+
+WorkStation runs on your own Windows PC. Every 15 minutes it gathers what's happened across your Microsoft 365 work,
+sorts it by client and topic, and works out what needs you, what you're waiting on and what you promised.
+
+Setting it up takes about **30 minutes** the first time:
+
+1. Check you have what you need.
+2. Install the app.
+3. Go through WorkStation's own setup, which creates what it needs in Azure for you.
+
+> **Your data stays yours.** Everything WorkStation collects is stored on your PC. Azure only passes requests through:
+> the Logic App keeps no content, and the AI model is your own. WorkStation can read your Microsoft 365 data but can't
+> change it, apart from two things you turn on yourself. See [PRIVACY.md](../PRIVACY.md).
+
+**Contents**
+
+1. [What you need](#1-what-you-need)
+2. [Install](#2-install)
+3. [Set up WorkStation](#3-set-up-workstation)
+4. [How WorkStation runs](#4-how-workstation-runs)
+5. [Updating](#5-updating)
+6. [Uninstalling](#6-uninstalling)
+7. [Using your own AI model](#7-using-your-own-ai-model)
+8. [If something goes wrong](#8-if-something-goes-wrong)
+
+## 1. What you need
+
+| You need | Why, and what's enough |
+| --- | --- |
+| **A Windows 10 or 11 PC with Microsoft Edge** | WorkStation installs just for you. No admin rights are needed. |
+| **An Azure subscription** | For the AI model, and a small Logic App that connects WorkStation to Microsoft 365. |
+| **Owner or Contributor on that subscription** | WorkStation's setup creates the resource group, the Logic App, its connections and the AI model for you. |
+| **Your work Microsoft 365 account** | To connect your mail, calendar, Teams, files and so on. WorkStation reads them as you, with your permissions. |
+
+**What it costs.** Typically a few dollars a month in all:
+
+- **Logic App:** a Consumption plan, charged per run. WorkStation calls it every 15 minutes while it's running, which
+  comes to cents or a few dollars a month.
+- **AI model:** charged per token. Typical use is a few dollars a month, depending on how much mail and chat you have.
+
+**Pick a region** close to you. Setup puts the Logic App and the AI model there.
+
+> **New subscriptions start on a smaller AI model.** Microsoft puts each subscription on a Foundry quota tier, and new
+> ones start on the Free Tier. That tier doesn't include gpt-6.1-sol (the model WorkStation is built with), only
+> smaller ones such as gpt-5-mini. Setup checks your tier and creates the best model it allows. WorkStation checks again
+> every day and moves you to gpt-6.1-sol by itself once your subscription has it.
+
+## 2. Install
+
+1. Download **`WorkStation-Setup-<version>.exe`** from the
+   [latest release](https://github.com/loryanstrant/WorkStation/releases/latest) and run it.
+2. If Windows says **"Windows protected your PC"**, choose **More info**, then **Run anyway**. This happens while the
+   installer isn't code-signed yet ([CODE_SIGNING_POLICY.md](../CODE_SIGNING_POLICY.md)).
+3. Choose your options:
+   - **A desktop shortcut**: handy for opening WorkStation.
+   - **Start WorkStation when I sign in**: ticked, and best left that way. WorkStation only collects while it's running,
+     so if it doesn't start when you sign in, nothing is collected until you open it. It starts quietly in the tray.
+     You can change it later from the tray. (Upgrading keeps whatever you chose there.)
+
+   <img src="images/install/installer-tasks.png" alt="The installer's options: a desktop shortcut, and starting WorkStation at sign-in" width="560">
+
+4. Read the **Privacy** page. It shows WorkStation's privacy policy, and the one thing WorkStation sends: an anonymous
+   daily usage summary (counts only, never names, content or identifiers). It's on unless you turn it off: once
+   WorkStation is installed, go to **Settings → Privacy**.
+
+   <img src="images/install/installer-privacy.png" alt="The installer's privacy page" width="560">
+
+5. Choose **Install**. It installs just for you, in `%LOCALAPPDATA%\Programs\WorkStation`. When it finishes,
+   WorkStation opens in its own window and starts its setup.
+
+## 3. Set up WorkStation
+
+Setup has nine short steps. You can stop and come back; it remembers where you got to.
+
+### Step 1: Sign in to Azure
+
+Choose **Sign in to Azure**. Your browser opens. Sign in with the account that has your Azure subscription, then come
+back to WorkStation.
+
+<img src="images/setup/1-sign-in.png" alt="Setup step 1: sign in to Azure" width="720">
+
+### Step 2: Create your proxy
+
+Pick your subscription, keep the suggested resource group name (**WorkStation**) and choose the region closest to you,
+then **Create the proxy**. WorkStation creates the Logic App and its connections in a minute or two. There's nothing to
+build by hand.
+
+<img src="images/setup/2-proxy.png" alt="Setup step 2: subscription, resource group and region" width="720">
+
+### Step 3: Connect your Microsoft 365 data
+
+Choose **Connect** on each item and sign in as yourself, with your **work** account. Each one opens a sign-in tab that
+closes itself when it's done, and the item gets a tick.
+
+- If **Connect** doesn't work for one, use its **portal** link. In the Azure portal choose **Edit API connection**,
+  then **Authorize**, sign in, and **Save**.
+- You don't have to connect everything. Anything not connected is skipped, and you can come back to it later.
+
+<img src="images/setup/3-connections.png" alt="Setup step 3: connect each Microsoft 365 connection" width="720">
+
+### Step 4: AI model
+
+WorkStation shows your subscription's quota tier and the model it will create. Choose **Create my AI model**. In a
+minute or so it creates the resource, deploys the model, tests it and saves it. The key is encrypted, so only your
+Windows account on this PC can read it.
+
+- On the **Free Tier** it starts with **gpt-5-mini**, and moves to **gpt-6.1-sol** when your subscription has it.
+- If your subscription has no quota for any model yet, it says so, with a link to request some. Choose **Skip for
+  now** and add the model later.
+- Using your own model? Paste its endpoint, deployment name and key under **Or use your own model**, then **Test and
+  save** (see [section 7](#7-using-your-own-ai-model)).
+
+<img src="images/setup/4-model.png" alt="Setup step 4: the AI model" width="720">
+
+### Step 5: Your work browser
+
+Tick your **work** Edge profile. WorkStation uses its history to show the documents and pages you use for each client.
+Leave personal profiles unticked; they're never read.
+
+Optional: **Set up the Edge extension**, for your Copilot Cowork credits and your Copilot sessions. WorkStation opens
+Edge's Extensions page in your work profile and copies the extension's folder:
+
+1. Turn on **Developer mode**.
+2. Choose **Load unpacked**.
+3. Paste (Ctrl+V) into the Folder box and choose **Select Folder**.
+
+Setup shows a tick as soon as the extension is loaded.
+
+<img src="images/setup/5-browser.png" alt="Setup step 5: tick your work Edge profile" width="720">
+
+### Step 6: GitHub Copilot credits (optional)
+
+Only if you use **GitHub Copilot**. WorkStation can show the premium requests you've used, what's left, and whether
+your pace will last until they reset:
+
+1. Sign in to GitHub as the account with your Copilot seat, and choose **Make a GitHub token**. GitHub opens with the
+   only permission WorkStation needs (**Plan: read-only**) already chosen.
+2. Choose **Generate token** and copy it.
+3. Paste it into WorkStation and choose **Test and save**. WorkStation checks it with GitHub before keeping it,
+   encrypted.
+
+No GitHub Copilot? Choose **Skip: I don't use GitHub Copilot**.
+
+<img src="images/setup/6-github.png" alt="Setup step 6: GitHub Copilot credits" width="720">
+
+### Step 7: Your organisation
+
+WorkStation fills in your organisation's name from your sign-in, so it can tell colleagues from clients and partners.
+Add any other email domains your colleagues use, and any partners you work alongside (a vendor or subcontractor, say),
+then **Save and continue**. You can change these later in **Settings**.
+
+<img src="images/setup/7-organisation.png" alt="Setup step 7: your organisation and partners" width="720">
+
+### Step 8: Make it yours
+
+Choose the theme and text size, your working hours and days, the day weeks start on, and the English WorkStation's AI
+writes in, then **Save and continue**. All of them can be changed later in **Settings**.
+
+<img src="images/setup/8-make-it-yours.png" alt="Setup step 8: theme, working hours and language" width="720">
+
+### Step 9: All set
+
+Choose how far back WorkStation should go: **the last two weeks**, **90 days** (the default) or **a year**. Then
+choose **Start collecting**. The first collection reads the last two weeks, so give it a few minutes. Anything older
+comes in the background between collections, and you can fetch more at any time in **Settings → History**.
+
+<img src="images/setup/9-done.png" alt="Setup step 9: choose how far back, and start collecting" width="720">
+
+Next: [Getting started](getting-started.md) covers your first day and a daily routine.
+
+## 4. How WorkStation runs
+
+- **It lives in the tray**, near the clock. Closing its window doesn't stop it; it keeps collecting in the background.
+- **It only collects while it's running**: every 15 minutes, and straight away when you choose **Collect now** in the
+  tray. There's no Windows service. If you quit it, or your PC is off or asleep, nothing is collected, and it catches
+  up next time.
+- **Keep it starting at sign-in**: right-click the tray icon and tick **Start when I sign in**.
+- **The Logic App does nothing on its own.** It has no schedule; it only runs when WorkStation calls it.
+- **Tray menu**: Open WorkStation, Collect now, Set up the Edge extension, Start when I sign in, Open app folder, Quit.
+- **Changing things later**: **Settings → Connection and accounts** holds your proxy, GitHub token and Edge profiles,
+  and **Run setup again** starts setup over. **Settings → AI model** shows the model WorkStation keeps up to date.
+
+### Optional: Copilot sessions and Cowork credits
+
+With its Edge extension, WorkStation can show how many Microsoft 365 Copilot Cowork credits you and your group have
+used, and list your Copilot Chat conversations and Cowork tasks on its **Copilot** page:
+
+1. If you didn't in setup, right-click the tray icon and choose **Set up the Edge extension**.
+2. Turn on **Developer mode**, choose **Load unpacked**, paste the folder path and choose **Select folder**.
+3. Open [Cowork](https://copilot.cloud.microsoft/cowork) on the days you use it. The numbers appear in **Settings**
+   within a minute.
+
+The extension only passes on the credit numbers, and the titles, times and Cowork progress summaries of your sessions,
+to WorkStation on your PC. It never passes on your prompts or Copilot's answers. Edge only installs extensions from
+outside its store by hand or by IT policy, so these clicks can't be automated. New versions of the extension arrive
+with WorkStation and take effect when Edge restarts.
+
+## 5. Updating
+
+WorkStation checks for a new version once a day (or choose **Check now** on **About**). When there's one, it downloads
+just the files that changed, in the background, and checks each one. Then the bottom of its menu says **Version … is
+ready**.
+
+1. Choose **Update now**, in the menu or in **About → Version and updates**, which also shows what's new.
+2. WorkStation closes, puts the new version in place and opens again in about a minute, then shows what's new.
+   **Everything is kept**: your data, settings, keys and connections.
+
+By default it doesn't wait for you: it installs a ready update when it starts after you sign in to Windows, or after
+you've been away for 15 minutes. **About → Version and updates** turns that off.
+
+If the new version doesn't start, WorkStation goes back to the version you had and says why. The installer always
+works too: download it from the [releases page](https://github.com/loryanstrant/WorkStation/releases) and run it. It
+closes WorkStation, upgrades it in place and opens it again. A few versions say they need the installer; WorkStation
+tells you when that's the case.
+
+Occasionally a version asks for one more step, and says so in what's new:
+
+- **Reload the Edge extension**: open `edge://extensions` and choose **Reload** on WorkStation, or restart Edge.
+- **Update the proxy**: open **Settings → Connection and accounts** and choose **Run setup again**.
+
+## 6. Uninstalling
+
+1. Windows **Settings → Apps → Installed apps → WorkStation → Uninstall**.
+2. Your data stays in `%LOCALAPPDATA%\WorkStation\app`. Delete that folder to remove it too.
+3. In the Azure portal, delete the **WorkStation** resource group (the Logic App, its connections and the AI model),
+   so nothing keeps costing.
+
+## 7. Using your own AI model
+
+Setup creates the AI model for you, so this section is only for using a model you already have, or one someone has
+given you an endpoint and key for.
+
+| Setting | Use |
+| --- | --- |
+| Model | **gpt-6.1-sol**, the model WorkStation is built and tested with. **gpt-6-sol** or **gpt-5.6-sol** also work: any model with the **Responses API** and **reasoning**. |
+| Deployment type | **Global Standard**: pay per use, and the most capacity. |
+| Capacity | **At least 100K tokens per minute**, or 250K if you can. WorkStation analyses up to 6 conversations at once. |
+| Reasoning effort (in WorkStation) | **Low**, the default. Higher is slower and costs more, for little gain. |
+
+With Global Standard, your data is stored in the region you choose, but the model may run in any region it's offered
+in. If you need processing kept in one geography, choose a **Standard** (regional) deployment instead, where the
+model is offered that way. Capacity is usually lower.
+
+To create one:
+
+1. Go to [ai.azure.com](https://ai.azure.com) and sign in with the account that has your subscription.
+2. Create a Foundry resource in your subscription, in a new resource group, in your region.
+3. In **Models + endpoints**, deploy **gpt-6.1-sol** as **Global Standard**, keeping the deployment name the same as
+   the model.
+4. Copy the **endpoint**, the **API key** and the **deployment name**.
+
+The endpoint WorkStation needs ends in `/openai/v1`, like `https://<your-resource>.services.ai.azure.com/openai/v1`.
+If the portal shows one without it, add it. Paste all three into setup step 4, or **Settings → AI model**;
+WorkStation tests them before saving.
+
+If the deployment says there's **not enough quota**, lower the capacity (50K still works, just more slowly at first),
+or try another region; **East US 2** and **Sweden Central** usually have the most. You can see and request quota in
+the Foundry portal under **Quota**.
+
+> **Keep the key private.** Anyone with it can use your model at your cost. Paste it straight into WorkStation, which
+> keeps it encrypted.
+
+## 8. If something goes wrong
+
+| What you see | What to do |
+| --- | --- |
+| "Windows protected your PC" | Choose **More info → Run anyway** ([section 2](#2-install)). |
+| Azure sign-in doesn't come back to WorkStation | Finish signing in in the browser, then go back to WorkStation; it notices within a few seconds. If it's still waiting, choose **Sign in to Azure** again. |
+| "Create the proxy" fails | The message says why. Usually the account can't create resources in that subscription, or the resource group name is taken. |
+| A connection won't connect | Use its **portal** link: **Edit API connection → Authorize → Save**. |
+| "Create my AI model" fails | **No quota**: your subscription can't deploy any model WorkStation uses yet; request quota from the link, or skip and add a model later. **Forbidden** or **policy**: the account can't create AI resources in that subscription; use another subscription or your own model. |
+| The AI model test fails | **401**: wrong key. **404**: wrong endpoint or deployment name (the endpoint must end in `/openai/v1`). **429**: not enough quota; raise the deployment's capacity. |
+| Nothing new appears | Check WorkStation is running (the tray icon), then **Collect now**. Connections can need signing in again after a password change; **Run setup again** shows which. |
+| Anything else | See [SUPPORT.md](../SUPPORT.md). The release's `collect-diagnostics.ps1` gathers what's useful, and tray → **Open app folder** → `logs` has WorkStation's log. |

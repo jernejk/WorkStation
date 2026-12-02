@@ -1,0 +1,29 @@
+# Tips shown while WorkStation works on something (meeting prep, Learn now and the like), mixed with the facts.
+# One per line. Keep them true, short and about something people can do.
+Press / anywhere to search everything.
+Pin a topic from its page to keep it at the top of the menu, or on Today.
+On a conversation or ask, press t to change its client or topic.
+On Today, Customise puts each section where you want it, and chooses which lists start open.
+In a list, j and k move, Enter opens, and e marks done.
+A topic's Ask tab answers about that client or topic only.
+In Ask, you can attach Word, PowerPoint, Excel and PDF files to a question.
+Tell WorkStation something on your Profile, or say "remember that…" in Ask.
+Asks with a ✨ chip can be started in Copilot, with a ready-made prompt.
+Click Usage in the sidebar to fold the meters away; only those near their limit stay.
+About → Check now looks for a new version straight away.
+Search understands "exact phrases", OR, and -words to leave out.
+Work patterns compares your last week, 4 or 12 weeks with the period before.
+Press Personal on a conversation and WorkStation removes it, and stops collecting it.
+Prep me on any meeting gives you a two-minute brief.
+Click a usage meter in the sidebar to open Token burn, with the full Cowork, GitHub Copilot and Azure figures.
+Settings → Expand all and Collapse all open or fold every section at once.
+Add a topic, on the Topics page, takes you straight to the box for the new one.
+Name crimes shows who writes Microsoft product names wrong. Copy correction link gives you a link with the right spelling, to share.
+The Copilot page lists your Copilot Chat and Cowork sessions, matched to clients and topics.
+People shows the people you work with, in orbit around you.
+Settings → History fetches up to 365 days of older mail and chats, in the background.
+Your interests in Settings → Viva Engage decide which Engage conversations WorkStation keeps.
+Personal contacts in Settings keeps family and friends out of WorkStation entirely.
+Tray menu → Start when I sign in keeps WorkStation collecting without you having to open it.
+The ? beside a page's title says what that page is for and how to use it.
+Run now, in Settings → Collection, collects straight away instead of waiting for the next run.
