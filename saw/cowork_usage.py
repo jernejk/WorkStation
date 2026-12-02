@@ -34,7 +34,7 @@ ME_TOTALS_KEY = "cowork.me.totals"
 DAILY_DAYS = 120
 # Under this, a gap between my total and Microsoft's days is rounding, not use.
 SLACK = 1.0
-# Shipped with WorkStation (Docker image and desktop app), so anyone can download it from Settings.
+# Shipped with WorkStation (in the app folder), so anyone can download it from Settings.
 EXTENSION_DIR = Path(__file__).resolve().parent.parent / "extension"
 
 

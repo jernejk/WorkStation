@@ -2,6 +2,13 @@
 
 Key changes in each version, newest first. Shown on WorkStation's **About** page and shared as a PDF beside the installer.
 
+## 0.9.1 – 2 December 2026
+
+### What's new
+
+- **A short video of what's new**: after an update, What's new plays a short video of the new features, muted. Turn it off from the dialog, or watch it again from About → Version and updates.
+- **Pictures on the release page**: each version's GitHub release shows screenshots of what's changed.
+
 ## 0.9.0 – 2 December 2026
 
 ### Updates

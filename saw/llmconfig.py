@@ -1,7 +1,7 @@
 """The language model's settings. .env gives the defaults (SAW_LLM_*); Settings can change them, saved in the database.
 
 Everything reads them from ``settings.llm_*``; ``load`` puts the effective values there. The API loads them at
-startup and after a change; the worker checks the database before each run, so a separate worker (Docker) picks
+startup and after a change; the worker checks the database before each run, so a worker in another process picks
 up a change within a minute. The API key is saved with ``saw.secret`` and never sent back to the browser.
 """
 

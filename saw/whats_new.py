@@ -5,7 +5,8 @@ or, the first time, from a note the installer leaves (upgraded-from.txt in the d
 Settings > Apps before it upgraded). A fresh install has neither, and isn't shown anything: setup comes first.
 Highlights are in saw/data/whats_new.md; the "entirely true historical facts" in saw/data/station_facts.txt, shown
 once each per person, in their own order, before any repeats. The facts and the tips (station_tips.txt) also keep
-people company while WorkStation works on something (the frontend's Waiting).
+people company while WorkStation works on something (the frontend's Waiting). A version can have a short feature video
+(#204, recorded by scripts/demo/record.py), played at the top of the dialog and again from About.
 """
 
 import random
@@ -52,15 +53,29 @@ def _read_note() -> str | None:
     return v if version_key(v) else None
 
 
+VIDEO = re.compile(r"^\s*Video:\s*([0-9A-Za-z][0-9A-Za-z._-]*\.webm)\s*$", re.I)
+
+
 def highlights() -> list[dict]:
-    """[{version, items: [markdown]}] from numbered releases only; never promote drafts to this version."""
+    """[{version, items: [markdown], video}] from numbered releases only; never promote drafts to this version. A
+    version's feature video (#204) is a "Video: <file>.webm" line under its heading, the file in frontend/public/whats-new."""
     text = (DATA / "whats_new.md").read_text(encoding="utf-8")
     out: list[dict] = []
     for part in re.split(r"\n(?=## )", text)[1:]:
         head, *body = part.split("\n")
         items = [m.group(1).strip() for line in body if (m := re.match(r"\s*-\s+(.*)", line))]
-        out.append({"version": head[3:].strip(), "items": items})
+        video = next((m.group(1) for line in body if (m := VIDEO.match(line))), None)
+        out.append({"version": head[3:].strip(), "items": items, "video": f"/whats-new/{video}" if video else None})
     return [s for s in out if version_key(s["version"])]
+
+
+def latest_video() -> dict | None:
+    """The newest feature video up to this version, for About → Version and updates: {version, url}."""
+    have = [h for h in highlights() if h["video"] and not is_newer(h["version"], APP_VERSION)]
+    if not have:
+        return None
+    newest = max(have, key=lambda h: version_key(h["version"]))
+    return {"version": newest["version"], "url": newest["video"]}
 
 
 def published() -> list[tuple[str, date | None]]:
@@ -176,6 +191,7 @@ def pending(s: Session) -> dict | None:
     sections.sort(key=lambda h: version_key(h["version"]), reverse=True)
     fact = _fact_for_this_version(st)
     set_state(s, KEY, st)
+    video = next(({"version": h["version"], "url": h["video"]} for h in sections if h["video"]), None)
     return {
         "current": APP_VERSION,
         "since": since,
@@ -183,6 +199,7 @@ def pending(s: Session) -> dict | None:
         "open_sections": OPEN_SECTIONS,
         "away": away(since),
         "fact": fact,
+        "video": video,  # the newest of the versions shown that has one; earlier ones are on About
         "pledges": int(st.get("pledges") or 0),
         "objections": int(st.get("objections") or 0),
     }

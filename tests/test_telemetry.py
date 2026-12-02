@@ -103,7 +103,7 @@ def test_the_summary_holds_only_contract_fields(s):
     assert p["pages"] == {"today": 1} and p["feat"] == {"find_topics": 1}
     assert p["runs"] == {"ok": 2, "partial": 1, "failed": 1}
     assert p["model"] == "" and p["ai"] == "none"
-    assert p["dist"] in ("desktop", "docker", "other") and p["os"] in ("windows-10", "windows-11", "linux", "macos", "other")
+    assert p["dist"] in ("desktop", "other") and p["os"] in ("windows-10", "windows-11", "linux", "macos", "other")
 
 
 def test_a_model_someone_named_themselves_is_other(s, monkeypatch):

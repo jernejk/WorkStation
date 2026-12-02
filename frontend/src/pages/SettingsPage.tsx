@@ -526,7 +526,7 @@ function ConnectionSettings({ onSaved }: { onSaved: () => void }) {
                 {p.name} {p.user && <span className="muted">({p.user})</span>}
               </label>
             ))}
-            {edge && !edge.profiles.length && <span className="muted">No Edge profiles found here (in Docker, mount Edge's User Data at /browser).</span>}
+            {edge && !edge.profiles.length && <span className="muted">No Edge profiles found here.</span>}
           </div>
           {picked && (
             <button className="btn-secondary mt-2" onClick={() => save({ browser_profiles: picked }, "Edge profiles saved.")}>

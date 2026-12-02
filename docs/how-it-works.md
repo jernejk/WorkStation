@@ -6,7 +6,7 @@ The detail behind each feature: what WorkStation collects, how often, and how it
 ## Architecture
 
 ```
-Your laptop (the app or Docker)                    Azure (pass-through only)
+Your laptop (the WorkStation app)                  Azure (pass-through only)
 ┌──────────────────────────────┐   HTTPS + SAS    ┌─────────────────────────┐
 │ worker  ── collect ─────────────────────────────▶ Logic App proxy        │──▶ Work IQ MCP (Mail, Teams,
 │   │        (mail, Teams,     │                  │ (Request trigger,      │    Calendar, Me, Copilot,
@@ -20,7 +20,7 @@ Your laptop (the app or Docker)                    Azure (pass-through only)
 └──────────────────────────────┘
 ```
 
-WorkStation runs on your own PC, as a Windows app (or in Docker). Microsoft 365 is reached through an Azure Logic App
+WorkStation runs on your own PC, as a Windows app. Microsoft 365 is reached through an Azure Logic App
 in your own subscription that relays to the Work IQ MCP connectors under your own sign-in, so no app registration,
 admin consent or IT involvement is needed. Analysis uses an Azure AI Foundry model in the same subscription.
 
@@ -119,7 +119,7 @@ admin consent or IT involvement is needed. Analysis uses an Azure AI Foundry mod
   HTTP with Microsoft Entra ID connector), so WorkStation can't ask for it. The extension asks from
   inside the Copilot page instead: when Cowork calls its back end, it makes the same `GET /v1/cost`
   and `/v1/cost/insights` calls Usage details makes, with the page's own request headers, at most
-  every 10 minutes, and posts just the numbers to `localhost:8010`. If that hasn't run, it falls
+  every 10 minutes, and posts just the numbers to `127.0.0.1:8015`. If that hasn't run, it falls
   back to the group total Cowork caches in local storage. They update whenever Copilot is open in Edge.
 - **New versions:** once a day WorkStation reads `latest.json` from the latest GitHub release of `SAW_UPDATES_REPO`
   (`loryanstrant/WorkStation`) and, when there's a newer one, says so in the sidebar with what's new on **About**
@@ -183,7 +183,7 @@ in Settings within a minute.
 - Name crimes only re-read what's already stored. The only extra outbound call is a daily GET of
   the public dictionary at <https://www.letmecorrectthatforyou.com> (bundled copy as fallback).
 - The Edge extension sends only Cowork credit numbers (yours, the group's, its name and limit, the
-  reset date, per-day credits, tenant ID) to WorkStation on this machine (`127.0.0.1`, port 8015 or 8010). Its only calls to Microsoft are the
+  reset date, per-day credits, tenant ID) to WorkStation on this machine (`127.0.0.1`, port 8015). Its only calls to Microsoft are the
   two read-only usage requests Cowork's own Usage details makes, from inside the page; the request
   headers never leave the page and it reads no content.
 - WorkStation is read-only in Microsoft 365, with two exceptions you turn on yourself: the proxy client refuses any tool
@@ -197,7 +197,7 @@ in Settings within a minute.
     WorkStation posted). Nothing is ever posted by itself.
 
   Each one is listed in Done for you.
-- Browser history is read only for the Edge profiles you tick (read in place, or from a read-only mount in Docker), and stays in the
+- Browser history is read only for the Edge profiles you tick (read in place), and stays in the
   local database like everything else.
 - With a GitHub token set (Settings, or `SAW_GITHUB_TOKEN`), each run makes one GET to `api.github.com` for your Copilot quota.
   Nothing is sent to GitHub.
@@ -210,7 +210,7 @@ in Settings within a minute.
   counting (`saw/telemetry.py`) happens on this PC: a page counts by its name (a topic's page is `topic`, whichever
   topic), a feature by the API call that does it, and how many of the last 7 days WorkStation was opened is worked out
   here, so nothing links one day's summary to another's.
-- The proxy URL grants mailbox access: the app keeps it encrypted; in Docker it's in `.env`. `.env` and
+- The proxy URL grants mailbox access: the app keeps it encrypted. `.env` and
   `config/*.yaml` are gitignored. Never commit them.
 
 ## Known limits

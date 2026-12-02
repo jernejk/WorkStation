@@ -4,6 +4,7 @@ import type { StatusInfo } from "../api/types";
 import { useApi } from "../lib/useApi";
 import { releaseNotesSince } from "../lib/releaseNotes";
 import ReleaseNotes from "./ReleaseNotes";
+import { WhatsNewVideo, type FeatureVideoInfo } from "./FeatureVideo";
 
 type Pending = {
   current: string;
@@ -13,6 +14,7 @@ type Pending = {
   /** How far behind their version is, and what the conductor says about it. */
   away?: { stops: number; versions: string[]; days: number | null; heading: string; remark: string };
   fact: string | null;
+  video?: FeatureVideoInfo | null;
   pledges: number;
   objections: number;
 };
@@ -64,7 +66,7 @@ export default function WhatsNew() {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" role="dialog" aria-modal="true" aria-labelledby="whatsnew-title">
-      <div className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-slate-700 dark:bg-slate-800">
+      <div className={`flex max-h-[90vh] w-full ${p.video ? "max-w-3xl" : "max-w-2xl"} flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-slate-700 dark:bg-slate-800`}>
         <div className="flex items-center gap-4 border-b border-slate-200 bg-gradient-to-r from-amber-100/80 to-transparent px-5 py-4 dark:border-slate-700 dark:from-amber-500/15">
           <img src="/station-masters.png" alt="" className="h-16 w-16 shrink-0" />
           <div>
@@ -78,6 +80,7 @@ export default function WhatsNew() {
         </div>
 
         <div className="space-y-3 overflow-y-auto px-5 py-4 text-sm">
+          {p.video && <WhatsNewVideo video={p.video} />}
           {(earlier ? p.sections : shown).map((s) => (
             <div key={s.version}>
               {p.sections.length > 1 && <div className="eyebrow mb-1">{s.version}</div>}

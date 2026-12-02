@@ -100,6 +100,30 @@ def test_nothing_after_a_reinstall_or_a_downgrade(s):
     assert whats_new.pending(s) is None
 
 
+def test_the_shipped_highlights_and_facts_read(monkeypatch):
+    monkeypatch.setattr(whats_new, "DATA", whats_new.Path(whats_new.__file__).resolve().parent / "data")
+    assert whats_new.facts() and all(len(f) < 160 for f in whats_new.facts())
+    assert whats_new.tips() and all(len(t) < 160 for t in whats_new.tips())
+    for h in whats_new.highlights():
+        assert h["items"] and all(i.startswith("**") for i in h["items"])
+    public = whats_new.Path(whats_new.__file__).resolve().parent.parent / "frontend" / "public"
+    for h in whats_new.highlights():  # every video named is there to play, and small enough for Update now
+        if h["video"]:
+            f = public / h["video"].lstrip("/")
+            assert f.is_file() and f.stat().st_size < 4_000_000, h["video"]
+
+
+def test_the_newest_video_of_the_versions_shown_plays_and_about_has_the_latest(s, tmp_path, monkeypatch):
+    (tmp_path / "whats_new.md").write_text(HIGHLIGHTS.replace("## 0.5.9\n", "## 0.5.9\n\nVideo: 0.5.9.webm\n"), encoding="utf-8")
+    note("0.5.8")
+    out = whats_new.pending(s)
+    assert out["video"] == {"version": "0.5.9", "url": "/whats-new/0.5.9.webm"}  # 0.6.0 has none
+    assert [x["items"] for x in out["sections"] if x["version"] == "0.5.9"] == [["**Small thing.** Nice."]]
+    assert whats_new.latest_video() == {"version": "0.5.9", "url": "/whats-new/0.5.9.webm"}
+    note("0.5.9")
+    assert whats_new.pending(s)["video"] is None  # theirs was 0.5.9: its video isn't new to them
+
+
 def test_drafts_never_become_the_current_versions_highlights_or_publication(s, tmp_path, monkeypatch):
     monkeypatch.setattr(whats_new, "APP_VERSION", "0.6.2")
     note("0.6.1")
@@ -107,14 +131,6 @@ def test_drafts_never_become_the_current_versions_highlights_or_publication(s, t
     assert whats_new.pending(s) is None
     assert "0.6.2" not in [h["version"] for h in whats_new.highlights()]
     assert whats_new.published() == [("0.6.1", None)]
-
-
-def test_the_shipped_highlights_and_facts_read(monkeypatch):
-    monkeypatch.setattr(whats_new, "DATA", whats_new.Path(whats_new.__file__).resolve().parent / "data")
-    assert whats_new.facts() and all(len(f) < 160 for f in whats_new.facts())
-    assert whats_new.tips() and all(len(t) < 160 for t in whats_new.tips())
-    for h in whats_new.highlights():
-        assert h["items"] and all(i.startswith("**") for i in h["items"])
 
 
 def test_one_fact_per_version_and_every_fact_once_before_any_repeat(s, tmp_path):

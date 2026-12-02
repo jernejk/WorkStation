@@ -5,6 +5,7 @@ import { api } from "../api/client";
 import Markdown from "../components/Markdown";
 import ReleaseNotes from "../components/ReleaseNotes";
 import { UpdatePanel } from "../components/UpdateNow";
+import { FeatureVideo, type FeatureVideoInfo } from "../components/FeatureVideo";
 import { SummaryData, type TelemetryInfo } from "../components/UsageSummary";
 import { ago, dateTime } from "../lib/format";
 import { useApi } from "../lib/useApi";
@@ -87,6 +88,25 @@ function Roadmap() {
   );
 }
 
+/** The newest feature video, to watch again (#204). */
+function WatchAgain() {
+  const { data } = useApi<{ video: FeatureVideoInfo | null }>("/api/whats-new/video");
+  const [open, setOpen] = useState(false);
+  if (!data?.video) return null;
+  return (
+    <div className="space-y-2">
+      <button type="button" className="text-brand-700 hover:underline dark:text-brand-300" onClick={() => setOpen(!open)} aria-expanded={open}>
+        {open ? "Hide the video" : `▶ Watch what's new in ${data.video.version}`}
+      </button>
+      {open && (
+        <div className="max-w-3xl">
+          <FeatureVideo video={data.video} autoPlay />
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** This version, and whether a newer one has been released (checked daily, or now). */
 function Updates({ status, reload }: { status: StatusInfo | null; reload: () => void }) {
   const [checking, setChecking] = useState(false);
@@ -139,6 +159,7 @@ function Updates({ status, reload }: { status: StatusInfo | null; reload: () => 
         <div className="text-xs muted">Updated from {u.result.from}.</div>
       )}
       {u && <UpdatePanel u={u} onChange={setFresh} />}
+      <WatchAgain />
       {u?.enabled && u.update_now !== "not_desktop" && (
         <label className="flex items-start gap-2">
           <input type="checkbox" className="mt-0.5" checked={u.auto} disabled={saving} onChange={(e) => setAuto(e.target.checked)} />

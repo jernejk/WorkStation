@@ -6,7 +6,17 @@ it helps them, not how it works. One to three per version; CHANGELOG.md has the 
 
 Use a numbered heading matching the release, as in the changelog. Unnumbered draft sections are never shown.
 
+A version's feature video (#204) goes under its heading as "Video: <version>.webm", the file in
+frontend/public/whats-new, recorded with scripts/demo/record.py. It plays at the top of What's new, and About plays the
+newest one again.
+
+## 0.9.1
+
+- **Videos of what's new.** After an update, What's new now plays a short video of the new features, muted. Watch 0.9's again any time from About → Version and updates.
+
 ## 0.9.0
+
+Video: 0.9.0.webm
 
 - **Replies written for you.** Say in a line what you want, and your AI model drafts a reply to an email or a Teams chat for you to edit. Copy it, or turn on saving to Outlook Drafts or posting in Teams in Settings.
 - **Updates that look after themselves.** WorkStation is now on GitHub, and new versions install by themselves at a quiet moment.

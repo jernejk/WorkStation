@@ -60,7 +60,7 @@ and progress summaries of your Copilot sessions, never your prompts or Copilot's
 
 Once a day, WorkStation sends a summary of each day it ran (a UTC day) to `https://stats.strant.com/api/t`. It holds:
 
-- WorkStation's version, whether it's the Windows app or Docker, and the Windows version
+- WorkStation's version and the Windows version
 - whether it was open that day, whether that was a weekday, and roughly how long it was open (in bands such as
   "1 to 4 hours")
 - on how many of the last 7 days it was used, counted on your PC
@@ -80,7 +80,6 @@ summaries for 400 days.
 - **In WorkStation:** **Settings → Privacy**, at any time. What's been counted is deleted, nothing more is sent, and if
   you turn it back on, no day it was off for (even partly) is ever sent.
 - **Installing for others:** run the installer with `/TELEMETRY=off` (for example with `/SILENT`).
-- **For Docker:** set `SAW_TELEMETRY=false`.
 
 **About** shows exactly what was last sent, and what would be sent next.
 

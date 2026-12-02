@@ -91,7 +91,9 @@ jobs:
           python desktop/release.py latest $v "desktop/dist/WorkStation-Setup-$v.exe" packs.json out/latest.json @latestArgs
           if ($LASTEXITCODE) { throw "Couldn't write latest.json" }
           $latest = Get-Content out/latest.json -Raw | ConvertFrom-Json
-          Set-Content notes.md $latest.notes
+          # The releases page gets the screenshots and video too (docs/releases/<version>.md), which the app's notes don't.
+          python desktop/release.py notes $v notes.md
+          if ($LASTEXITCODE) { throw "Couldn't write the release notes" }
           "title=WorkStation $($latest.title)" >> $env:GITHUB_OUTPUT
 
       - name: Draft the release

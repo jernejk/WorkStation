@@ -14,15 +14,6 @@ body:
       placeholder: "0.9.0"
     validations:
       required: true
-  - type: dropdown
-    id: where
-    attributes:
-      label: How do you run it?
-      options:
-        - Windows app (installer)
-        - Docker
-    validations:
-      required: true
   - type: textarea
     id: what
     attributes:

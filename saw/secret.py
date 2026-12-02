@@ -1,7 +1,7 @@
 """Secrets saved in the database: encrypted for the signed-in Windows user (DPAPI) on Windows, as given elsewhere.
 
-On Windows (the desktop app) only this user on this machine can read them back. In Docker there's no
-equivalent, so they're stored as given, as they are in .env; the database only listens on 127.0.0.1.
+On Windows (the desktop app) only this user on this machine can read them back. Elsewhere (tests, the demo) there's
+no equivalent, so they're stored as given, as they are in .env; the database only listens on 127.0.0.1.
 """
 
 import base64

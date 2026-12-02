@@ -14,6 +14,8 @@
             doesn't have into files/, named by its SHA-256 (in parts over 4 MB, which is all the SharePoint connector
             reads at once), with files/manifest-<version>.json. Only for the bridge release that moves those copies
             to GitHub; delete it once nobody is on 0.8.0.
+  notes     The GitHub release's notes: the version's CHANGELOG.md section with the screenshots and video from
+            docs/releases/<version>.md under the items they show, links pointing at the release's tag.
 
 Standard library only, so it runs with any Python 3.
 
@@ -24,6 +26,7 @@ Standard library only, so it runs with any Python 3.
 
 import argparse
 import hashlib
+import html
 import json
 import os
 import re
@@ -137,6 +140,79 @@ def latest(repo: Path, version: str, installer: Path, packs: dict, full: bool = 
     return out
 
 
+LINK = re.compile(r"(!?\[[^\]]*\])\(([^)\s]+)\)")
+PLAYS = {".mp4", ".webm", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg"}  # shown from raw, not GitHub's file page
+IMAGE = re.compile(r"!\[([^\]]*)\]\(([^)\s]+)\)")
+ITEM = re.compile(r"(?m)^- \*\*(.+?)\*\*")
+PICTURE_WIDTH = 560  # px; side by side, each gets PAIR_WIDTH so the pair is no wider than the page
+PAIR_WIDTH = 400
+
+
+def _pictures(text: str) -> str:
+    """A paragraph of nothing but images becomes small linked <img>s (click for full size), side by side if several."""
+    out = []
+    for para in re.split(r"\n\s*\n", text.strip()):
+        found = IMAGE.findall(para)
+        if found and not IMAGE.sub("", para).strip():
+            width = PICTURE_WIDTH if len(found) == 1 else PAIR_WIDTH
+            para = " ".join(f'<a href="{html.escape(u)}"><img src="{html.escape(u)}" alt="{html.escape(alt)}" '
+                            f'width="{width}"></a>' for alt, u in found)
+        out.append(para)
+    return "\n\n".join(out)
+
+
+def release_page(repo: Path, version: str, slug: str) -> str:
+    """The GitHub release's notes: CHANGELOG.md's section with the pictures from docs/releases/<version>.md, if there
+    is one (screenshots and video, which the app's notes leave out). In that file, anything before the first heading
+    goes at the top of the page, and each "### <title>" names a changelog item by its bold title: what follows goes
+    straight under that item, images shown small. Its links are relative, so they work in the repo; here they point
+    at the release's tag, so they show on the releases page."""
+    _, notes = changelog_section((repo / "CHANGELOG.md").read_text(encoding="utf-8"), version)
+    extra = repo / "docs" / "releases" / f"{version}.md"
+    if not extra.is_file():
+        return notes + "\n"
+    root = repo.resolve()
+
+    def absolute(m: re.Match) -> str:
+        target = m.group(2)
+        if re.match(r"^(?:[a-z][a-z0-9+.-]*:|#|/)", target, re.I):
+            return m.group(0)
+        path = (extra.parent / target).resolve()
+        try:
+            rel = path.relative_to(root).as_posix()
+        except ValueError:
+            raise SystemExit(f"{extra.name} links outside the repo: {target}")
+        if not path.exists():
+            raise SystemExit(f"{extra.name} links to {target}, which isn't there.")
+        if path.suffix.lower() in PLAYS:
+            return f"{m.group(1)}(https://raw.githubusercontent.com/{slug}/v{version}/{rel})"
+        return f"{m.group(1)}(https://github.com/{slug}/blob/v{version}/{rel})"
+
+    text = re.sub(r"(?s)<!--.*?-->", "", extra.read_text(encoding="utf-8").replace("\r\n", "\n"))
+    parts = re.split(r"(?m)^### +(.+?)[ \t]*$", LINK.sub(absolute, text))
+    top = _pictures(parts[0])
+    under = {title.strip().lower(): _pictures(body) for title, body in zip(parts[1::2], parts[2::2])}
+    named = {title.strip().lower(): title.strip() for title in parts[1::2]}
+
+    items = list(ITEM.finditer(notes))
+    known = {m.group(1).strip().lower() for m in items}
+    if (unknown := [named[t] for t in under if t not in known]):
+        raise SystemExit(f"{extra.name} has pictures for {', '.join(unknown)}, not an item in {version}'s notes.")
+    ends = [m.start() for m in items[1:]] + [len(notes)]
+    page, at = [], 0
+    for m, end in zip(items, ends):
+        heading = re.search(r"(?m)^### ", notes[m.end():end])  # an item ends at the next item or theme
+        end = m.end() + heading.start() if heading else end
+        page.append(notes[at:end].rstrip())
+        if (pics := under.get(m.group(1).strip().lower())):
+            page.append("\n\n" + "\n".join(("  " + ln) if ln else "" for ln in pics.split("\n")))
+        page.append("\n\n")
+        at = end
+    page.append(notes[at:])
+    body = "".join(page).strip()
+    return (top + "\n\n" + body if top else body) + "\n"
+
+
 # ---------------------------------------------------------------- the SharePoint folder (bridge release only)
 
 def stored_names(entry: dict) -> list[str]:
@@ -187,7 +263,16 @@ def main(argv: list[str] | None = None) -> None:
     lt.add_argument("out", type=Path)
     lt.add_argument("--full", action="store_true", help="this version needs the installer, not Update now")
     lt.add_argument("--ai-model", help="the AI model every WorkStation should use (default: config/ai_model.txt)")
+    nt = sub.add_parser("notes", help="write the GitHub release's notes (CHANGELOG.md with docs/releases/<version>.md's pictures)")
+    nt.add_argument("version")
+    nt.add_argument("out", type=Path)
+    nt.add_argument("--slug", default=os.environ.get("GITHUB_REPOSITORY") or "loryanstrant/WorkStation", help="owner/name")
     a = ap.parse_args(argv)
+    if a.cmd == "notes":
+        repo = Path(__file__).resolve().parent.parent
+        _write(a.out, release_page(repo, a.version, a.slug).encode("utf-8"))
+        print(f"release notes for {a.version}")
+        return
     if a.cmd == "manifest":
         m = manifest(a.app, a.version)
         (a.app / MANIFEST).write_text(json.dumps(m, separators=(",", ":")), encoding="utf-8")

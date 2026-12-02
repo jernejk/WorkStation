@@ -1,6 +1,5 @@
 // Posts the numbers and session lists to WorkStation on this machine. Extensions can reach localhost; web pages can't.
-// WorkStation runs on 8010 in Docker and on 8015 as the desktop app; whichever answers gets them.
-const STATIONS = ["http://127.0.0.1:8015", "http://127.0.0.1:8010"];
+const STATIONS = ["http://127.0.0.1:8015"];  // the desktop app's port
 const PATHS = { "cowork-usage": "/api/cowork-usage", "copilot-sessions": "/api/copilot-sessions" };
 
 chrome.runtime.onMessage.addListener((msg, _sender, reply) => {

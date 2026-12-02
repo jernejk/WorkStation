@@ -153,6 +153,40 @@ def test_only_a_model_name_counts(s):
         assert updates.wanted_model(s) is None
 
 
+def test_the_release_page_puts_pictures_under_their_items(tmp_path):
+    """release.py notes: the changelog's section with docs/releases/<version>.md's pictures under the items they show,
+    small and linked to full size, links pointing at the tag."""
+    (tmp_path / "CHANGELOG.md").write_text(
+        "## 0.5.2 – 28 October 2026\n\n### Faster\n\n- **Quick**: yes.\n\n  More detail.\n\n- **Slow**: no.\n\n"
+        "### Kinder\n\n- **Gentle**: always.\n", encoding="utf-8")
+    plain = release.release_page(tmp_path, "0.5.2", "owner/WorkStation")
+    assert plain.startswith("### Faster\n\n- **Quick**: yes.") and plain.endswith("- **Gentle**: always.\n")
+    (tmp_path / "docs" / "images").mkdir(parents=True)
+    for name in ("a.png", "b.png", "c.png"):
+        (tmp_path / "docs" / "images" / name).write_bytes(b"png")
+    (tmp_path / "docs" / "guide.md").write_text("guide", encoding="utf-8")
+    (tmp_path / "docs" / "releases").mkdir()
+    extra = tmp_path / "docs" / "releases" / "0.5.2.md"
+    extra.write_text("<!-- how this works -->\nSee [the guide](../guide.md) · [elsewhere](https://example.com/x)\n\n"
+                     "### Quick\n\n![A \"one\"](../images/a.png)\n\n### gentle\n\n![B](../images/b.png) ![C](../images/c.png)\n",
+                     encoding="utf-8")
+    page = release.release_page(tmp_path, "0.5.2", "owner/WorkStation")
+    raw = "https://raw.githubusercontent.com/owner/WorkStation/v0.5.2/docs/images/"
+    assert page.startswith("See [the guide](https://github.com/owner/WorkStation/blob/v0.5.2/docs/guide.md) · "
+                           "[elsewhere](https://example.com/x)\n\n### Faster")
+    assert "how this works" not in page
+    a = f'  <a href="{raw}a.png"><img src="{raw}a.png" alt="A &quot;one&quot;" width="560"></a>'
+    assert f"  More detail.\n\n{a}\n\n- **Slow**: no.\n\n### Kinder" in page
+    assert page.endswith(f'- **Gentle**: always.\n\n  <a href="{raw}b.png"><img src="{raw}b.png" alt="B" width="400"></a> '
+                         f'<a href="{raw}c.png"><img src="{raw}c.png" alt="C" width="400"></a>\n')
+    extra.write_text("### Nowhere\n\n![A](../images/a.png)\n", encoding="utf-8")
+    with pytest.raises(SystemExit, match="Nowhere"):
+        release.release_page(tmp_path, "0.5.2", "owner/WorkStation")
+    extra.write_text("### Quick\n\n![Gone](../images/missing.png)\n", encoding="utf-8")
+    with pytest.raises(SystemExit, match="isn't there"):
+        release.release_page(tmp_path, "0.5.2", "owner/WorkStation")
+
+
 def test_releasing_writes_latest_json(s, tmp_path):
     """release.py latest: the changelog's section, the installer's hash, the packs and the AI model, read back by the check."""
     (tmp_path / "config").mkdir()

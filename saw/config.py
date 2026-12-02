@@ -1,4 +1,6 @@
+import os
 import re
+from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import AliasChoices, Field, field_validator
@@ -37,9 +39,9 @@ class Settings(BaseSettings):
     tasks_every_minutes: int = 30
     shared_files_per_run: int = 40
     shared_files_window_days: int = 90
-    # Browser history: Edge profile folders (under browser_dir, the read-only mount of Edge's
-    # "User Data") to read. Empty = off. Only list work profiles; personal ones are never read.
-    browser_dir: str = "/browser"
+    # Browser history: Edge profile folders (under browser_dir, Edge's "User Data", read in place) to
+    # read. Empty = off. Only list work profiles; personal ones are never read.
+    browser_dir: str = str(Path(os.environ.get("LOCALAPPDATA", "")) / "Microsoft" / "Edge" / "User Data")
     browser_profiles: list[str] = []
     browser_every_minutes: int = 30
     browser_first_days: int = 30
@@ -103,7 +105,7 @@ class Settings(BaseSettings):
     # chat they answer. Off until turned on in Settings → Teams replies; until then a reply can only be copied.
     teams_post: bool = False
     # The anonymous daily usage summary (saw/telemetry.py, PRIVACY.md): on unless turned off in Settings → Privacy.
-    # SAW_TELEMETRY=false turns it off from the start (Docker); so does "off" in telemetry_file, which the installer
+    # SAW_TELEMETRY=false turns it off from the start; so does "off" in telemetry_file, which the installer
     # leaves in the data folder with /TELEMETRY=off. Turning it on or off in Settings wins over both.
     telemetry: bool = True
     telemetry_file: str = "telemetry.txt"

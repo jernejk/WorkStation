@@ -14,7 +14,7 @@ away when it starts at sign-in, before the worker, or once the PC has been idle 
 It's Update now's restart either way (hand_over).
 
 Only one copy runs per app folder; starting it again just opens the window. `WorkStation.exe --quit`
-asks a running copy to stop. Settings come from .env in the app folder, as they do for Docker. Override
+asks a running copy to stop. Settings come from .env in the app folder. Override
 the app folder with SAW_HOME, the portal port with SAW_PORT and the database port with SAW_PG_PORT (otherwise
 15440, or the next free one, remembered in pg.port); SAW_NO_TRAY=1 runs without the tray (stop it with Ctrl+C).
 """
@@ -264,15 +264,13 @@ def stop_postgres() -> None:
 
 def prepare_home() -> None:
     HOME.mkdir(parents=True, exist_ok=True)
-    # config/*.yaml are relative to the working folder, as in Docker; start from the examples.
+    # config/*.yaml are relative to the working folder; start from the examples.
     (HOME / "config").mkdir(exist_ok=True)
     for example in (BUNDLE / "config").glob("*.example.yaml"):
         target = HOME / "config" / example.name
         if not target.exists():
             shutil.copyfile(example, target)
     os.chdir(HOME)  # .env is read from here
-    # Docker mounts Edge's "User Data" at /browser; here it's read in place.
-    os.environ.setdefault("SAW_BROWSER_DIR", str(Path(os.environ["LOCALAPPDATA"]) / "Microsoft" / "Edge" / "User Data"))
     sync_extension()
 
 

@@ -63,7 +63,7 @@ RESULT = "result.json"  # left by the launcher after an update, or after putting
 AUTO_IDLE = timedelta(minutes=15)  # auto_update: the PC idle at least this long
 TIMEOUT = httpx.Timeout(30.0, read=120.0)
 
-# Set by the desktop launcher: stops WorkStation so the files can be swapped. None anywhere else (Docker, tests).
+# Set by the desktop launcher: stops WorkStation so the files can be swapped. None anywhere else (tests, the demo).
 RESTART: Callable[[], None] | None = None
 
 

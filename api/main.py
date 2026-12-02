@@ -1,4 +1,4 @@
-"""WorkStation API + portal. Binds to localhost only (see docker-compose.yml)."""
+"""WorkStation API + portal. Binds to localhost only (desktop/launcher.py)."""
 
 import logging
 import re
@@ -657,6 +657,12 @@ def get_whats_new(s: Session = Depends(db)):
     out = whats_new.pending(s)
     s.commit()  # the fact chosen for this version
     return {"pending": out}
+
+
+@app.get("/api/whats-new/video")
+def whats_new_video():
+    """The newest feature video up to this version, to watch again from About (#204)."""
+    return {"video": whats_new.latest_video()}
 
 
 @app.get("/api/waiting-lines")

@@ -17,12 +17,10 @@ WorkStation is a personal work assistant for Microsoft 365 that runs on your own
 Teams chats, meetings and documents together by client and topic, works out what matters, and gives it back to you in
 one consistent shape every day, however each person and project happens to work.
 
-<p align="center">
-  <a href="docs/media/WorkStation-teaser.mp4">
-    <img src="docs/media/WorkStation-teaser.jpg" alt="Watch the 50-second WorkStation teaser" width="800">
-  </a>
-  <br><sub>▶ Watch the 50-second teaser</sub>
-</p>
+https://github.com/user-attachments/assets/a0807ff4-3cf2-4281-b92b-2fbcf4a1f602
+
+<!-- The 50-second teaser (docs/media/WorkStation-teaser.mp4), uploaded to GitHub so it plays here: GitHub only plays
+videos it hosts itself. To change it, drop the new file into a GitHub comment box and paste the address it gives. -->
 
 ## Why
 
@@ -320,7 +318,7 @@ rest.
 | [Getting started](docs/getting-started.md) | Your first day, a daily routine, and finding your way around |
 | [How WorkStation works](docs/how-it-works.md) | What each feature collects and does, in detail |
 | [Privacy](PRIVACY.md) | What's stored, what leaves your PC, and the usage summary |
-| [Building and developing](docs/development.md) | Building the app and installer, Docker, and the demo data |
+| [Building and developing](docs/development.md) | Building the app and installer, and the demo data |
 | [Releasing](docs/releasing.md) | How a version gets from source to a release |
 | [Changelog](CHANGELOG.md) and [Roadmap](ROADMAP.md) | What's changed, and what's next |
 

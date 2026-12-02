@@ -17,7 +17,18 @@ installer is built from public source (which code signing needs).
 ## Each release
 
 1. On Gitea, merge a PR that sets the version in `saw/__init__.py` and gives it a numbered section in
-   `CHANGELOG.md` (with its highlights in `saw/data/whats_new.md`).
+   `CHANGELOG.md` (with its highlights in `saw/data/whats_new.md`). In the same PR, for a release with something
+   to see:
+   - **Pictures for the release page**: `docs/releases/<version>.md`, a short "In pictures" section of demo-data
+     screenshots under `docs/screenshots/`. The Release workflow adds it after the changelog notes and points its
+     images at the tag, so they show on GitHub. Leave it out and the page has the notes alone.
+   - **A short video**: record the demo world with `scripts/demo/record.py <version>` (add a scenes function for the
+     version first), which writes `frontend/public/whats-new/<version>.webm` (keep it under 4 MB). Add
+     `Video: <version>.webm` under the version's heading in `saw/data/whats_new.md`: What's new plays it after the
+     update, muted, and About → Version and updates offers it again. It also writes
+     `desktop/dist/whats-new-<version>.mp4`: drop that into any GitHub comment box (signed in, without posting) and
+     put the `https://github.com/user-attachments/assets/…` address it gives on its own line at the top of
+     `docs/releases/<version>.md`, so the release page plays it. GitHub only plays videos it hosts itself.
 2. Make and check the snapshot without publishing anything:
 
    ```powershell

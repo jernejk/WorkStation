@@ -66,7 +66,7 @@ def test_extension_download_is_a_loadable_zip():
     wanted = {manifest["background"]["service_worker"], *manifest["icons"].values()}
     wanted |= {js for cs in manifest["content_scripts"] for js in cs["js"]}
     assert wanted <= names
-    assert {"http://127.0.0.1:8010/*", "http://127.0.0.1:8015/*"} <= set(manifest["host_permissions"])
+    assert manifest["host_permissions"] == ["http://127.0.0.1:8015/*"]
 
 
 def test_usage_splits_me_and_group(s):

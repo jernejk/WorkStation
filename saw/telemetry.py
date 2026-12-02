@@ -4,7 +4,7 @@ Website-analytics docs/specs/app-telemetry.md).
 While it's on, WorkStation counts, per UTC day and only on this PC: the pages opened (by page, never the address: a
 topic's page counts as "topic", whichever topic), the features used (by the API route that does them, never what was
 in them), and the minutes its window was in front of me (a beat a minute from the browser). Once a day the worker sends
-the day before, with that day's collection runs (ok, partial, failed), the version, Windows or Docker, the Windows
+the day before, with that day's collection runs (ok, partial, failed), the version, the Windows
 version, how many of the last 7 days WorkStation was opened (worked out here), and the AI model's name (only one
 WorkStation knows; anything else is "other") and whether WorkStation set it up. Each summary gets a new random ID, kept
 only to retry that summary, so nothing links one day to another. A day WorkStation didn't run at all isn't sent, nor is
@@ -242,11 +242,7 @@ def os_name() -> str:
 
 
 def dist() -> str:
-    if getattr(sys, "frozen", False):
-        return "desktop"
-    if Path("/.dockerenv").exists():
-        return "docker"
-    return "other"
+    return "desktop" if getattr(sys, "frozen", False) else "other"
 
 
 def ai(s: Session) -> tuple[str, str]:
