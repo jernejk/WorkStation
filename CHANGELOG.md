@@ -2,6 +2,24 @@
 
 Key changes in each version, newest first. Shown on WorkStation's **About** page and shared as a PDF beside the installer.
 
+## 0.9.2 – 4 December 2026
+
+### Updates
+
+- **Update now works again from 0.9.0**: copies updated from the SharePoint folder couldn't install 0.9.1, and went back to 0.9.0 with "the process cannot access the file".
+
+  Those copies were built with a different version of Python, and Update now couldn't replace a file WorkStation keeps open. Every version is now built the same way, and Update now lets go of that file before it swaps.
+
+### AI model
+
+- **Says why you're not on the best model**: Settings → AI model now says when your Azure subscription is on Microsoft's Foundry Free Tier, which has no quota for gpt-6.1-sol and can't ask for any.
+
+  Microsoft moves a subscription to a higher tier by itself, from how much it's used and its payment history. WorkStation checks each day and moves to the better model as soon as it can.
+
+- **Tells you when Azure needs you to sign in again**: if your Azure sign-in expires, WorkStation can't keep your AI model up to date. A note in the menu now says so, with **Sign in**, and Settings says why it expired when Microsoft gives a reason.
+
+- **gpt-4.1-mini found again**: WorkStation now finds gpt-4.1-mini's quota, which Azure names differently, so it can fall back to it if it ever needs to.
+
 ## 0.9.1 – 2 December 2026
 
 ### What's new

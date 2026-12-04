@@ -203,6 +203,37 @@ def test_a_failed_swap_puts_everything_back(world, monkeypatch):
     assert files_of(world["app"]) == before
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows won't rename a file that's open; elsewhere it always can")
+def test_a_zip_python_holds_open_is_let_go_of_and_swapped(tmp_path):
+    """G#229: WorkStation.exe runs from _internal/base_library.zip, and importlib.metadata keeps every zip on sys.path
+    open, so a version with a new Python couldn't move it ('[WinError 32] … being used by another process')."""
+    import importlib.metadata as md
+
+    app, root = tmp_path / "app", tmp_path / "updates" / "9.9.9"
+    (app / "_internal").mkdir(parents=True)
+    (root / "stage" / "_internal").mkdir(parents=True)
+    held = app / "_internal" / "base_library.zip"
+    with zipfile.ZipFile(held, "w") as z:
+        z.writestr("held_probe_mod.py", "X = 1\n")
+    with zipfile.ZipFile(root / "stage" / "_internal" / "base_library.zip", "w") as z:
+        z.writestr("held_probe_mod.py", "X = 2\n")
+    (app / release.MANIFEST).write_text("{}")
+    (root / swap.READY).write_text(json.dumps({"version": "9.9.9", "changes": ["_internal/base_library.zip"],
+                                               "removed": [], "manifest": {"version": "9.9.9", "files": []}}))
+    sys.path.insert(0, str(held))
+    try:
+        with pytest.raises(md.PackageNotFoundError):
+            md.version("not-a-package-workstation-has")  # importlib.metadata now holds the zip open
+        with pytest.raises(PermissionError):
+            os.replace(held, tmp_path / "moved.zip")  # as Update now found it
+        swap.swap(app, root)
+        with zipfile.ZipFile(held) as z:
+            assert z.read("held_probe_mod.py") == b"X = 2\n"
+    finally:
+        sys.path.remove(str(held))
+        swap.release_held()
+
+
 def _repack(world, name: str, change) -> None:
     """Rewrite one of 0.6.1's packs, its members changed by ``change(sha, data)``, keeping latest.json in step."""
     path = world["releases"] / "0.6.1" / name

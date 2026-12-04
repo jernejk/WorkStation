@@ -92,6 +92,8 @@ if ($k) {
     Say "Last check:       $(When $k.checked_at): $($k.status)$(if ($k.failures) { ", $($k.failures) failure(s) in a row" })"
     Say "Next check:       $(When $k.next_at)"
     if ($k.waiting_for) { Say "Waiting for:      $($k.waiting_for)" }
+    if ($k.tier) { Say "Quota tier:       $($k.tier)" }
+    if ($k.seen) { Say "Last saw:         $($k.seen)" }
     if ($k.note) { Say "Note:             $($k.note)" }
     if ($k.switched_from) { Say "Switched from:    $($k.switched_from)" }
 } elseif ($hasKeeper) {
@@ -103,6 +105,7 @@ $verdict = if (-not $hasKeeper) { "$($status.version) doesn't keep the AI model 
     elseif (-not $k) { "The AI model check hasn't run yet. It runs in the background once a day after setup." }
     elseif ($k.status -eq "blocked") { "The check is stuck: $($k.note) Fix that (Settings -> AI model) and it tries again." }
     elseif ($k.status -eq "left_alone") { "WorkStation doesn't manage this model (it isn't on Azure, or your Azure sign-in can't see it). It stays as it is." }
+    elseif ($k.waiting_for -and $k.waiting_for -ne $status.llm.model -and $k.waiting_why) { "Working as designed: $($k.waiting_why)" }
     elseif ($k.waiting_for -and $k.waiting_for -ne $status.llm.model) { "Working as designed: $($k.waiting_for) isn't available to your subscription in $($m.location) (not offered there, or under 10K tokens/minute of quota left). It checks again daily." }
     elseif ($status.llm.model -eq $model.best) { "On the best model. Nothing to do." }
     else { "The check ran fine. If this model still looks wrong, send the zip to Loryan." }

@@ -452,6 +452,8 @@ export interface StatusInfo {
   earliest_item: string | null;
   latest_item: string | null;
   update: UpdateInfo;
+  /** The daily AI model check, only when it needs the person (an expired Azure sign-in). */
+  ai_check?: { reason: "signin"; note: string | null } | null;
 }
 
 export interface ProjectConfig {

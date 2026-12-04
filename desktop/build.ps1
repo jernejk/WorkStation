@@ -17,7 +17,7 @@ param(
     [switch]$Installer,  # also make desktop\dist\WorkStation-Setup-<version>.exe (needs Inno Setup 6)
     [string]$PgVersion = "16.14-1",
     [string]$Cache = (Join-Path $env:LOCALAPPDATA "WorkStation-build"),
-    [string]$Python  # the Python that makes the build venv (default: py -3); the release workflow passes its own
+    [string]$Python  # the Python that makes the build venv (default: py -<python-version.txt>); the release workflow passes its own
 )
 
 $ErrorActionPreference = "Stop"
@@ -67,15 +67,22 @@ if (-not (Test-Path (Join-Path $Repo "frontend\dist\index.html"))) {
     try { npm install --no-audit --no-fund; npm run build } finally { Pop-Location }
 }
 
-# 3. Python with WorkStation's dependencies and PyInstaller, kept apart from the dev .venv.
+# 3. Python with WorkStation's dependencies and PyInstaller, kept apart from the dev .venv. Every build uses the same
+#    Python (python-version.txt) and PyInstaller: either one changing replaces the whole runtime (base_library.zip, the
+#    DLLs), which is hundreds of files for Update now, and a SharePoint build moving to a GitHub one failed (G#229).
+$want = (Get-Content (Join-Path $PSScriptRoot "python-version.txt") -Raw).Trim()
 $venv = Join-Path $Cache "venv"
 $py = Join-Path $venv "Scripts\python.exe"
 if (-not (Test-Path $py)) {
-    if ($Python) { & $Python -m venv $venv } else { py -3 -m venv $venv }
+    if ($Python) { & $Python -m venv $venv } else { py "-$($want -replace '^(\d+\.\d+).*', '$1')" -m venv $venv }
     if ($LASTEXITCODE) { throw "Couldn't make the build venv" }
     & $py -m pip install -q --upgrade pip
 }
-& $py -m pip install -q -e $Repo pyinstaller pystray pillow
+$have = (& $py -c "import platform; print(platform.python_version())").Trim()
+if ($have -ne $want) {
+    throw "The build venv has Python $have, but releases are built with $want (desktop\python-version.txt). Install Python $want, delete $venv and build again."
+}
+& $py -m pip install -q -e $Repo "pyinstaller==6.22.3" "pyinstaller-hooks-contrib==2026.9" "pystray==0.19.5" "pillow==13.0.0"
 if ($LASTEXITCODE) { throw "pip install failed" }
 
 $env:SAW_ICON = Join-Path $Cache "station.ico"

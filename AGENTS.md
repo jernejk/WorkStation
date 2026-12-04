@@ -31,4 +31,4 @@ WorkStation's release snapshots are published on GitHub (#174), so everything in
 - **Screenshots** for PRs and docs come from demo data, never a real WorkStation.
 - **Releases**: each version ships a short demo-data feature video that plays after an update (#204). Releases are
   built on GitHub from a snapshot `desktop\publish-github.ps1` pushes after a deny-list and gitleaks check
-  (`docs/releasing.md`); apart from the one SharePoint bridge release, never build or publish a release by hand.
+  (`docs/releasing.md`); apart from the SharePoint bridge releases, never build or publish a release by hand.

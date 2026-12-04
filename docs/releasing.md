@@ -54,15 +54,18 @@ installer is built from public source (which code signing needs).
    - `collect-diagnostics.ps1`
    - Update now's files: `latest.json`, `manifest.json`, `files.zip` and `files-from-<previous>.zip`
 5. Check the draft, then **Publish release**. Every WorkStation finds it within a day: each one reads
-   `releases/latest/download/latest.json`, which skips drafts and pre-releases.
+   `releases/latest/download/latest.json`, which skips drafts and pre-releases. Before publishing, compare the draft's
+   `manifest.json` with the last release's: `_internal/base_library.zip` and `_internal/python*.dll` should be
+   unchanged unless this release changes Python on purpose (G#229).
 
 If the workflow fails, fix the cause and re-run it from the Actions tab: it replaces its own draft, never a
 published release. Fixing the source itself means a new version.
 
-## The bridge release (once)
+## The bridge release
 
-WorkStation 0.8.0 and earlier check a SharePoint folder, not GitHub. The first version released on GitHub also goes
-to that folder, once, so those copies update to a version that checks GitHub from then on:
+WorkStation 0.8.0 and earlier check a SharePoint folder, not GitHub. A version released on GitHub can also go to that
+folder, so those copies update to a version that checks GitHub from then on. 0.9.0 went there first, then 0.9.1 so
+that people still on 0.8.0 also get its feature video. Do it again only when it matters for anyone left on 0.8.0:
 
 ```powershell
 git checkout v<version>
@@ -72,7 +75,9 @@ git checkout v<version>
 
 The bridge build is made on this computer, so a few of its files can differ from the GitHub build of the same
 version. At the next release, Update now notices that the small pack hasn't got a file such a copy needs and
-downloads the full one instead.
+downloads the full one instead. Its Python must be the one GitHub builds with (`desktop\python-version.txt`):
+`build.ps1` checks. The 0.9.0 and 0.9.1 bridge builds used 3.14.5 while GitHub's used 3.12, which stopped Update
+now moving them to GitHub's 0.9.1 (G#229).
 
 ## Code signing
 

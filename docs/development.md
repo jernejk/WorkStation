@@ -17,8 +17,12 @@ frontend if `frontend\dist` is missing (delete it to rebuild), and packs everyth
 (the same source gives the same bytes), with WorkStation's own code as `.py` files in `_internal` rather than inside the
 exe, and writes `manifest.json`. Releases aren't built here: `desktop\publish-github.ps1` publishes the source to
 GitHub and the release workflow builds it there (see [Releasing WorkStation](releasing.md)). `publish.ps1
--Folder` is only for the one bridge release that moves copies from before GitHub (0.8.0 and earlier, which check a
+-Folder` is only for the bridge releases that move copies from before GitHub (0.8.0 and earlier, which check a
 SharePoint folder) over.
+Every build, here and on GitHub, uses the Python in `desktop\python-version.txt` (`build.ps1` refuses another) and a
+pinned PyInstaller. A different Python or PyInstaller changes the whole runtime (`base_library.zip`, the DLLs), so
+Update now replaces hundreds of files; before 0.9.2 that failed when going from a SharePoint build to a GitHub one
+(G#229). Change them on purpose, in their own release.
 `desktop\installer.iss` is the Inno Setup script; the version comes from `saw/__init__.py`. Without
 `-Installer`, `desktop\dist\WorkStation\Install.cmd` installs the folder the same way (`-Uninstall` removes it).
 `SAW_HOME`, `SAW_PORT` and `SAW_PG_PORT` run a second copy with its own data, for example to try the setup

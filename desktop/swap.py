@@ -6,7 +6,8 @@ overwritten while WorkStation runs, so Update now stops it (the API, the worker 
 
   1. swap(): moves each file that changes or goes into updates/<version>/backup, then each staged file into place,
      and the new manifest.json. These are renames on the same drive: Windows lets a running exe or a loaded DLL be
-     renamed, just not overwritten or deleted. journal.json records each step, so a swap cut short (the power going,
+     renamed, just not overwritten or deleted. A file Python itself holds open can't be renamed, so release_held()
+     lets go of those first. journal.json records each step, so a swap cut short (the power going,
      say) is undone by recover() at the next start.
   2. starts the new version, and waits for its portal to answer with the new version number;
   3. if it doesn't, stops it and rollback() puts every file back, then starts this version again, and result.json
@@ -16,6 +17,8 @@ The new version, once it's running, writes result.json too, and cleanup() remove
 Standard library only: this runs in the launcher, from WorkStation.exe itself.
 """
 
+import gc
+import importlib
 import json
 import os
 import shutil
@@ -59,6 +62,24 @@ def _move(src: Path, dst: Path) -> None:
     _retry(os.replace, src, dst)
 
 
+def release_held() -> None:
+    """Let go of the app's files that Python itself keeps open, so they can be moved.
+
+    importlib.metadata (which libraries use to look up a package's version) keeps every zip on sys.path open in a
+    cache, and WorkStation.exe runs from one: _internal/base_library.zip. A loaded DLL or a running exe can be renamed,
+    but a file open like this can't, so a version that brings a new Python failed with WinError 32 (G#229). Clearing
+    the caches closes it; anything that looks a version up again just reopens it, after the swap.
+    """
+    importlib.invalidate_caches()  # includes importlib.metadata's FastPath cache on the Pythons that have it
+    try:
+        from importlib.metadata import FastPath
+
+        FastPath.__new__.cache_clear()
+    except (ImportError, AttributeError):
+        pass
+    gc.collect()
+
+
 def _safe(rel: str) -> str:
     p = PurePosixPath(rel)
     if not rel or p.is_absolute() or ".." in p.parts or any(c in rel for c in ':\\'):
@@ -100,6 +121,7 @@ def swap(app: Path, root: Path) -> dict:
     if missing:
         raise SwapError(f"{len(missing)} of the new files aren't ready ({missing[0]}, …)")
     shutil.rmtree(backup, ignore_errors=True)
+    release_held()
     j = {"version": ready["version"], "state": "swapping", "backed_up": [], "placed": []}
     _journal(root, j)
     try:
@@ -130,6 +152,7 @@ def rollback(app: Path, root: Path, j: dict | None = None) -> None:
         except (OSError, ValueError):
             return
     j = dict(j)
+    release_held()
     stage, backup = root / "stage", root / "backup"
     for rel in reversed(j.get("placed") or []):
         if (app / rel).is_file():

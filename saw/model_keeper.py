@@ -18,7 +18,8 @@ tomorrow. Each switch goes in the action log (Manage → Done for you); nothing 
 Settings → AI model when something stops the check.
 
 It runs in the background so a collection never waits for Azure, never raises into the run, and backs off after
-failures. Stored in sync_state "ai.keeper".
+failures. Stored in sync_state "ai.keeper", with the subscription's Foundry quota tier and a line saying what the check
+saw (also in the log), so "not offered here" and "no quota on Free Tier" can be told apart.
 """
 
 import logging
@@ -152,7 +153,8 @@ def keep(now: datetime | None = None) -> dict:
             log.exception("AI model check failed")
             out = {"status": "blocked", "reason": "error",
                    "note": "Couldn't check the AI model this time. WorkStation will try again."}
-        log.info("AI model check: %s %s", out.get("status"), out.get("note") or "")
+        log.info("AI model check: %s %s%s", out.get("status"), out.get("note") or "",
+                 f" [{out['seen']}]" if out.get("seen") else "")
         failures = (before.get("failures") or 0) + 1 if out["status"] == "blocked" else 0
         out.update(checked_at=now.isoformat(), failures=failures,
                    next_at=(now + _wait(out["status"], failures)).isoformat())
@@ -170,7 +172,9 @@ def keep(now: datetime | None = None) -> dict:
 def _blocked(e: az.SetupError) -> dict:
     msg = str(e)
     if "Signed out" in msg or "sign in to it separately" in msg:
-        return {"status": "blocked", "reason": "signin", "note": "Couldn't check: your Azure sign-in has expired."}
+        why = az.state.get("expired_why")
+        return {"status": "blocked", "reason": "signin",
+                "note": f"Couldn't check: your Azure sign-in has expired{f' ({why})' if why else ''}."}
     if e.status == 403:
         return {"status": "blocked", "reason": "permission",
                 "note": "Couldn't check: your Azure account isn't allowed to change the AI resource."}
@@ -216,7 +220,24 @@ def _keep(now: datetime) -> dict:
             return _left_alone(f"WorkStation can't see {name} with your Azure sign-in, so it leaves your model as it is.")
         where = {**found, "adopted": True, "adopted_at": now.isoformat()}
         log.info("AI model: adopting %s", found["account"])
-    return _manage(where, values, named, now)
+    out = _manage(where, values, named, now)
+    if out.get("status") == "ok" and out.get("waiting_for") and out["waiting_for"] != out.get("model"):
+        out["waiting_why"] = waiting_why(out["waiting_for"], out.get("tier"))
+    return out
+
+
+def waiting_why(model: str, tier_name: str | None) -> str:
+    """Why the model it wants isn't available yet, in words for Settings → AI model."""
+    if sm.is_free(tier_name):
+        return (f"Your Azure subscription is on Microsoft's Foundry Free Tier, which has no quota for {model}. "
+                "Microsoft moves subscriptions to a higher tier by itself as they're used; it can't be asked for.")
+    return f"Your Azure subscription has no quota for {model} yet. WorkStation checks again each day."
+
+
+def _seen(found: list[dict], tier_name: str | None, location: str) -> str:
+    """One line for the log: what this check saw, e.g. "australiaeast, Free Tier: gpt-6.1-sol 0K free, ..."."""
+    models = ", ".join(f"{m['name']} {m['available']}K free" if m["version"] else f"{m['name']} not offered" for m in found)
+    return f"{location}, {tier_name or 'tier unknown'}: {models}"
 
 
 def _manage(where: dict, values: dict, named: str | None, now: datetime) -> dict:
@@ -233,12 +254,15 @@ def _manage(where: dict, values: dict, named: str | None, now: datetime) -> dict
         deployed[current] = values["model"]
 
     found = sm.models(sub, location, (named,) if named else (), where.get("kind") or "AIServices")
+    tier_name = sm.tier(sub).get("name")
+    seen = _seen(found, tier_name, location)
     usable = [m for m in found if m["name"] in deployed or (m["version"] and m["available"] >= sm.ENOUGH)]
     keep_where = {**where, "model": current or values["model"], "deployment": values["model"]}
 
     def stay(waiting_for: str | None = None) -> dict:
         _save_managed(keep_where)
-        return {"status": "ok", "model": current or values["model"], "account": account, "waiting_for": waiting_for}
+        return {"status": "ok", "model": current or values["model"], "account": account, "waiting_for": waiting_for,
+                "tier": tier_name, "seen": seen}
 
     if working and named and current == named:
         return stay()
@@ -258,12 +282,14 @@ def _manage(where: dict, values: dict, named: str | None, now: datetime) -> dict
     else:
         choice = next((m for m in usable if m["name"] in sm.PREFERENCE), None)
         if not choice:
-            return {"status": "blocked", "reason": "quota", "account": account,
+            ask = ("It's on Microsoft's Foundry Free Tier, which can't ask for more; use your own model in the meantime."
+                   if sm.is_free(tier_name) else f"Request some: {sm.QUOTA_FORM}")
+            return {"status": "blocked", "reason": "quota", "account": account, "tier": tier_name, "seen": seen,
                     "note": f"Your AI model ({values['model']}) has stopped working, and your subscription has no quota "
-                            f"for another yet. Request some: {sm.QUOTA_FORM}"}
+                            f"for another yet. {ask}"}
         why = (f"{values['model']} stopped working (its deployment is gone or broken), so WorkStation moved to "
                f"{choice['name']}, the best one available.")
-    return _switch(where, values, choice, deployed, deps, current, why, now)
+    return {**_switch(where, values, choice, deployed, deps, current, why, now), "tier": tier_name, "seen": seen}
 
 
 def _switch(where: dict, values: dict, m: dict, deployed: dict, deps: dict, current: str | None, why: str,

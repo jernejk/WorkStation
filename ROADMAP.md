@@ -16,7 +16,7 @@ PR numbers: **G#n** is Gitea (gitea.strant.com/loryanstrant/WorkStation), the so
 
 ## In progress
 
-- **Version 0.9.1**: the feature video in What's new and the README's teaser, on GitHub (PR pending).
+- **Version 0.9.2**: ships why the AI model is stuck and Update now from SharePoint builds (PR pending).
 
 ## Next
 
@@ -43,6 +43,9 @@ PR numbers: **G#n** is Gitea (gitea.strant.com/loryanstrant/WorkStation), the so
 
 Newest first. WorkStation (then Station @ Work) started on 2 October 2026.
 
+- **Update now from SharePoint builds** (issue G#229; PR G#230): every release built on the same Python (`desktop/python-version.txt`, 3.14.5) and PyInstaller (6.22.3), and the swap lets go of `base_library.zip`, which `importlib.metadata` kept open (WinError 32). Version 0.9.2.
+- **Why the AI model is stuck** (issue G#189; PR G#228): the daily check records the subscription's Foundry quota tier and what it saw (logged too); Settings → AI model explains Free Tier; an expired Azure sign-in shows in the menu with Sign in, and says why when Entra gives a reason; gpt-4.1-mini's quota (`gpt4.1-mini`) is found. Version 0.9.2.
+- **Version 0.9.1** (PR G#225, 2 December 2026): ships Show what's new and Docker removed. The 0.9.0 feature video is re-recorded (starts on a ready page, no reloads between scenes, the updates scene shows 0.8.0 with 0.9.0 ready); published on GitHub and to the SharePoint folder, so 0.8.0 copies get it too.
 - **Docker removed** (PR G#224): WorkStation is only the Windows app now, so the Dockerfile, compose file, image workflow (`publish-images.yml`), `scripts/start-on-login.ps1` and every Docker mention are gone; Edge history defaults to Edge's own User Data folder, the usage summary's `dist` is `desktop` or `other`, and the Edge extension (1.7.1) and the frontend dev proxy only use the app's port, 8015.
 - **Show what's new** (issue G#204; PR G#223): What's new plays a short demo-data video of the version's new features after an update (`Video: <file>.webm` in `saw/data/whats_new.md`, files in `frontend/public/whats-new`), muted, with **Don't play videos after updates**; About → Version and updates offers it again (`GET /api/whats-new/video`). `scripts/demo/record.py` records it from the demo world. Each GitHub release page puts the screenshots in `docs/releases/<version>.md` under the changelog items they show (`desktop/release.py notes`), with the video, uploaded to GitHub, at the top; the README's teaser plays the same way.
 - **Open source on GitHub, step 2c: the public face** (issues G#174, G#206; PR G#217): a short README (the teaser video, why, a walk-through of every feature in `<details>` with demo-data screenshots, how to get it, documentation, help, the name); the guides are Markdown pages (`docs/install.md`, `docs/getting-started.md`) instead of Word/PDF builders, and the README's reference moved to `docs/how-it-works.md` and `docs/development.md`; `PRIVACY.md`, `SECURITY.md`, `SUPPORT.md`, `CODE_SIGNING_POLICY.md` (SignPath wording and roles) and issue forms; the installer shows `PRIVACY.md` (as RTF, `desktop/privacy_rtf.py`) on a Privacy page that says the usage summary is on and is turned off in Settings → Privacy (no checkbox; `/TELEMETRY=off` leaves `off` in the data folder's `telemetry.txt` for IT installs, for the sender, G#155, to read); screenshots come from a fictional world (`scripts/demo`: `world.py` seeds SQLite, `serve.py` runs the app on it with stand-ins, `shoot.py` takes them); the teaser's end card says **Get it on GitHub**. Version 0.9.0.

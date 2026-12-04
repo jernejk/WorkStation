@@ -150,7 +150,7 @@ def start_signin() -> dict:
             _save_cache()
             with _subs_lock:
                 _subs.update(status="idle", at=0.0)  # perhaps another account: list its subscriptions afresh
-            state.update(signin="done", expired=False, account={
+            state.update(signin="done", expired=False, expired_why=None, account={
                 "name": c.get("name"), "username": c.get("preferred_username"), "oid": c.get("oid"), "tid": c.get("tid"),
             })
         except Exception as e:  # noqa: BLE001 - shown in the wizard
@@ -175,9 +175,36 @@ def token(tenant: str | None = None) -> str:
         if tenant and accounts:
             # Still signed in; that directory just wants its own sign-in (MFA or a conditional access policy).
             raise SetupError("That directory needs you to sign in to it separately.")
-        state.update(signin="none", expired=True)  # the saved sign-in no longer works: don't restore it
+        why = expiry_reason(r)
+        desc = ((r or {}).get("error_description") or "").splitlines()
+        log.warning("Azure sign-in no longer works: %s %s", (r or {}).get("error") or "no saved account", (desc or [""])[0][:300])
+        state.update(signin="none", expired=True, expired_why=why)  # the saved sign-in no longer works: don't restore it
         raise SetupError("Signed out of Azure; sign in again.")
     return r["access_token"]
+
+
+# Why a saved sign-in stopped refreshing, from Microsoft Entra's error codes, in words for the person.
+EXPIRY = {
+    "AADSTS70043": "your organisation asks you to sign in to Azure again every so often",
+    "AADSTS700082": "it hadn't been used for 90 days",
+    "AADSTS50173": "your password changed or the sign-in was revoked",
+    "AADSTS50133": "your password changed or the sign-in was revoked",
+    "AADSTS50076": "Azure wants you to confirm it's you again",
+    "AADSTS50079": "Azure wants you to confirm it's you again",
+    "AADSTS50158": "Azure wants you to confirm it's you again",
+    "AADSTS53003": "your organisation's sign-in rules blocked it",
+}
+
+
+def expiry_reason(r: dict | None) -> str | None:
+    """Why the saved sign-in no longer works, in words (``EXPIRY``), or None when Entra didn't say."""
+    if not r:
+        return None
+    text = f"{r.get('error_description') or ''} {' '.join(str(c) for c in r.get('error_codes') or [])}"
+    for code, why in EXPIRY.items():
+        if code in text or code.removeprefix("AADSTS") in text.split():
+            return why
+    return None
 
 
 def _restore_signin() -> None:

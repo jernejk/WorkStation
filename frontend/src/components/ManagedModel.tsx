@@ -54,10 +54,11 @@ export default function ManagedModelPanel({ onChanged }: { onChanged: () => void
           <p className="muted">
             WorkStation keeps this up to date: <strong>{m.model}</strong> on <code>{m.account}</code>
             {k?.checked_at ? `, checked ${ago(k.checked_at)}` : ""}.
-            {k?.status === "ok" && k.waiting_for && k.waiting_for !== m.model && ` It'll move to ${k.waiting_for} once your subscription has quota for it.`}
+            {k?.status === "ok" && k.waiting_for && k.waiting_for !== m.model && !k.waiting_why && ` It'll move to ${k.waiting_for} once your subscription has quota for it.`}
           </p>
         )
       )}
+      {!ownModel && k?.status === "ok" && k.waiting_why && k.waiting_for !== m?.model && <p className="muted">{k.waiting_why}</p>}
       {k?.status === "blocked" && !running && (
         <p className="text-amber-700 dark:text-amber-400">
           {k.note}{" "}

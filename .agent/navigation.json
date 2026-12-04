@@ -2,17 +2,17 @@
   "schema_version": "1.0",
   "repository": "WorkStation",
   "identity": {
-    "description": "A local, proactive work assistant. WorkStation pulls your Microsoft 365 email, Teams chats,",
+    "description": "WorkStation is a personal work assistant for Microsoft 365 that runs on your own Windows PC. It brings your email,",
     "default_branch": "main",
     "languages": {
-      "Python": 131,
-      "TypeScript": 78,
-      "JavaScript": 7,
-      "PowerShell": 6
+      "Python": 143,
+      "TypeScript": 83,
+      "PowerShell": 6,
+      "JavaScript": 5
     },
     "topics": [],
     "licence": "MIT License",
-    "file_count": 279
+    "file_count": 346
   },
   "start_here": {
     "readme": "README.md",
@@ -20,6 +20,7 @@
     "entry_points": [
       "api/main.py",
       "frontend/src/main.tsx",
+      "scripts/demo/serve.py",
       "worker/main.py"
     ],
     "decision_records": [],
@@ -38,7 +39,6 @@
       "saw",
       "desktop",
       "extension",
-      "docs",
       "worker",
       "infra"
     ]
@@ -47,17 +47,52 @@
     {
       "path": "CHANGELOG.md",
       "title": "WorkStation changelog",
-      "lines": 236,
+      "lines": 293,
       "headings": [
         {
           "level": 2,
-          "text": "Next version",
-          "anchor": "next-version"
+          "text": "0.9.1 – 2 December 2026",
+          "anchor": "091--2-december-2026"
+        },
+        {
+          "level": 3,
+          "text": "What's new",
+          "anchor": "whats-new"
+        },
+        {
+          "level": 2,
+          "text": "0.9.0 – 2 December 2026",
+          "anchor": "090--2-december-2026"
+        },
+        {
+          "level": 3,
+          "text": "Updates",
+          "anchor": "updates"
+        },
+        {
+          "level": 3,
+          "text": "Privacy",
+          "anchor": "privacy"
+        },
+        {
+          "level": 3,
+          "text": "Topics",
+          "anchor": "topics"
+        },
+        {
+          "level": 3,
+          "text": "Email",
+          "anchor": "email"
         },
         {
           "level": 3,
           "text": "More reliable",
           "anchor": "more-reliable"
+        },
+        {
+          "level": 3,
+          "text": "Asked of me",
+          "anchor": "asked-of-me"
         },
         {
           "level": 2,
@@ -207,10 +242,74 @@
       ]
     },
     {
-      "path": "README.md",
-      "title": "WorkStation",
-      "lines": 332,
+      "path": "CODE_SIGNING_POLICY.md",
+      "title": "Code signing policy",
+      "lines": 34,
       "headings": [
+        {
+          "level": 2,
+          "text": "What is signed",
+          "anchor": "what-is-signed"
+        },
+        {
+          "level": 2,
+          "text": "Team roles",
+          "anchor": "team-roles"
+        },
+        {
+          "level": 2,
+          "text": "Privacy",
+          "anchor": "privacy"
+        }
+      ]
+    },
+    {
+      "path": "PRIVACY.md",
+      "title": "Privacy",
+      "lines": 98,
+      "headings": [
+        {
+          "level": 2,
+          "text": "In short",
+          "anchor": "in-short"
+        },
+        {
+          "level": 2,
+          "text": "What WorkStation reads, and where it's kept",
+          "anchor": "what-workstation-reads-and-where-its-kept"
+        },
+        {
+          "level": 2,
+          "text": "Where your data goes",
+          "anchor": "where-your-data-goes"
+        },
+        {
+          "level": 2,
+          "text": "The anonymous usage summary",
+          "anchor": "the-anonymous-usage-summary"
+        },
+        {
+          "level": 2,
+          "text": "Your choices",
+          "anchor": "your-choices"
+        },
+        {
+          "level": 2,
+          "text": "Changes and contact",
+          "anchor": "changes-and-contact"
+        }
+      ]
+    },
+    {
+      "path": "README.md",
+      "title": "Readme",
+      "lines": 345,
+      "headings": [
+        {
+          "level": 2,
+          "text": "Why",
+          "anchor": "why"
+        },
         {
           "level": 2,
           "text": "What it does",
@@ -218,65 +317,40 @@
         },
         {
           "level": 2,
-          "text": "How it works",
-          "anchor": "how-it-works"
+          "text": "Get it",
+          "anchor": "get-it"
         },
         {
           "level": 2,
-          "text": "Install (Windows)",
-          "anchor": "install-windows"
-        },
-        {
-          "level": 3,
-          "text": "Does it run all the time?",
-          "anchor": "does-it-run-all-the-time"
-        },
-        {
-          "level": 3,
-          "text": "Upgrade, uninstall, where things are",
-          "anchor": "upgrade-uninstall-where-things-are"
-        },
-        {
-          "level": 3,
-          "text": "Copilot Cowork credits (optional Edge extension)",
-          "anchor": "copilot-cowork-credits-optional-edge-extension"
+          "text": "How it fits together",
+          "anchor": "how-it-fits-together"
         },
         {
           "level": 2,
-          "text": "Build and develop",
-          "anchor": "build-and-develop"
-        },
-        {
-          "level": 3,
-          "text": "The Windows app and installer",
-          "anchor": "the-windows-app-and-installer"
-        },
-        {
-          "level": 3,
-          "text": "Writing update notes",
-          "anchor": "writing-update-notes"
-        },
-        {
-          "level": 3,
-          "text": "Docker",
-          "anchor": "docker"
+          "text": "Documentation",
+          "anchor": "documentation"
         },
         {
           "level": 2,
-          "text": "Data and privacy",
-          "anchor": "data-and-privacy"
+          "text": "Help and feedback",
+          "anchor": "help-and-feedback"
         },
         {
           "level": 2,
-          "text": "Known limits",
-          "anchor": "known-limits"
+          "text": "The name",
+          "anchor": "the-name"
+        },
+        {
+          "level": 2,
+          "text": "Licence",
+          "anchor": "licence"
         }
       ]
     },
     {
       "path": "ROADMAP.md",
       "title": "WorkStation roadmap",
-      "lines": 146,
+      "lines": 159,
       "headings": [
         {
           "level": 2,
@@ -311,10 +385,423 @@
       ]
     },
     {
+      "path": "SECURITY.md",
+      "title": "Security",
+      "lines": 26,
+      "headings": [
+        {
+          "level": 2,
+          "text": "Reporting a vulnerability",
+          "anchor": "reporting-a-vulnerability"
+        },
+        {
+          "level": 2,
+          "text": "Supported versions",
+          "anchor": "supported-versions"
+        },
+        {
+          "level": 2,
+          "text": "What matters most",
+          "anchor": "what-matters-most"
+        }
+      ]
+    },
+    {
+      "path": "SUPPORT.md",
+      "title": "Getting help",
+      "lines": 21,
+      "headings": [
+        {
+          "level": 2,
+          "text": "Diagnostics",
+          "anchor": "diagnostics"
+        }
+      ]
+    },
+    {
+      "path": "docs/development.md",
+      "title": "Building and developing WorkStation",
+      "lines": 65,
+      "headings": [
+        {
+          "level": 2,
+          "text": "The Windows app and installer",
+          "anchor": "the-windows-app-and-installer"
+        },
+        {
+          "level": 2,
+          "text": "Writing update notes",
+          "anchor": "writing-update-notes"
+        },
+        {
+          "level": 2,
+          "text": "The proxy without setup",
+          "anchor": "the-proxy-without-setup"
+        },
+        {
+          "level": 2,
+          "text": "Demo data",
+          "anchor": "demo-data"
+        }
+      ]
+    },
+    {
+      "path": "docs/getting-started.md",
+      "title": "Getting started with WorkStation",
+      "lines": 246,
+      "headings": [
+        {
+          "level": 2,
+          "text": "1. Your first day",
+          "anchor": "1-your-first-day"
+        },
+        {
+          "level": 3,
+          "text": "The first collection",
+          "anchor": "the-first-collection"
+        },
+        {
+          "level": 3,
+          "text": "Keep it running",
+          "anchor": "keep-it-running"
+        },
+        {
+          "level": 3,
+          "text": "Want more history?",
+          "anchor": "want-more-history"
+        },
+        {
+          "level": 2,
+          "text": "2. Finding your way",
+          "anchor": "2-finding-your-way"
+        },
+        {
+          "level": 2,
+          "text": "3. A simple daily routine",
+          "anchor": "3-a-simple-daily-routine"
+        },
+        {
+          "level": 3,
+          "text": "Morning: Today",
+          "anchor": "morning-today"
+        },
+        {
+          "level": 3,
+          "text": "Before a meeting: Prep me",
+          "anchor": "before-a-meeting-prep-me"
+        },
+        {
+          "level": 3,
+          "text": "During the day: Asked of me",
+          "anchor": "during-the-day-asked-of-me"
+        },
+        {
+          "level": 3,
+          "text": "Hand it to Copilot",
+          "anchor": "hand-it-to-copilot"
+        },
+        {
+          "level": 3,
+          "text": "End of day: Wrap up my day",
+          "anchor": "end-of-day-wrap-up-my-day"
+        },
+        {
+          "level": 3,
+          "text": "What the statuses mean",
+          "anchor": "what-the-statuses-mean"
+        },
+        {
+          "level": 2,
+          "text": "4. Teach WorkStation about your work",
+          "anchor": "4-teach-workstation-about-your-work"
+        },
+        {
+          "level": 3,
+          "text": "Clients and topics",
+          "anchor": "clients-and-topics"
+        },
+        {
+          "level": 3,
+          "text": "Profile",
+          "anchor": "profile"
+        },
+        {
+          "level": 3,
+          "text": "Personal contacts",
+          "anchor": "personal-contacts"
+        },
+        {
+          "level": 2,
+          "text": "5. Asking questions",
+          "anchor": "5-asking-questions"
+        },
+        {
+          "level": 2,
+          "text": "6. Make it yours",
+          "anchor": "6-make-it-yours"
+        },
+        {
+          "level": 3,
+          "text": "Keyboard shortcuts",
+          "anchor": "keyboard-shortcuts"
+        },
+        {
+          "level": 2,
+          "text": "7. Good to know",
+          "anchor": "7-good-to-know"
+        },
+        {
+          "level": 3,
+          "text": "Your data",
+          "anchor": "your-data"
+        },
+        {
+          "level": 3,
+          "text": "How fresh is it?",
+          "anchor": "how-fresh-is-it"
+        },
+        {
+          "level": 3,
+          "text": "New versions",
+          "anchor": "new-versions"
+        },
+        {
+          "level": 3,
+          "text": "Feedback",
+          "anchor": "feedback"
+        }
+      ]
+    },
+    {
+      "path": "docs/how-it-works.md",
+      "title": "How WorkStation works",
+      "lines": 223,
+      "headings": [
+        {
+          "level": 2,
+          "text": "Architecture",
+          "anchor": "architecture"
+        },
+        {
+          "level": 2,
+          "text": "What it collects and does",
+          "anchor": "what-it-collects-and-does"
+        },
+        {
+          "level": 2,
+          "text": "Does it run all the time?",
+          "anchor": "does-it-run-all-the-time"
+        },
+        {
+          "level": 2,
+          "text": "Upgrade, uninstall, where things are",
+          "anchor": "upgrade-uninstall-where-things-are"
+        },
+        {
+          "level": 2,
+          "text": "Copilot Cowork credits (optional Edge extension)",
+          "anchor": "copilot-cowork-credits-optional-edge-extension"
+        },
+        {
+          "level": 2,
+          "text": "Data handling, in detail",
+          "anchor": "data-handling-in-detail"
+        },
+        {
+          "level": 2,
+          "text": "Known limits",
+          "anchor": "known-limits"
+        }
+      ]
+    },
+    {
+      "path": "docs/install.md",
+      "title": "Installing WorkStation",
+      "lines": 275,
+      "headings": [
+        {
+          "level": 2,
+          "text": "1. What you need",
+          "anchor": "1-what-you-need"
+        },
+        {
+          "level": 2,
+          "text": "2. Install",
+          "anchor": "2-install"
+        },
+        {
+          "level": 2,
+          "text": "3. Set up WorkStation",
+          "anchor": "3-set-up-workstation"
+        },
+        {
+          "level": 3,
+          "text": "Step 1: Sign in to Azure",
+          "anchor": "step-1-sign-in-to-azure"
+        },
+        {
+          "level": 3,
+          "text": "Step 2: Create your proxy",
+          "anchor": "step-2-create-your-proxy"
+        },
+        {
+          "level": 3,
+          "text": "Step 3: Connect your Microsoft 365 data",
+          "anchor": "step-3-connect-your-microsoft-365-data"
+        },
+        {
+          "level": 3,
+          "text": "Step 4: AI model",
+          "anchor": "step-4-ai-model"
+        },
+        {
+          "level": 3,
+          "text": "Step 5: Your work browser",
+          "anchor": "step-5-your-work-browser"
+        },
+        {
+          "level": 3,
+          "text": "Step 6: GitHub Copilot credits (optional)",
+          "anchor": "step-6-github-copilot-credits-optional"
+        },
+        {
+          "level": 3,
+          "text": "Step 7: Your organisation",
+          "anchor": "step-7-your-organisation"
+        },
+        {
+          "level": 3,
+          "text": "Step 8: Make it yours",
+          "anchor": "step-8-make-it-yours"
+        },
+        {
+          "level": 3,
+          "text": "Step 9: All set",
+          "anchor": "step-9-all-set"
+        },
+        {
+          "level": 2,
+          "text": "4. How WorkStation runs",
+          "anchor": "4-how-workstation-runs"
+        },
+        {
+          "level": 3,
+          "text": "Optional: Copilot sessions and Cowork credits",
+          "anchor": "optional-copilot-sessions-and-cowork-credits"
+        },
+        {
+          "level": 2,
+          "text": "5. Updating",
+          "anchor": "5-updating"
+        },
+        {
+          "level": 2,
+          "text": "6. Uninstalling",
+          "anchor": "6-uninstalling"
+        },
+        {
+          "level": 2,
+          "text": "7. Using your own AI model",
+          "anchor": "7-using-your-own-ai-model"
+        },
+        {
+          "level": 2,
+          "text": "8. If something goes wrong",
+          "anchor": "8-if-something-goes-wrong"
+        }
+      ]
+    },
+    {
+      "path": "docs/releases/0.9.0.md",
+      "title": "0.9.0",
+      "lines": 31,
+      "headings": [
+        {
+          "level": 3,
+          "text": "Updates install themselves",
+          "anchor": "updates-install-themselves"
+        },
+        {
+          "level": 3,
+          "text": "Starts when you sign in",
+          "anchor": "starts-when-you-sign-in"
+        },
+        {
+          "level": 3,
+          "text": "An anonymous daily usage summary",
+          "anchor": "an-anonymous-daily-usage-summary"
+        },
+        {
+          "level": 3,
+          "text": "Draft emails",
+          "anchor": "draft-emails"
+        },
+        {
+          "level": 3,
+          "text": "Reply in Teams",
+          "anchor": "reply-in-teams"
+        },
+        {
+          "level": 3,
+          "text": "Check what I've done",
+          "anchor": "check-what-ive-done"
+        }
+      ]
+    },
+    {
+      "path": "docs/releases/0.9.1.md",
+      "title": "0.9.1",
+      "lines": 11,
+      "headings": [
+        {
+          "level": 3,
+          "text": "A short video of what's new",
+          "anchor": "a-short-video-of-whats-new"
+        }
+      ]
+    },
+    {
+      "path": "docs/releasing.md",
+      "title": "Releasing WorkStation",
+      "lines": 81,
+      "headings": [
+        {
+          "level": 2,
+          "text": "Once per computer",
+          "anchor": "once-per-computer"
+        },
+        {
+          "level": 2,
+          "text": "Each release",
+          "anchor": "each-release"
+        },
+        {
+          "level": 2,
+          "text": "The bridge release",
+          "anchor": "the-bridge-release"
+        },
+        {
+          "level": 2,
+          "text": "Code signing",
+          "anchor": "code-signing"
+        }
+      ]
+    },
+    {
       "path": "saw/data/whats_new.md",
       "title": "What's new: the highlights WorkStation shows after an update",
-      "lines": 101,
+      "lines": 117,
       "headings": [
+        {
+          "level": 2,
+          "text": "0.9.1",
+          "anchor": "091"
+        },
+        {
+          "level": 2,
+          "text": "0.9.0",
+          "anchor": "090"
+        },
         {
           "level": 2,
           "text": "0.8.0",
@@ -421,7 +908,6 @@
       "saw",
       "desktop",
       "extension",
-      "docs",
       "worker",
       "infra"
     ],
@@ -970,6 +1456,36 @@
           },
           {
             "kind": "class",
+            "name": "UsageIn",
+            "parent": "",
+            "signature": "class UsageIn(BaseModel)"
+          },
+          {
+            "kind": "route",
+            "name": "usage",
+            "parent": "",
+            "signature": "@app.post(\"/api/usage\") -> usage(body: UsageIn, s: Session = Depends(db))"
+          },
+          {
+            "kind": "route",
+            "name": "telemetry_get",
+            "parent": "",
+            "signature": "@app.get(\"/api/telemetry\") -> telemetry_get(s: Session = Depends(db))"
+          },
+          {
+            "kind": "class",
+            "name": "TelemetryIn",
+            "parent": "",
+            "signature": "class TelemetryIn(BaseModel)"
+          },
+          {
+            "kind": "route",
+            "name": "telemetry_put",
+            "parent": "",
+            "signature": "@app.put(\"/api/telemetry\") -> telemetry_put(body: TelemetryIn, s: Session = Depends(db))"
+          },
+          {
+            "kind": "class",
             "name": "IntroSeen",
             "parent": "",
             "signature": "class IntroSeen(BaseModel)"
@@ -997,6 +1513,12 @@
             "name": "get_whats_new",
             "parent": "",
             "signature": "@app.get(\"/api/whats-new\") -> get_whats_new(s: Session = Depends(db))"
+          },
+          {
+            "kind": "route",
+            "name": "whats_new_video",
+            "parent": "",
+            "signature": "@app.get(\"/api/whats-new/video\") -> whats_new_video()"
           },
           {
             "kind": "route",
@@ -1173,6 +1695,18 @@
             "signature": "@app.get(\"/api/projects\") -> projects(s: Session = Depends(db))"
           },
           {
+            "kind": "route",
+            "name": "find_topics_status",
+            "parent": "",
+            "signature": "@app.get(\"/api/topics/find\") -> find_topics_status()"
+          },
+          {
+            "kind": "route",
+            "name": "find_topics",
+            "parent": "",
+            "signature": "@app.post(\"/api/topics/find\") -> find_topics()"
+          },
+          {
             "kind": "class",
             "name": "TopicItemIn",
             "parent": "",
@@ -1263,6 +1797,18 @@
             "signature": "@app.post(\"/api/followups/done-all\") -> done_all_items(body: DoneAllIn, s: Session = Depends(db))"
           },
           {
+            "kind": "route",
+            "name": "check_followups_status",
+            "parent": "",
+            "signature": "@app.get(\"/api/followups/check\") -> check_followups_status()"
+          },
+          {
+            "kind": "route",
+            "name": "check_followups",
+            "parent": "",
+            "signature": "@app.post(\"/api/followups/check\") -> check_followups()"
+          },
+          {
             "kind": "class",
             "name": "CopilotPromptIn",
             "parent": "",
@@ -1273,6 +1819,48 @@
             "name": "copilot_prompt",
             "parent": "",
             "signature": "@app.post(\"/api/copilot/prompt\") -> copilot_prompt(body: CopilotPromptIn, s: Session = Depends(db))"
+          },
+          {
+            "kind": "class",
+            "name": "DraftIn",
+            "parent": "",
+            "signature": "class DraftIn(BaseModel)"
+          },
+          {
+            "kind": "class",
+            "name": "DraftSave",
+            "parent": "",
+            "signature": "class DraftSave(BaseModel)"
+          },
+          {
+            "kind": "route",
+            "name": "write_draft",
+            "parent": "",
+            "signature": "@app.post(\"/api/drafts/write\") -> write_draft(body: DraftIn, s: Session = Depends(db))"
+          },
+          {
+            "kind": "route",
+            "name": "save_draft",
+            "parent": "",
+            "signature": "@app.post(\"/api/drafts/save\") -> save_draft(body: DraftSave, s: Session = Depends(db))"
+          },
+          {
+            "kind": "class",
+            "name": "TeamsPostIn",
+            "parent": "",
+            "signature": "class TeamsPostIn(BaseModel)"
+          },
+          {
+            "kind": "route",
+            "name": "post_teams_reply",
+            "parent": "",
+            "signature": "@app.post(\"/api/teams/post\") -> post_teams_reply(body: TeamsPostIn, s: Session = Depends(db))"
+          },
+          {
+            "kind": "route",
+            "name": "undo_teams_reply",
+            "parent": "",
+            "signature": "@app.post(\"/api/teams/post/{action_id}/undo\") -> undo_teams_reply(action_id: int, s: Session = Depends(db))"
           },
           {
             "kind": "class",
@@ -1973,6 +2561,18 @@
           },
           {
             "kind": "function",
+            "name": "auto_update",
+            "parent": "",
+            "signature": "auto_update(starting: bool = False) -> bool"
+          },
+          {
+            "kind": "function",
+            "name": "install_when_idle",
+            "parent": "",
+            "signature": "install_when_idle(stop: threading.Event) -> None"
+          },
+          {
+            "kind": "function",
             "name": "run",
             "parent": "",
             "signature": "run(background: bool, updated: bool = False) -> None"
@@ -1988,6 +2588,88 @@
             "name": "main",
             "parent": "",
             "signature": "main() -> None"
+          }
+        ]
+      },
+      {
+        "path": "desktop/privacy_rtf.py",
+        "symbols": [
+          {
+            "kind": "const",
+            "name": "REPO_URL",
+            "parent": "",
+            "signature": "REPO_URL = \"https://github.com/loryanstrant/WorkStation/blob/main/\""
+          },
+          {
+            "kind": "const",
+            "name": "FONT",
+            "parent": "",
+            "signature": "FONT = r\"{\\fonttbl{\\f0\\fswiss Segoe UI;}{\\f1\\fmodern Consolas;}}\""
+          },
+          {
+            "kind": "const",
+            "name": "COLOURS",
+            "parent": "",
+            "signature": "COLOURS = r\"{\\colortbl;\\red31\\green41\\blue55;\\red47\\green85\\blue212;\\red100\\green116\\blue139;}\""
+          },
+          {
+            "kind": "function",
+            "name": "inline",
+            "parent": "",
+            "signature": "inline(text: str) -> str"
+          },
+          {
+            "kind": "function",
+            "name": "blocks",
+            "parent": "",
+            "signature": "blocks(markdown: str) -> list[tuple[str, str]]"
+          },
+          {
+            "kind": "function",
+            "name": "to_rtf",
+            "parent": "",
+            "signature": "to_rtf(markdown: str) -> str"
+          },
+          {
+            "kind": "function",
+            "name": "main",
+            "parent": "",
+            "signature": "main(argv: list[str]) -> None"
+          }
+        ]
+      },
+      {
+        "path": "desktop/public_check.py",
+        "symbols": [
+          {
+            "kind": "const",
+            "name": "OFFICE",
+            "parent": "",
+            "signature": "OFFICE = {\".docx\", \".xlsx\", \".pptx\", \".dotx\", \".xltx\", \".potx\"}"
+          },
+          {
+            "kind": "const",
+            "name": "SKIP_DIRS",
+            "parent": "",
+            "signature": "SKIP_DIRS = {\".git\", \"node_modules\", \"__pycache__\", \".venv\"}"
+          },
+          {
+            "kind": "function",
+            "name": "load",
+            "parent": "",
+            "signature": "load(path: Path) -> list[re.Pattern]"
+          },
+          {
+            "kind": "function",
+            "name": "check",
+            "parent": "",
+            "signature": "check(root: Path, patterns: list[re.Pattern]) -> tuple[list[tuple[str, int, str]], list[str]]"
+          },
+          {
+            "kind": "function",
+            "name": "main",
+            "parent": "",
+            "signature": "main(argv: list[str] | None = None) -> int"
           }
         ]
       },
@@ -2008,15 +2690,27 @@
           },
           {
             "kind": "const",
+            "name": "FULL",
+            "parent": "",
+            "signature": "FULL = \"files.zip\""
+          },
+          {
+            "kind": "const",
             "name": "STORE",
             "parent": "",
-            "signature": "STORE = \"files\""
+            "signature": "STORE = \"files\"  # the SharePoint folder's store (publish)"
           },
           {
             "kind": "const",
             "name": "PART",
             "parent": "",
             "signature": "PART = 4_000_000"
+          },
+          {
+            "kind": "function",
+            "name": "delta_name",
+            "parent": "",
+            "signature": "delta_name(previous: str) -> str"
           },
           {
             "kind": "function",
@@ -2029,6 +2723,78 @@
             "name": "manifest",
             "parent": "",
             "signature": "manifest(app: Path, version: str) -> dict"
+          },
+          {
+            "kind": "function",
+            "name": "pack",
+            "parent": "",
+            "signature": "pack(app: Path, out: Path, previous: dict | None = None) -> dict"
+          },
+          {
+            "kind": "const",
+            "name": "MODEL_NAME",
+            "parent": "",
+            "signature": "MODEL_NAME = re.compile(r\"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$\")"
+          },
+          {
+            "kind": "function",
+            "name": "changelog_section",
+            "parent": "",
+            "signature": "changelog_section(text: str, version: str) -> tuple[str, str]"
+          },
+          {
+            "kind": "function",
+            "name": "ai_model",
+            "parent": "",
+            "signature": "ai_model(repo: Path, given: str | None = None) -> str | None"
+          },
+          {
+            "kind": "const",
+            "name": "LINK",
+            "parent": "",
+            "signature": "LINK = re.compile(r\"(!?\\[[^\\]]*\\])\\(([^)\\s]+)\\)\")"
+          },
+          {
+            "kind": "const",
+            "name": "PLAYS",
+            "parent": "",
+            "signature": "PLAYS = {\".mp4\", \".webm\", \".png\", \".jpg\", \".jpeg\", \".gif\", \".webp\", \".svg\"}  # shown from raw, not GitHub's file page"
+          },
+          {
+            "kind": "const",
+            "name": "IMAGE",
+            "parent": "",
+            "signature": "IMAGE = re.compile(r\"!\\[([^\\]]*)\\]\\(([^)\\s]+)\\)\")"
+          },
+          {
+            "kind": "const",
+            "name": "ITEM",
+            "parent": "",
+            "signature": "ITEM = re.compile(r\"(?m)^- \\*\\*(.+?)\\*\\*\")"
+          },
+          {
+            "kind": "const",
+            "name": "PICTURE_WIDTH",
+            "parent": "",
+            "signature": "PICTURE_WIDTH = 560  # px; side by side, each gets PAIR_WIDTH so the pair is no wider than the page"
+          },
+          {
+            "kind": "const",
+            "name": "PAIR_WIDTH",
+            "parent": "",
+            "signature": "PAIR_WIDTH = 400"
+          },
+          {
+            "kind": "function",
+            "name": "release_page",
+            "parent": "",
+            "signature": "release_page(repo: Path, version: str, slug: str) -> str"
+          },
+          {
+            "kind": "function",
+            "name": "absolute",
+            "parent": "",
+            "signature": "absolute(m: re.Match) -> str"
           },
           {
             "kind": "function",
@@ -2228,6 +2994,12 @@
           },
           {
             "kind": "function",
+            "name": "idle_seconds",
+            "parent": "",
+            "signature": "idle_seconds() -> float | None"
+          },
+          {
+            "kind": "function",
             "name": "copy_text",
             "parent": "",
             "signature": "copy_text(text: str) -> None"
@@ -2261,178 +3033,6 @@
             "name": "set_installed_version",
             "parent": "",
             "signature": "set_installed_version(version: str, app: Path) -> None"
-          }
-        ]
-      },
-      {
-        "path": "docs/build-getting-started.js",
-        "symbols": [
-          {
-            "kind": "function",
-            "name": "runs",
-            "parent": "",
-            "signature": "function runs(text)"
-          },
-          {
-            "kind": "const",
-            "name": "p",
-            "parent": "",
-            "signature": "const p = (text) => new Paragraph("
-          },
-          {
-            "kind": "const",
-            "name": "bullet",
-            "parent": "",
-            "signature": "const bullet = (text) => new Paragraph("
-          },
-          {
-            "kind": "function",
-            "name": "steps",
-            "parent": "",
-            "signature": "function steps(items)"
-          },
-          {
-            "kind": "const",
-            "name": "h1",
-            "parent": "",
-            "signature": "const h1 = (t) => new Paragraph("
-          },
-          {
-            "kind": "const",
-            "name": "h2",
-            "parent": "",
-            "signature": "const h2 = (t) => new Paragraph("
-          },
-          {
-            "kind": "function",
-            "name": "note",
-            "parent": "",
-            "signature": "function note(text, fill = \"EEF2FD\", edge = BRAND)"
-          },
-          {
-            "kind": "const",
-            "name": "warn",
-            "parent": "",
-            "signature": "const warn = (text)"
-          },
-          {
-            "kind": "function",
-            "name": "table",
-            "parent": "",
-            "signature": "function table(head, rows, widths)"
-          },
-          {
-            "kind": "const",
-            "name": "cell",
-            "parent": "",
-            "signature": "const cell = (t, i, hdr) => new TableCell("
-          },
-          {
-            "kind": "const",
-            "name": "space",
-            "parent": "",
-            "signature": "const space = () => new Paragraph("
-          },
-          {
-            "kind": "function",
-            "name": "mascot",
-            "parent": "",
-            "signature": "function mascot(size = 140)"
-          },
-          {
-            "kind": "const",
-            "name": "frontHead",
-            "parent": "",
-            "signature": "const frontHead = (t) => new Paragraph("
-          }
-        ]
-      },
-      {
-        "path": "docs/build-install-guide.js",
-        "symbols": [
-          {
-            "kind": "function",
-            "name": "png",
-            "parent": "",
-            "signature": "function png(file)"
-          },
-          {
-            "kind": "function",
-            "name": "image",
-            "parent": "",
-            "signature": "function image(file, maxW = 500)"
-          },
-          {
-            "kind": "function",
-            "name": "runs",
-            "parent": "",
-            "signature": "function runs(text)"
-          },
-          {
-            "kind": "const",
-            "name": "p",
-            "parent": "",
-            "signature": "const p = (text) => new Paragraph("
-          },
-          {
-            "kind": "const",
-            "name": "bullet",
-            "parent": "",
-            "signature": "const bullet = (text) => new Paragraph("
-          },
-          {
-            "kind": "function",
-            "name": "steps",
-            "parent": "",
-            "signature": "function steps(items)"
-          },
-          {
-            "kind": "const",
-            "name": "h1",
-            "parent": "",
-            "signature": "const h1 = (t) => new Paragraph("
-          },
-          {
-            "kind": "const",
-            "name": "h2",
-            "parent": "",
-            "signature": "const h2 = (t) => new Paragraph("
-          },
-          {
-            "kind": "function",
-            "name": "note",
-            "parent": "",
-            "signature": "function note(text, fill = \"EEF2FD\", edge = BRAND)"
-          },
-          {
-            "kind": "const",
-            "name": "warn",
-            "parent": "",
-            "signature": "const warn = (text)"
-          },
-          {
-            "kind": "function",
-            "name": "table",
-            "parent": "",
-            "signature": "function table(head, rows, widths)"
-          },
-          {
-            "kind": "const",
-            "name": "cell",
-            "parent": "",
-            "signature": "const cell = (t, i, hdr) => new TableCell("
-          },
-          {
-            "kind": "const",
-            "name": "space",
-            "parent": "",
-            "signature": "const space = () => new Paragraph("
-          },
-          {
-            "kind": "const",
-            "name": "frontHead",
-            "parent": "",
-            "signature": "const frontHead = (t) => new Paragraph("
           }
         ]
       },
@@ -2823,6 +3423,30 @@
             "signature": "export interface AsksResponse"
           },
           {
+            "kind": "type",
+            "name": "DoneCheckLevel",
+            "parent": "",
+            "signature": "export type DoneCheckLevel = \"cautious\" | \"balanced\" | \"keen\";"
+          },
+          {
+            "kind": "interface",
+            "name": "EmailDraft",
+            "parent": "",
+            "signature": "export interface EmailDraft"
+          },
+          {
+            "kind": "interface",
+            "name": "TeamsPosted",
+            "parent": "",
+            "signature": "export interface TeamsPosted"
+          },
+          {
+            "kind": "interface",
+            "name": "FollowupCheckJob",
+            "parent": "",
+            "signature": "export interface FollowupCheckJob"
+          },
+          {
             "kind": "interface",
             "name": "ProjectDetail",
             "parent": "",
@@ -2917,6 +3541,18 @@
             "name": "TopicsOverview",
             "parent": "",
             "signature": "export interface TopicsOverview"
+          },
+          {
+            "kind": "interface",
+            "name": "TopicFindOutcome",
+            "parent": "",
+            "signature": "export interface TopicFindOutcome"
+          },
+          {
+            "kind": "interface",
+            "name": "TopicFind",
+            "parent": "",
+            "signature": "export interface TopicFind"
           },
           {
             "kind": "interface",
@@ -3356,6 +3992,41 @@
         ]
       },
       {
+        "path": "frontend/src/components/DraftEmail.tsx",
+        "symbols": [
+          {
+            "kind": "function",
+            "name": "DraftEmail",
+            "parent": "",
+            "signature": "export default function DraftEmail("
+          },
+          {
+            "kind": "function",
+            "name": "write",
+            "parent": "",
+            "signature": "async function write()"
+          },
+          {
+            "kind": "function",
+            "name": "save",
+            "parent": "",
+            "signature": "async function save()"
+          },
+          {
+            "kind": "function",
+            "name": "copy",
+            "parent": "",
+            "signature": "async function copy()"
+          },
+          {
+            "kind": "const",
+            "name": "edit",
+            "parent": "",
+            "signature": "const edit = (patch: Partial<EmailDraft>) => draft && setDraft("
+          }
+        ]
+      },
+      {
         "path": "frontend/src/components/EdgeExtensionSetup.tsx",
         "symbols": [
           {
@@ -3391,6 +4062,29 @@
             "name": "list",
             "parent": "",
             "signature": "const list = (rows: CalEvent[\"attendee_orgs\"]) => rows.map((o) => `$"
+          }
+        ]
+      },
+      {
+        "path": "frontend/src/components/FeatureVideo.tsx",
+        "symbols": [
+          {
+            "kind": "type",
+            "name": "FeatureVideoInfo",
+            "parent": "",
+            "signature": "export type FeatureVideoInfo = { version: string; url: string };"
+          },
+          {
+            "kind": "function",
+            "name": "videosOff",
+            "parent": "",
+            "signature": "export function videosOff(): boolean"
+          },
+          {
+            "kind": "function",
+            "name": "FeatureVideo",
+            "parent": "",
+            "signature": "export function FeatureVideo("
           }
         ]
       },
@@ -3852,6 +4546,35 @@
         ]
       },
       {
+        "path": "frontend/src/components/TeamsReply.tsx",
+        "symbols": [
+          {
+            "kind": "const",
+            "name": "esc",
+            "parent": "",
+            "signature": "const esc = (e: KeyboardEvent)"
+          },
+          {
+            "kind": "function",
+            "name": "post",
+            "parent": "",
+            "signature": "async function post()"
+          },
+          {
+            "kind": "function",
+            "name": "undo",
+            "parent": "",
+            "signature": "async function undo()"
+          },
+          {
+            "kind": "function",
+            "name": "copy",
+            "parent": "",
+            "signature": "async function copy()"
+          }
+        ]
+      },
+      {
         "path": "frontend/src/components/ThreadDrawer.tsx",
         "symbols": [
           {
@@ -4011,6 +4734,35 @@
             "name": "retry",
             "parent": "",
             "signature": "async function retry()"
+          }
+        ]
+      },
+      {
+        "path": "frontend/src/components/UsageSummary.tsx",
+        "symbols": [
+          {
+            "kind": "type",
+            "name": "UsageSummary",
+            "parent": "",
+            "signature": "export type UsageSummary ="
+          },
+          {
+            "kind": "type",
+            "name": "TelemetryInfo",
+            "parent": "",
+            "signature": "export type TelemetryInfo ="
+          },
+          {
+            "kind": "function",
+            "name": "SummaryData",
+            "parent": "",
+            "signature": "export function SummaryData("
+          },
+          {
+            "kind": "const",
+            "name": "show",
+            "parent": "",
+            "signature": "const show = (v: unknown)"
           }
         ]
       },
@@ -4352,6 +5104,17 @@
         ]
       },
       {
+        "path": "frontend/src/lib/usage.ts",
+        "symbols": [
+          {
+            "kind": "function",
+            "name": "useUsage",
+            "parent": "",
+            "signature": "export function useUsage()"
+          }
+        ]
+      },
+      {
         "path": "frontend/src/lib/useApi.ts",
         "symbols": [
           {
@@ -4432,6 +5195,12 @@
           },
           {
             "kind": "function",
+            "name": "setAuto",
+            "parent": "",
+            "signature": "async function setAuto(on: boolean)"
+          },
+          {
+            "kind": "function",
             "name": "checkNow",
             "parent": "",
             "signature": "async function checkNow()"
@@ -4506,6 +5275,30 @@
       {
         "path": "frontend/src/pages/AsksPage.tsx",
         "symbols": [
+          {
+            "kind": "const",
+            "name": "plural",
+            "parent": "",
+            "signature": "const plural = (n: number, one: string, many = `$"
+          },
+          {
+            "kind": "function",
+            "name": "checkedText",
+            "parent": "",
+            "signature": "function checkedText(o: NonNullable<FollowupCheckJob[\"outcome\"]>)"
+          },
+          {
+            "kind": "function",
+            "name": "CheckDone",
+            "parent": "",
+            "signature": "function CheckDone("
+          },
+          {
+            "kind": "function",
+            "name": "start",
+            "parent": "",
+            "signature": "async function start()"
+          },
           {
             "kind": "function",
             "name": "hasDue",
@@ -4676,6 +5469,18 @@
             "name": "said",
             "parent": "",
             "signature": "function said(e: ActionEntry): string"
+          },
+          {
+            "kind": "function",
+            "name": "PostEntry",
+            "parent": "",
+            "signature": "function PostEntry("
+          },
+          {
+            "kind": "function",
+            "name": "undo",
+            "parent": "",
+            "signature": "async function undo()"
           },
           {
             "kind": "const",
@@ -4906,6 +5711,12 @@
           },
           {
             "kind": "function",
+            "name": "set",
+            "parent": "",
+            "signature": "async function set(on: boolean)"
+          },
+          {
+            "kind": "function",
             "name": "runNow",
             "parent": "",
             "signature": "async function runNow()"
@@ -5008,6 +5819,12 @@
             "name": "setOpen",
             "parent": "",
             "signature": "const setOpen = (v: boolean)"
+          },
+          {
+            "kind": "function",
+            "name": "found",
+            "parent": "",
+            "signature": "function found(o: TopicFindOutcome)"
           }
         ]
       },
@@ -5106,7 +5923,7 @@
             "kind": "const",
             "name": "APP_VERSION",
             "parent": "",
-            "signature": "APP_VERSION = \"0.8.0\""
+            "signature": "APP_VERSION = \"0.9.1\""
           }
         ]
       },
@@ -5123,7 +5940,7 @@
             "kind": "const",
             "name": "ACTIONS",
             "parent": "",
-            "signature": "ACTIONS = (\"tidied\", \"merged\", \"proposed\", \"confirmed\", \"undone\", \"changed\", \"explained\", \"switched\")  # switched: the AI model"
+            "signature": "ACTIONS = (\"tidied\", \"merged\", \"proposed\", \"confirmed\", \"undone\", \"changed\", \"explained\", \"switched\","
           },
           {
             "kind": "class",
@@ -5235,7 +6052,7 @@
             "kind": "const",
             "name": "FIELDS",
             "parent": "",
-            "signature": "FIELDS = (*SECRETS, \"browser_profiles\", *HOURS, \"english\")"
+            "signature": "FIELDS = (*SECRETS, \"browser_profiles\", *HOURS, \"english\", \"auto_update\", \"done_check\", \"email_drafts\", \"teams_post\", \"telemetry\")"
           },
           {
             "kind": "const",
@@ -5248,6 +6065,12 @@
             "name": "ENGLISHES",
             "parent": "",
             "signature": "ENGLISHES = sorted({*ENGLISH.values(), \"British English\"})"
+          },
+          {
+            "kind": "const",
+            "name": "DONE_CHECKS",
+            "parent": "",
+            "signature": "DONE_CHECKS = (\"cautious\", \"balanced\", \"keen\")  # saw/followup_check.py LEVELS"
           },
           {
             "kind": "function",
@@ -6895,6 +7718,107 @@
         ]
       },
       {
+        "path": "saw/drafts.py",
+        "symbols": [
+          {
+            "kind": "const",
+            "name": "MODES",
+            "parent": "",
+            "signature": "MODES = (\"reply\", \"reply_all\", \"new\", \"teams\")"
+          },
+          {
+            "kind": "const",
+            "name": "MESSAGES",
+            "parent": "",
+            "signature": "MESSAGES = 8  # latest messages given to the model"
+          },
+          {
+            "kind": "const",
+            "name": "BODY",
+            "parent": "",
+            "signature": "BODY = 1200  # characters of each"
+          },
+          {
+            "kind": "const",
+            "name": "OUTLOOK_DRAFTS",
+            "parent": "",
+            "signature": "OUTLOOK_DRAFTS = \"https://outlook.office.com/mail/drafts\""
+          },
+          {
+            "kind": "const",
+            "name": "UNDO_WINDOW",
+            "parent": "",
+            "signature": "UNDO_WINDOW = timedelta(minutes=10)  # a Teams reply can be taken back this long after it's posted"
+          },
+          {
+            "kind": "const",
+            "name": "MAX_POST",
+            "parent": "",
+            "signature": "MAX_POST = 4000  # characters in a Teams reply"
+          },
+          {
+            "kind": "const",
+            "name": "TEAMS_SYSTEM",
+            "parent": "",
+            "signature": "TEAMS_SYSTEM = \"\"\"You write Teams chat replies for {given}. {given} is {name}{role}. Write in {english}."
+          },
+          {
+            "kind": "const",
+            "name": "SYSTEM",
+            "parent": "",
+            "signature": "SYSTEM = \"\"\"You write emails for {given} to send from Outlook. {given} is {name}{role}. Write in {english}."
+          },
+          {
+            "kind": "class",
+            "name": "DraftError",
+            "parent": "",
+            "signature": "class DraftError(Exception)"
+          },
+          {
+            "kind": "function",
+            "name": "reply_target",
+            "parent": "",
+            "signature": "reply_target(s: Session, thread: Thread) -> Item | None"
+          },
+          {
+            "kind": "function",
+            "name": "recipients",
+            "parent": "",
+            "signature": "recipients(thread: Thread, me: str) -> list[str]"
+          },
+          {
+            "kind": "function",
+            "name": "chat_id",
+            "parent": "",
+            "signature": "chat_id(thread: Thread) -> str | None"
+          },
+          {
+            "kind": "function",
+            "name": "write",
+            "parent": "",
+            "signature": "write(s: Session, thread_key: str, mode: str = \"reply\", ask: str = \"\", complete=None, about: str = \"\") -> dict"
+          },
+          {
+            "kind": "function",
+            "name": "save",
+            "parent": "",
+            "signature": "save(s: Session, client, draft: dict) -> dict"
+          },
+          {
+            "kind": "function",
+            "name": "post",
+            "parent": "",
+            "signature": "post(s: Session, client, thread_key: str, body: str, about: str = \"\", now: datetime | None = None) -> dict"
+          },
+          {
+            "kind": "function",
+            "name": "unpost",
+            "parent": "",
+            "signature": "unpost(s: Session, client, action_id: int, now: datetime | None = None) -> ActionLog"
+          }
+        ]
+      },
+      {
         "path": "saw/filetags.py",
         "symbols": [
           {
@@ -7097,7 +8021,7 @@
             "kind": "const",
             "name": "CHECK_AFTER",
             "parent": "",
-            "signature": "CHECK_AFTER = timedelta(hours=3)  # an item is left this long before it's checked"
+            "signature": "CHECK_AFTER = timedelta(hours=3)  # an item is left this long before it's checked (Balanced and Cautious)"
           },
           {
             "kind": "const",
@@ -7179,6 +8103,36 @@
           },
           {
             "kind": "const",
+            "name": "STRICT",
+            "parent": "",
+            "signature": "STRICT = \"\"\"Be strict: \"done\" needs evidence that this specific thing happened, not"
+          },
+          {
+            "kind": "const",
+            "name": "KEEN",
+            "parent": "",
+            "signature": "KEEN = \"\"\"Say \"done\" when the evidence makes it likely that this specific thing"
+          },
+          {
+            "kind": "const",
+            "name": "LEVELS",
+            "parent": "",
+            "signature": "LEVELS ="
+          },
+          {
+            "kind": "const",
+            "name": "RANK",
+            "parent": "",
+            "signature": "RANK = {\"cautious\": 0, \"balanced\": 1, \"keen\": 2}"
+          },
+          {
+            "kind": "function",
+            "name": "level",
+            "parent": "",
+            "signature": "level() -> str"
+          },
+          {
+            "kind": "const",
             "name": "SYSTEM",
             "parent": "",
             "signature": "SYSTEM = \"\"\"You check whether items on {given}'s follow-up lists are finished, using only the evidence given for each."
@@ -7187,13 +8141,7 @@
             "kind": "function",
             "name": "eligible",
             "parent": "",
-            "signature": "eligible(f: Followup, now: datetime) -> bool"
-          },
-          {
-            "kind": "function",
-            "name": "prepare",
-            "parent": "",
-            "signature": "prepare(s: Session, rows: list[Followup], now: datetime, force: bool = False) -> list[dict]"
+            "signature": "eligible(f: Followup, now: datetime, after: timedelta | None = None) -> bool"
           },
           {
             "kind": "function",
@@ -7205,13 +8153,13 @@
             "kind": "function",
             "name": "prompt",
             "parent": "",
-            "signature": "prompt(s: Session, batch: list[dict], now: datetime) -> tuple[str, str]"
+            "signature": "prompt(s: Session, batch: list[dict], now: datetime, lv: str | None = None) -> tuple[str, str]"
           },
           {
             "kind": "function",
             "name": "interpret",
             "parent": "",
-            "signature": "interpret(x: dict, answer: dict | None) -> dict"
+            "signature": "interpret(x: dict, answer: dict | None, lv: str | None = None) -> dict"
           },
           {
             "kind": "function",
@@ -7230,6 +8178,30 @@
             "name": "done_all",
             "parent": "",
             "signature": "done_all(s: Session, ids: list[int], now: datetime | None = None) -> list[ActionLog]"
+          },
+          {
+            "kind": "class",
+            "name": "Busy",
+            "parent": "",
+            "signature": "class Busy(Exception)"
+          },
+          {
+            "kind": "function",
+            "name": "check_now",
+            "parent": "",
+            "signature": "check_now(now: datetime | None = None) -> dict"
+          },
+          {
+            "kind": "function",
+            "name": "status",
+            "parent": "",
+            "signature": "status() -> dict"
+          },
+          {
+            "kind": "function",
+            "name": "wait_checked",
+            "parent": "",
+            "signature": "wait_checked(timeout: float = 30) -> bool"
           }
         ]
       },
@@ -7355,6 +8327,12 @@
       {
         "path": "saw/followup_rules.py",
         "symbols": [
+          {
+            "kind": "const",
+            "name": "BUSY",
+            "parent": "",
+            "signature": "BUSY = threading.Lock()"
+          },
           {
             "kind": "const",
             "name": "MOMENT_PASSED",
@@ -7987,6 +8965,18 @@
           },
           {
             "kind": "const",
+            "name": "DRAFT_TOOLS",
+            "parent": "",
+            "signature": "DRAFT_TOOLS = {\"CreateDraftMessage\", \"ReplyToMessage\", \"ReplyAllToMessage\"}"
+          },
+          {
+            "kind": "const",
+            "name": "DRAFT_NEVER",
+            "parent": "",
+            "signature": "DRAFT_NEVER = {\"sendImmediately\", \"toRecipients\", \"ccRecipients\", \"bccRecipients\"}"
+          },
+          {
+            "kind": "const",
             "name": "REST",
             "parent": "",
             "signature": "REST = {\"planner\", \"todo\", \"engage\", \"onenote\", \"users\"}"
@@ -8026,6 +9016,24 @@
             "name": "call",
             "parent": "McpClient",
             "signature": "call(self, server: str, tool: str, args: dict | None = None)"
+          },
+          {
+            "kind": "function",
+            "name": "draft",
+            "parent": "McpClient",
+            "signature": "draft(self, tool: str, args: dict)"
+          },
+          {
+            "kind": "function",
+            "name": "post_chat",
+            "parent": "McpClient",
+            "signature": "post_chat(self, chat_id: str, html: str)"
+          },
+          {
+            "kind": "function",
+            "name": "unpost_chat",
+            "parent": "McpClient",
+            "signature": "unpost_chat(self, chat_id: str, message_id: str)"
           },
           {
             "kind": "function",
@@ -9316,6 +10324,191 @@
         ]
       },
       {
+        "path": "saw/telemetry.py",
+        "symbols": [
+          {
+            "kind": "const",
+            "name": "DAYS_KEY",
+            "parent": "",
+            "signature": "DAYS_KEY = \"telemetry.days\""
+          },
+          {
+            "kind": "const",
+            "name": "SENT_KEY",
+            "parent": "",
+            "signature": "SENT_KEY = \"telemetry.sent\""
+          },
+          {
+            "kind": "const",
+            "name": "KEEP_DAYS",
+            "parent": "",
+            "signature": "KEEP_DAYS = 14"
+          },
+          {
+            "kind": "const",
+            "name": "RETRY",
+            "parent": "",
+            "signature": "RETRY = timedelta(hours=1)"
+          },
+          {
+            "kind": "const",
+            "name": "CHECK_EVERY",
+            "parent": "",
+            "signature": "CHECK_EVERY = 600.0  # seconds between the worker's looks at whether a summary is due"
+          },
+          {
+            "kind": "const",
+            "name": "MAX_BYTES",
+            "parent": "",
+            "signature": "MAX_BYTES = 8192"
+          },
+          {
+            "kind": "const",
+            "name": "MAX_ENTRIES",
+            "parent": "",
+            "signature": "MAX_ENTRIES = 40"
+          },
+          {
+            "kind": "const",
+            "name": "NAME",
+            "parent": "",
+            "signature": "NAME = re.compile(r\"^[a-z][a-z0-9_]{0,31}$\")"
+          },
+          {
+            "kind": "const",
+            "name": "VERSION",
+            "parent": "",
+            "signature": "VERSION = re.compile(r\"^\\d+\\.\\d+\\.\\d+([-+][0-9A-Za-z.]+)?$\")"
+          },
+          {
+            "kind": "const",
+            "name": "MODEL",
+            "parent": "",
+            "signature": "MODEL = re.compile(r\"^[a-z0-9][a-z0-9.\\-]{0,39}$\")  # the contract's"
+          },
+          {
+            "kind": "const",
+            "name": "PAGES",
+            "parent": "",
+            "signature": "PAGES = ["
+          },
+          {
+            "kind": "const",
+            "name": "FEATURES",
+            "parent": "",
+            "signature": "FEATURES = ["
+          },
+          {
+            "kind": "const",
+            "name": "SAVE_EVERY",
+            "parent": "",
+            "signature": "SAVE_EVERY = 60.0"
+          },
+          {
+            "kind": "function",
+            "name": "enabled",
+            "parent": "",
+            "signature": "enabled() -> bool"
+          },
+          {
+            "kind": "function",
+            "name": "page_of",
+            "parent": "",
+            "signature": "page_of(path: str) -> str | None"
+          },
+          {
+            "kind": "function",
+            "name": "feature_of",
+            "parent": "",
+            "signature": "feature_of(method: str, path: str) -> str | None"
+          },
+          {
+            "kind": "function",
+            "name": "count",
+            "parent": "",
+            "signature": "count(page: str | None = None, feature: str | None = None, minute: bool = False, now: datetime | None = None) -> bool"
+          },
+          {
+            "kind": "function",
+            "name": "save_due",
+            "parent": "",
+            "signature": "save_due() -> bool"
+          },
+          {
+            "kind": "function",
+            "name": "save",
+            "parent": "",
+            "signature": "save(s: Session, now: datetime | None = None) -> None"
+          },
+          {
+            "kind": "function",
+            "name": "forget",
+            "parent": "",
+            "signature": "forget(s: Session) -> None"
+          },
+          {
+            "kind": "function",
+            "name": "mins_band",
+            "parent": "",
+            "signature": "mins_band(m: int) -> str"
+          },
+          {
+            "kind": "function",
+            "name": "os_name",
+            "parent": "",
+            "signature": "os_name() -> str"
+          },
+          {
+            "kind": "function",
+            "name": "dist",
+            "parent": "",
+            "signature": "dist() -> str"
+          },
+          {
+            "kind": "function",
+            "name": "ai",
+            "parent": "",
+            "signature": "ai(s: Session) -> tuple[str, str]"
+          },
+          {
+            "kind": "function",
+            "name": "runs",
+            "parent": "",
+            "signature": "runs(s: Session, day: date) -> dict"
+          },
+          {
+            "kind": "function",
+            "name": "build",
+            "parent": "",
+            "signature": "build(s: Session, day: date) -> dict"
+          },
+          {
+            "kind": "function",
+            "name": "send_due",
+            "parent": "",
+            "signature": "send_due(s: Session, now: datetime | None = None, http: httpx.Client | None = None) -> str | None"
+          },
+          {
+            "kind": "function",
+            "name": "tick",
+            "parent": "",
+            "signature": "tick(s: Session) -> None"
+          },
+          {
+            "kind": "function",
+            "name": "set_enabled",
+            "parent": "",
+            "signature": "set_enabled(s: Session, on: bool, now: datetime | None = None) -> dict"
+          },
+          {
+            "kind": "function",
+            "name": "view",
+            "parent": "",
+            "signature": "view(s: Session, now: datetime | None = None) -> dict"
+          }
+        ]
+      },
+      {
         "path": "saw/text.py",
         "symbols": [
           {
@@ -9421,6 +10614,18 @@
           },
           {
             "kind": "const",
+            "name": "FIND_WINDOW_DAYS",
+            "parent": "",
+            "signature": "FIND_WINDOW_DAYS = 60  # Find topics now looks further back, so a new install has more to go on"
+          },
+          {
+            "kind": "const",
+            "name": "FIND_EVERY",
+            "parent": "",
+            "signature": "FIND_EVERY = 300  # seconds between Find topics now runs that asked the AI model"
+          },
+          {
+            "kind": "const",
             "name": "MAX_THREADS",
             "parent": "",
             "signature": "MAX_THREADS = 120"
@@ -9460,6 +10665,36 @@
             "name": "suggest_topics",
             "parent": "",
             "signature": "suggest_topics(s: Session, now: datetime | None = None, force: bool = False) -> dict"
+          },
+          {
+            "kind": "function",
+            "name": "suggest",
+            "parent": "",
+            "signature": "suggest(s: Session, now: datetime | None = None, window_days: int = WINDOW_DAYS) -> dict"
+          },
+          {
+            "kind": "function",
+            "name": "find",
+            "parent": "",
+            "signature": "find(window_days: int = FIND_WINDOW_DAYS) -> dict"
+          },
+          {
+            "kind": "function",
+            "name": "status",
+            "parent": "",
+            "signature": "status() -> dict"
+          },
+          {
+            "kind": "function",
+            "name": "wait_found",
+            "parent": "",
+            "signature": "wait_found(timeout: float = 30) -> bool"
+          },
+          {
+            "kind": "class",
+            "name": "Busy",
+            "parent": "",
+            "signature": "class Busy(Exception)"
           }
         ]
       },
@@ -9482,19 +10717,19 @@
             "kind": "const",
             "name": "RETRY",
             "parent": "",
-            "signature": "RETRY = timedelta(hours=3)  # after a failed check"
-          },
-          {
-            "kind": "const",
-            "name": "SOON",
-            "parent": "",
-            "signature": "SOON = timedelta(minutes=15)  # latest.json names a version whose installer hasn't arrived yet (OneDrive still uploading)"
+            "signature": "RETRY = timedelta(hours=3)  # after a failed check, or while a version's files can't be downloaded yet"
           },
           {
             "kind": "const",
             "name": "MANIFEST",
             "parent": "",
             "signature": "MANIFEST = \"latest.json\""
+          },
+          {
+            "kind": "const",
+            "name": "GITHUB",
+            "parent": "",
+            "signature": "GITHUB = \"https://github.com\""
           },
           {
             "kind": "const",
@@ -9512,19 +10747,19 @@
             "kind": "const",
             "name": "LATEST_FIELDS",
             "parent": "",
-            "signature": "LATEST_FIELDS = (\"version\", \"title\", \"published\", \"installer\", \"notes\", \"manifest\", \"manifest_sha256\", \"full\")"
+            "signature": "LATEST_FIELDS = (\"version\", \"title\", \"published\", \"installer\", \"notes\", \"manifest\", \"manifest_sha256\", \"full\", \"packs\")"
+          },
+          {
+            "kind": "const",
+            "name": "ASSET",
+            "parent": "",
+            "signature": "ASSET = re.compile(r\"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$\")  # a release file's name: nothing that could leave the release"
           },
           {
             "kind": "const",
             "name": "APP_MANIFEST",
             "parent": "",
             "signature": "APP_MANIFEST = \"manifest.json\"  # in the app folder: what this copy has (desktop/build.ps1)"
-          },
-          {
-            "kind": "const",
-            "name": "PART",
-            "parent": "",
-            "signature": "PART = 4_000_000  # as desktop/release.py: files over this are stored in parts"
           },
           {
             "kind": "const",
@@ -9552,9 +10787,15 @@
           },
           {
             "kind": "const",
-            "name": "WORKERS",
+            "name": "AUTO_IDLE",
             "parent": "",
-            "signature": "WORKERS = 4"
+            "signature": "AUTO_IDLE = timedelta(minutes=15)  # auto_update: the PC idle at least this long"
+          },
+          {
+            "kind": "const",
+            "name": "TIMEOUT",
+            "parent": "",
+            "signature": "TIMEOUT = httpx.Timeout(30.0, read=120.0)"
           },
           {
             "kind": "const",
@@ -9582,9 +10823,21 @@
           },
           {
             "kind": "function",
+            "name": "releases_url",
+            "parent": "",
+            "signature": "releases_url(repo: str | None = None) -> str | None"
+          },
+          {
+            "kind": "function",
+            "name": "asset_url",
+            "parent": "",
+            "signature": "asset_url(version: str, name: str, repo: str | None = None) -> str"
+          },
+          {
+            "kind": "function",
             "name": "fetch",
             "parent": "",
-            "signature": "fetch(client: McpClient, folder_url: str) -> dict"
+            "signature": "fetch(http: httpx.Client, repo: str) -> dict"
           },
           {
             "kind": "function",
@@ -9596,7 +10849,7 @@
             "kind": "function",
             "name": "refresh",
             "parent": "",
-            "signature": "refresh(s: Session, client: McpClient, now: datetime | None = None, force: bool = False) -> dict"
+            "signature": "refresh(s: Session, now: datetime | None = None, force: bool = False, http: httpx.Client | None = None) -> dict"
           },
           {
             "kind": "function",
@@ -9624,15 +10877,9 @@
           },
           {
             "kind": "function",
-            "name": "stored_names",
+            "name": "choose_packs",
             "parent": "",
-            "signature": "stored_names(entry: dict) -> list[str]"
-          },
-          {
-            "kind": "function",
-            "name": "get",
-            "parent": "",
-            "signature": "get(e: dict) -> None"
+            "signature": "choose_packs(latest: dict) -> list[dict]"
           },
           {
             "kind": "function",
@@ -9690,6 +10937,18 @@
           },
           {
             "kind": "function",
+            "name": "auto_enabled",
+            "parent": "",
+            "signature": "auto_enabled(s: Session) -> bool"
+          },
+          {
+            "kind": "function",
+            "name": "auto_update",
+            "parent": "",
+            "signature": "auto_update(s: Session, idle: timedelta | None = None, starting: bool = False) -> str | None"
+          },
+          {
+            "kind": "function",
             "name": "summary",
             "parent": "",
             "signature": "summary(s: Session) -> dict"
@@ -9730,10 +10989,22 @@
             "signature": "TICKET_LINES = ["
           },
           {
+            "kind": "const",
+            "name": "VIDEO",
+            "parent": "",
+            "signature": "VIDEO = re.compile(r\"^\\s*Video:\\s*([0-9A-Za-z][0-9A-Za-z._-]*\\.webm)\\s*$\", re.I)"
+          },
+          {
             "kind": "function",
             "name": "highlights",
             "parent": "",
             "signature": "highlights() -> list[dict]"
+          },
+          {
+            "kind": "function",
+            "name": "latest_video",
+            "parent": "",
+            "signature": "latest_video() -> dict | None"
           },
           {
             "kind": "function",
@@ -9780,8 +11051,760 @@
         ]
       },
       {
+        "path": "scripts/demo/record.py",
+        "symbols": [
+          {
+            "kind": "const",
+            "name": "ROOT",
+            "parent": "",
+            "signature": "ROOT = Path(__file__).resolve().parents[2]"
+          },
+          {
+            "kind": "const",
+            "name": "OUT",
+            "parent": "",
+            "signature": "OUT = ROOT / \"frontend\" / \"public\" / \"whats-new\""
+          },
+          {
+            "kind": "const",
+            "name": "SIZE",
+            "parent": "",
+            "signature": "SIZE = {\"width\": 1280, \"height\": 800}"
+          },
+          {
+            "kind": "const",
+            "name": "OVERLAY",
+            "parent": "",
+            "signature": "OVERLAY = \"\"\""
+          },
+          {
+            "kind": "class",
+            "name": "Film",
+            "parent": "",
+            "signature": "class Film"
+          },
+          {
+            "kind": "function",
+            "name": "go",
+            "parent": "Film",
+            "signature": "go(self, path: str) -> None"
+          },
+          {
+            "kind": "function",
+            "name": "caption",
+            "parent": "Film",
+            "signature": "caption(self, title: str, sub: str = \"\") -> None"
+          },
+          {
+            "kind": "function",
+            "name": "hold",
+            "parent": "Film",
+            "signature": "hold(self, seconds: float) -> None"
+          },
+          {
+            "kind": "function",
+            "name": "click",
+            "parent": "Film",
+            "signature": "click(self, target: Locator) -> None"
+          },
+          {
+            "kind": "function",
+            "name": "row",
+            "parent": "Film",
+            "signature": "row(self, text: str) -> Locator"
+          },
+          {
+            "kind": "function",
+            "name": "scenes_0_9_0",
+            "parent": "",
+            "signature": "scenes_0_9_0(f: Film) -> None"
+          },
+          {
+            "kind": "function",
+            "name": "status",
+            "parent": "",
+            "signature": "status(route: Route) -> None"
+          },
+          {
+            "kind": "function",
+            "name": "encode",
+            "parent": "",
+            "signature": "encode(raw: Path, start: float, webm: Path, mp4: Path) -> None"
+          },
+          {
+            "kind": "function",
+            "name": "main",
+            "parent": "",
+            "signature": "main() -> None"
+          }
+        ]
+      },
+      {
+        "path": "scripts/demo/serve.py",
+        "symbols": [
+          {
+            "kind": "const",
+            "name": "ROOT",
+            "parent": "",
+            "signature": "ROOT = Path(__file__).resolve().parents[2]"
+          },
+          {
+            "kind": "const",
+            "name": "HERE",
+            "parent": "",
+            "signature": "HERE = Path(__file__).resolve().parent"
+          },
+          {
+            "kind": "const",
+            "name": "LOOPBACK",
+            "parent": "",
+            "signature": "LOOPBACK = {\"127.0.0.1\", \"::1\", \"localhost\"}"
+          },
+          {
+            "kind": "const",
+            "name": "PROXY_URL",
+            "parent": "",
+            "signature": "PROXY_URL = \"https://demo-00.australiaeast.logic.azure.com:443/workflows/00000000demo/triggers/manual/paths/invoke\""
+          },
+          {
+            "kind": "function",
+            "name": "host_of",
+            "parent": "",
+            "signature": "host_of(address) -> str"
+          },
+          {
+            "kind": "function",
+            "name": "check",
+            "parent": "",
+            "signature": "check(host: str) -> None"
+          },
+          {
+            "kind": "function",
+            "name": "getaddrinfo",
+            "parent": "",
+            "signature": "getaddrinfo(host, *args, **kwargs)"
+          },
+          {
+            "kind": "function",
+            "name": "connect",
+            "parent": "",
+            "signature": "connect(self, address)"
+          },
+          {
+            "kind": "function",
+            "name": "connect_ex",
+            "parent": "",
+            "signature": "connect_ex(self, address)"
+          },
+          {
+            "kind": "function",
+            "name": "no_azure",
+            "parent": "",
+            "signature": "no_azure(*args, **kwargs)"
+          },
+          {
+            "kind": "function",
+            "name": "main",
+            "parent": "",
+            "signature": "main() -> None"
+          },
+          {
+            "kind": "function",
+            "name": "watch",
+            "parent": "",
+            "signature": "watch() -> None"
+          }
+        ]
+      },
+      {
+        "path": "scripts/demo/shoot.py",
+        "symbols": [
+          {
+            "kind": "const",
+            "name": "ROOT",
+            "parent": "",
+            "signature": "ROOT = Path(__file__).resolve().parents[2]"
+          },
+          {
+            "kind": "const",
+            "name": "FEATURES",
+            "parent": "",
+            "signature": "FEATURES = ROOT / \"docs\" / \"images\" / \"features\""
+          },
+          {
+            "kind": "const",
+            "name": "SETUP",
+            "parent": "",
+            "signature": "SETUP = ROOT / \"docs\" / \"images\" / \"setup\""
+          },
+          {
+            "kind": "const",
+            "name": "VIEWPORT",
+            "parent": "",
+            "signature": "VIEWPORT = {\"width\": 1440, \"height\": 900}"
+          },
+          {
+            "kind": "const",
+            "name": "MAX_BYTES",
+            "parent": "",
+            "signature": "MAX_BYTES = 600_000"
+          },
+          {
+            "kind": "const",
+            "name": "INIT",
+            "parent": "",
+            "signature": "INIT = \"\"\""
+          },
+          {
+            "kind": "const",
+            "name": "STILL",
+            "parent": "",
+            "signature": "STILL = (\"*,*::before,*::after{animation-duration:0s!important;animation-delay:0s!important;\""
+          },
+          {
+            "kind": "function",
+            "name": "morning_tz",
+            "parent": "",
+            "signature": "morning_tz(now: datetime | None = None, at: float = 8.6) -> str"
+          },
+          {
+            "kind": "class",
+            "name": "Server",
+            "parent": "",
+            "signature": "class Server"
+          },
+          {
+            "kind": "function",
+            "name": "get",
+            "parent": "Server",
+            "signature": "get(self, path: str)"
+          },
+          {
+            "kind": "function",
+            "name": "stop",
+            "parent": "Server",
+            "signature": "stop(self) -> None"
+          },
+          {
+            "kind": "class",
+            "name": "Shots",
+            "parent": "",
+            "signature": "class Shots"
+          },
+          {
+            "kind": "function",
+            "name": "go",
+            "parent": "Shots",
+            "signature": "go(self, path: str) -> None"
+          },
+          {
+            "kind": "function",
+            "name": "settle",
+            "parent": "Shots",
+            "signature": "settle(self, ms: int = 700) -> None"
+          },
+          {
+            "kind": "function",
+            "name": "snap",
+            "parent": "Shots",
+            "signature": "snap(self, folder: Path, name: str, target=None, full_page: bool = False) -> None"
+          },
+          {
+            "kind": "function",
+            "name": "row",
+            "parent": "Shots",
+            "signature": "row(self, text: str)"
+          },
+          {
+            "kind": "function",
+            "name": "expand",
+            "parent": "Shots",
+            "signature": "expand(self, text: str)"
+          },
+          {
+            "kind": "function",
+            "name": "today",
+            "parent": "",
+            "signature": "today(x: Shots) -> None"
+          },
+          {
+            "kind": "function",
+            "name": "meeting_prep",
+            "parent": "",
+            "signature": "meeting_prep(x: Shots) -> None"
+          },
+          {
+            "kind": "function",
+            "name": "asked_of_me",
+            "parent": "",
+            "signature": "asked_of_me(x: Shots) -> None"
+          },
+          {
+            "kind": "function",
+            "name": "start_in_copilot",
+            "parent": "",
+            "signature": "start_in_copilot(x: Shots) -> None"
+          },
+          {
+            "kind": "function",
+            "name": "topic",
+            "parent": "",
+            "signature": "topic(x: Shots) -> None"
+          },
+          {
+            "kind": "function",
+            "name": "files",
+            "parent": "",
+            "signature": "files(x: Shots) -> None"
+          },
+          {
+            "kind": "function",
+            "name": "conversations",
+            "parent": "",
+            "signature": "conversations(x: Shots) -> None"
+          },
+          {
+            "kind": "function",
+            "name": "viva_engage",
+            "parent": "",
+            "signature": "viva_engage(x: Shots) -> None"
+          },
+          {
+            "kind": "function",
+            "name": "search",
+            "parent": "",
+            "signature": "search(x: Shots) -> None"
+          },
+          {
+            "kind": "function",
+            "name": "ask",
+            "parent": "",
+            "signature": "ask(x: Shots) -> None"
+          },
+          {
+            "kind": "function",
+            "name": "copilot",
+            "parent": "",
+            "signature": "copilot(x: Shots) -> None"
+          },
+          {
+            "kind": "function",
+            "name": "profile",
+            "parent": "",
+            "signature": "profile(x: Shots) -> None"
+          },
+          {
+            "kind": "function",
+            "name": "people",
+            "parent": "",
+            "signature": "people(x: Shots) -> None"
+          },
+          {
+            "kind": "function",
+            "name": "work_patterns",
+            "parent": "",
+            "signature": "work_patterns(x: Shots) -> None"
+          },
+          {
+            "kind": "function",
+            "name": "token_burn",
+            "parent": "",
+            "signature": "token_burn(x: Shots) -> None"
+          },
+          {
+            "kind": "function",
+            "name": "name_crimes",
+            "parent": "",
+            "signature": "name_crimes(x: Shots) -> None"
+          },
+          {
+            "kind": "function",
+            "name": "about_updates",
+            "parent": "",
+            "signature": "about_updates(x: Shots) -> None"
+          },
+          {
+            "kind": "function",
+            "name": "status",
+            "parent": "",
+            "signature": "status(route: Route) -> None:  # the page reads the update state from /api/status"
+          },
+          {
+            "kind": "function",
+            "name": "email_draft",
+            "parent": "",
+            "signature": "email_draft(x: Shots) -> None"
+          },
+          {
+            "kind": "function",
+            "name": "teams_reply",
+            "parent": "",
+            "signature": "teams_reply(x: Shots) -> None"
+          },
+          {
+            "kind": "class",
+            "name": "Wizard",
+            "parent": "",
+            "signature": "class Wizard"
+          },
+          {
+            "kind": "function",
+            "name": "handle",
+            "parent": "Wizard",
+            "signature": "handle(self, route: Route) -> None"
+          },
+          {
+            "kind": "function",
+            "name": "setup_wizard",
+            "parent": "",
+            "signature": "setup_wizard(page: Page, server: Server) -> None"
+          },
+          {
+            "kind": "function",
+            "name": "at",
+            "parent": "",
+            "signature": "at(step: str, ready: str, value: str | None = None) -> None"
+          },
+          {
+            "kind": "function",
+            "name": "main",
+            "parent": "",
+            "signature": "main() -> None"
+          },
+          {
+            "kind": "function",
+            "name": "context",
+            "parent": "",
+            "signature": "context()"
+          }
+        ]
+      },
+      {
+        "path": "scripts/demo/world.py",
+        "symbols": [
+          {
+            "kind": "const",
+            "name": "ROOT",
+            "parent": "",
+            "signature": "ROOT = Path(__file__).resolve().parents[2]"
+          },
+          {
+            "kind": "const",
+            "name": "UTC",
+            "parent": "",
+            "signature": "UTC = timezone.utc"
+          },
+          {
+            "kind": "const",
+            "name": "ME_EMAIL",
+            "parent": "",
+            "signature": "ME_EMAIL = \"alex.morgan@strantheavy.example\""
+          },
+          {
+            "kind": "const",
+            "name": "ME_NAME",
+            "parent": "",
+            "signature": "ME_NAME = \"Alex Morgan\""
+          },
+          {
+            "kind": "const",
+            "name": "ORG",
+            "parent": "",
+            "signature": "ORG = \"Strant Heavy Industries\""
+          },
+          {
+            "kind": "const",
+            "name": "HSP",
+            "parent": "",
+            "signature": "HSP = \"https://harbourside.sharepoint.example\""
+          },
+          {
+            "kind": "const",
+            "name": "PEOPLE",
+            "parent": "",
+            "signature": "PEOPLE: dict[str, tuple[str, str, str, str, str | None]] ="
+          },
+          {
+            "kind": "const",
+            "name": "CLIENTS",
+            "parent": "",
+            "signature": "CLIENTS = ["
+          },
+          {
+            "kind": "const",
+            "name": "TOPICS",
+            "parent": "",
+            "signature": "TOPICS = ["
+          },
+          {
+            "kind": "function",
+            "name": "name_of",
+            "parent": "",
+            "signature": "name_of(email: str) -> str"
+          },
+          {
+            "kind": "function",
+            "name": "person",
+            "parent": "",
+            "signature": "person(email: str) -> dict"
+          },
+          {
+            "kind": "class",
+            "name": "Clock",
+            "parent": "",
+            "signature": "class Clock"
+          },
+          {
+            "kind": "function",
+            "name": "at",
+            "parent": "Clock",
+            "signature": "at(self, day: int | date, h: int, m: int = 0) -> datetime"
+          },
+          {
+            "kind": "function",
+            "name": "ago",
+            "parent": "Clock",
+            "signature": "ago(self, minutes: float = 0, hours: float = 0, days: float = 0) -> datetime"
+          },
+          {
+            "kind": "function",
+            "name": "workday",
+            "parent": "Clock",
+            "signature": "workday(self, back: int) -> date"
+          },
+          {
+            "kind": "function",
+            "name": "workday_ahead",
+            "parent": "Clock",
+            "signature": "workday_ahead(self, n: int) -> date"
+          },
+          {
+            "kind": "function",
+            "name": "recent",
+            "parent": "Clock",
+            "signature": "recent(self, h: int, m: int = 0, days_back: int = 0) -> datetime"
+          },
+          {
+            "kind": "function",
+            "name": "fake_complete_json",
+            "parent": "",
+            "signature": "fake_complete_json(system: str, user: str, *args, **kwargs) -> dict"
+          },
+          {
+            "kind": "function",
+            "name": "fake_call_model",
+            "parent": "",
+            "signature": "fake_call_model(items, *args, **kwargs) -> dict"
+          },
+          {
+            "kind": "class",
+            "name": "Builder",
+            "parent": "",
+            "signature": "class Builder"
+          },
+          {
+            "kind": "function",
+            "name": "ids",
+            "parent": "Builder",
+            "signature": "ids(self, topic: str | None, client: str | None, themes: list[str] | None)"
+          },
+          {
+            "kind": "function",
+            "name": "recap",
+            "parent": "Builder",
+            "signature": "recap(self, ev, summary: str, *, mine=(), theirs=(), decisions=(), status=\"fyi\", body=\"\") -> None"
+          },
+          {
+            "kind": "function",
+            "name": "finish",
+            "parent": "Builder",
+            "signature": "finish(self) -> list"
+          },
+          {
+            "kind": "function",
+            "name": "ask",
+            "parent": "",
+            "signature": "ask(text: str, who: str, due: date | None = None, copilot: str | None = None) -> dict"
+          },
+          {
+            "kind": "function",
+            "name": "mine",
+            "parent": "",
+            "signature": "mine(text: str, due: date | None = None, copilot: str | None = None) -> dict"
+          },
+          {
+            "kind": "function",
+            "name": "theirs",
+            "parent": "",
+            "signature": "theirs(text: str, who: str, due: date | None = None) -> dict"
+          },
+          {
+            "kind": "function",
+            "name": "story_threads",
+            "parent": "",
+            "signature": "story_threads(b: Builder) -> None"
+          },
+          {
+            "kind": "function",
+            "name": "background_threads",
+            "parent": "",
+            "signature": "background_threads(b: Builder) -> list[tuple[str, datetime]]"
+          },
+          {
+            "kind": "function",
+            "name": "events",
+            "parent": "",
+            "signature": "events(b: Builder) -> dict"
+          },
+          {
+            "kind": "function",
+            "name": "files",
+            "parent": "",
+            "signature": "files(b: Builder) -> None"
+          },
+          {
+            "kind": "function",
+            "name": "tasks",
+            "parent": "",
+            "signature": "tasks(b: Builder) -> None"
+          },
+          {
+            "kind": "function",
+            "name": "notes",
+            "parent": "",
+            "signature": "notes(b: Builder) -> None"
+          },
+          {
+            "kind": "function",
+            "name": "browsing",
+            "parent": "",
+            "signature": "browsing(b: Builder) -> None"
+          },
+          {
+            "kind": "function",
+            "name": "copilot",
+            "parent": "",
+            "signature": "copilot(b: Builder) -> None"
+          },
+          {
+            "kind": "function",
+            "name": "ms",
+            "parent": "",
+            "signature": "ms(t: datetime) -> str"
+          },
+          {
+            "kind": "class",
+            "name": "FakeMcp",
+            "parent": "",
+            "signature": "class FakeMcp"
+          },
+          {
+            "kind": "function",
+            "name": "draft",
+            "parent": "FakeMcp",
+            "signature": "draft(self, tool: str, args: dict) -> dict"
+          },
+          {
+            "kind": "function",
+            "name": "post_chat",
+            "parent": "FakeMcp",
+            "signature": "post_chat(self, chat: str, html: str) -> dict"
+          },
+          {
+            "kind": "function",
+            "name": "unpost_chat",
+            "parent": "FakeMcp",
+            "signature": "unpost_chat(self, *args, **kwargs) -> dict"
+          },
+          {
+            "kind": "function",
+            "name": "call",
+            "parent": "FakeMcp",
+            "signature": "call(self, *args, **kwargs)"
+          },
+          {
+            "kind": "function",
+            "name": "close",
+            "parent": "FakeMcp",
+            "signature": "close(self) -> None"
+          },
+          {
+            "kind": "function",
+            "name": "people_states",
+            "parent": "",
+            "signature": "people_states(b: Builder) -> None"
+          },
+          {
+            "kind": "function",
+            "name": "facts",
+            "parent": "",
+            "signature": "facts(b: Builder) -> None"
+          },
+          {
+            "kind": "function",
+            "name": "ask_session",
+            "parent": "",
+            "signature": "ask_session(b: Builder) -> None"
+          },
+          {
+            "kind": "function",
+            "name": "usage",
+            "parent": "",
+            "signature": "usage(b: Builder) -> None"
+          },
+          {
+            "kind": "function",
+            "name": "followups",
+            "parent": "",
+            "signature": "followups(b: Builder, threads: list, done_bg: list[tuple[str, datetime]]) -> None"
+          },
+          {
+            "kind": "function",
+            "name": "propose",
+            "parent": "",
+            "signature": "propose(key: str, lst: str, words: str, evidence_key: str, from_me: bool, reason: str)"
+          },
+          {
+            "kind": "function",
+            "name": "crimes",
+            "parent": "",
+            "signature": "crimes(b: Builder) -> None"
+          },
+          {
+            "kind": "function",
+            "name": "done_for_you",
+            "parent": "",
+            "signature": "done_for_you(b: Builder) -> None"
+          },
+          {
+            "kind": "function",
+            "name": "misc_state",
+            "parent": "",
+            "signature": "misc_state(b: Builder) -> None"
+          },
+          {
+            "kind": "function",
+            "name": "ai_results",
+            "parent": "",
+            "signature": "ai_results(b: Builder, wave2_id: str) -> None"
+          },
+          {
+            "kind": "function",
+            "name": "seed",
+            "parent": "",
+            "signature": "seed(s=None, now: datetime | None = None) -> dict"
+          }
+        ]
+      },
+      {
         "path": "scripts/followup_check_dry_run.py",
         "symbols": [
+          {
+            "kind": "function",
+            "name": "counts",
+            "parent": "",
+            "signature": "counts(results: list[dict], lv: str) -> dict"
+          },
           {
             "kind": "function",
             "name": "main",
@@ -9856,6 +11879,8 @@
     "tests/test_cowork_usage.py",
     "tests/test_crimes.py",
     "tests/test_daybrief.py",
+    "tests/test_demo_world.py",
+    "tests/test_drafts.py",
     "tests/test_engage.py",
     "tests/test_example_seed.py",
     "tests/test_files.py",
@@ -9878,6 +11903,7 @@
     "tests/test_patterns_plate.py",
     "tests/test_people_photos.py",
     "tests/test_personal.py",
+    "tests/test_public_check.py",
     "tests/test_release_notes.py",
     "tests/test_rematch.py",
     "tests/test_search.py",
@@ -9887,6 +11913,7 @@
     "tests/test_status.py",
     "tests/test_tasks_files.py",
     "tests/test_teams_links.py",
+    "tests/test_telemetry.py",
     "tests/test_timezone.py",
     "tests/test_today.py",
     "tests/test_topic_items.py",
@@ -9896,11 +11923,8 @@
     "tests/test_whats_new.py"
   ],
   "operations": [
-    ".dockerignore",
     ".env.example",
-    ".github/workflows/publish-images.yml",
-    "Dockerfile",
-    "docker-compose.yml"
+    ".github/workflows/release.yml"
   ],
   "limitations": {
     "unparsed_languages": [
@@ -9912,8 +11936,8 @@
     "tracked_files_only": true
   },
   "generated": {
-    "source_commit": "da679bdf035e915e45ee3972808cd334bcde93f6",
-    "content_hash": "579b37bd0cd03702",
+    "source_commit": "46775c9e1bb419e3f5642bba0b7ce2ece88f2ef6",
+    "content_hash": "1457b4fedb779a0d",
     "generator": "navgen"
   }
 }

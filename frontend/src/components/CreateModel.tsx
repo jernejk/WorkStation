@@ -10,6 +10,8 @@ export type ModelKeeper = {
   model?: string;
   account?: string;
   waiting_for?: string | null;
+  waiting_why?: string | null;
+  tier?: string | null;
   checked_at: string;
   next_at: string;
 };

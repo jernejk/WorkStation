@@ -43,9 +43,11 @@ jobs:
           "full=$full" >> $env:GITHUB_OUTPUT
           Write-Output "WorkStation $version$(if ($full) { ', needs the installer' })"
 
+      # The same Python every release is built with (desktop/python-version.txt): a different one changes the whole
+      # runtime, which Update now would have to replace (G#229).
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
+          python-version-file: desktop/python-version.txt
 
       - uses: actions/setup-node@v4
         with:

@@ -19,7 +19,7 @@ from sqlalchemy.orm import Session
 from saw import APP_VERSION
 from saw.assign import rebuild_threads
 from saw.calendar_kind import is_background
-from saw import appconfig, copilot_usage, cowork_usage, intros, llmconfig, manager, org, rematch, telemetry, updates, whats_new
+from saw import appconfig, copilot_usage, cowork_usage, intros, llmconfig, manager, org, rematch, setup_model, telemetry, updates, whats_new
 from saw.config import settings
 from saw.db import SessionLocal, init_db
 from saw.collect.engage import INTERESTS_KEY as ENGAGE_INTERESTS
@@ -541,7 +541,17 @@ def status(s: Session = Depends(db)):
         "earliest_item": _iso(first_item[0]) if first_item else None,
         "latest_item": _iso(last_item[0]) if last_item else None,
         "update": updates.summary(s),
+        "ai_check": _ai_check(s),
     }
+
+
+def _ai_check(s: Session) -> dict | None:
+    """The daily AI model check, only when it's stuck on something the person has to do (sign in to Azure again), so the
+    sidebar can say so: otherwise it's only in Settings → AI model."""
+    k = get_state(s, setup_model.KEEPER) or {}
+    if k.get("status") == "blocked" and k.get("reason") == "signin":
+        return {"reason": "signin", "note": k.get("note")}
+    return None
 
 
 @app.post("/api/updates/check")

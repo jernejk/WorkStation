@@ -30,6 +30,7 @@ class FakeArm:
 
     def __init__(self):
         self.limits = dict(FREE)
+        self.tier = "Free Tier"
         self.used: dict[str, int] = {}
         self.calls: list[tuple[str, str, dict | None]] = []
         # subscription -> [account resource]; account -> {deployment: (model, provisioningState)}
@@ -54,14 +55,15 @@ class FakeArm:
         if path == f"/subscriptions/{SUB}{NS}":
             return ok({"registrationState": "Registered"})
         if path.endswith("/quotaTiers"):
-            return ok({"value": [{"properties": {"currentTierName": "Tier 1"}}]})
+            return ok({"value": [{"properties": {"currentTierName": self.tier}}]})
         if path.endswith(f"/locations/{LOC}/models"):
             if self.fail_models:
                 return httpx.Response(500, json={"error": {"message": "Internal error"}})
             return ok({"value": [{"kind": k, "model": {"name": n, "version": v, "isDefaultVersion": True, "skus": [{"name": "GlobalStandard"}]}}
                                  for n, v in VERSIONS.items() for k in ("OpenAI", "AIServices")]})
         if path.endswith(f"/locations/{LOC}/usages"):
-            return ok({"value": [{"name": {"value": f"OpenAI.GlobalStandard.{n}"}, "limit": lim, "currentValue": self.used.get(n, 0)}
+            # as Azure names them: gpt-4.1-mini's quota is "gpt4.1-mini"
+            return ok({"value": [{"name": {"value": f"OpenAI.GlobalStandard.{n.replace('gpt-4', 'gpt4', 1)}"}, "limit": lim, "currentValue": self.used.get(n, 0)}
                                  for n, lim in self.limits.items()]})
         account = path.split("/accounts/")[1].split("/")[0] if "/accounts/" in path else None
         if path.endswith("/listKeys"):
@@ -284,6 +286,7 @@ def test_a_failed_deployment_counts_as_not_working(arm):
 
 def test_an_expired_sign_in_is_said_plainly_and_backs_off(arm, monkeypatch):
     configure(model="gpt-5-mini")
+    monkeypatch.setitem(az.state, "expired_why", None)
 
     def signed_out(tenant=None):
         raise az.SetupError("Signed out of Azure; sign in again.")
@@ -293,6 +296,74 @@ def test_an_expired_sign_in_is_said_plainly_and_backs_off(arm, monkeypatch):
     assert out["status"] == "blocked" and out["reason"] == "signin" and out["note"] == "Couldn't check: your Azure sign-in has expired."
     assert out["failures"] == 1 and datetime.fromisoformat(out["next_at"]) == NOW + timedelta(days=1)
     assert TestClient(app).get("/api/setup/model").json()["keeper"]["reason"] == "signin"
+    status = TestClient(app).get("/api/status").json()
+    assert status["ai_check"] == {"reason": "signin", "note": out["note"]}  # the sidebar says so too
+
+
+def test_an_expired_sign_in_says_why_when_entra_did(arm, monkeypatch):
+    configure(model="gpt-5-mini")
+    monkeypatch.setitem(az.state, "expired_why", az.expiry_reason(
+        {"error": "invalid_grant", "error_codes": [70043],
+         "error_description": "AADSTS70043: The refresh token has expired or is invalid due to sign-in frequency checks "
+                              "by conditional access.\r\nTrace ID: 00000000-0000-0000-0000-000000000000"}))
+
+    def signed_out(tenant=None):
+        raise az.SetupError("Signed out of Azure; sign in again.")
+
+    monkeypatch.setattr(az, "token", signed_out)
+    assert mk.keep(NOW)["note"] == ("Couldn't check: your Azure sign-in has expired "
+                                   "(your organisation asks you to sign in to Azure again every so often).")
+
+
+@pytest.mark.parametrize("r, why", [
+    ({"error": "invalid_grant", "error_codes": [700082], "error_description": "AADSTS700082: The refresh token has expired due to inactivity."},
+     "it hadn't been used for 90 days"),
+    ({"error": "invalid_grant", "error_codes": [50076], "error_description": "AADSTS50076: Due to a configuration change ..."},
+     "Azure wants you to confirm it's you again"),
+    ({"error": "invalid_grant", "error_description": "AADSTS999999: Something new."}, None),
+    (None, None),
+])
+def test_why_a_sign_in_expired_comes_from_entras_code(r, why):
+    assert az.expiry_reason(r) == why
+
+
+def test_a_working_check_isnt_in_the_sidebar(arm):
+    arm.deps[ACCOUNT] = {"gpt-5-mini": ("gpt-5-mini", "Succeeded")}
+    configure()
+    mk.keep(NOW)
+    assert TestClient(app).get("/api/status").json()["ai_check"] is None
+
+
+def test_free_tier_is_named_as_the_reason_and_what_the_check_saw_is_kept(arm):
+    arm.deps[ACCOUNT] = {"gpt-5-mini": ("gpt-5-mini", "Succeeded")}
+    configure()
+    out = mk.keep(NOW)
+    assert out["status"] == "ok" and out["waiting_for"] == "gpt-6.1-sol" and out["tier"] == "Free Tier"
+    assert "Free Tier" in out["waiting_why"] and "can't be asked for" in out["waiting_why"]
+    assert out["seen"] == ("australiaeast, Free Tier: gpt-6.1-sol 0K free, gpt-6.1-terra 0K free, gpt-5-mini 500K free, "
+                           "gpt-4.1-mini 0K free")
+    assert state()[0]["waiting_why"] == out["waiting_why"]
+
+
+def test_a_paid_tier_without_quota_yet_says_so_without_blaming_the_tier(arm):
+    arm.tier = "Tier 1"
+    arm.deps[ACCOUNT] = {"gpt-5-mini": ("gpt-5-mini", "Succeeded")}
+    configure()
+    out = mk.keep(NOW)
+    assert out["tier"] == "Tier 1" and "Free Tier" not in out["waiting_why"] and "no quota for gpt-6.1-sol yet" in out["waiting_why"]
+
+
+def test_gpt_4_1_minis_quota_is_found_under_azures_name_for_it(arm):
+    arm.limits = {"gpt-6.1-sol": 0, "gpt-6.1-terra": 0, "gpt-5-mini": 0, "gpt-4.1-mini": 200}
+    found = {m["name"]: m for m in sm.models(SUB, LOC)}
+    assert found["gpt-4.1-mini"]["limit"] == 200 and found["gpt-4.1-mini"]["available"] == 200
+
+
+def test_a_broken_model_on_free_tier_doesnt_point_at_the_quota_form(arm):
+    arm.limits = {"gpt-6.1-sol": 0, "gpt-6.1-terra": 0, "gpt-5-mini": 0, "gpt-4.1-mini": 0}
+    configure(model="gpt-5-mini")  # no deployment: it's gone
+    out = mk.keep(NOW)
+    assert out["status"] == "blocked" and out["reason"] == "quota" and "Free Tier" in out["note"] and sm.QUOTA_FORM not in out["note"]
 
 
 def test_failures_back_off_and_never_reach_the_run(arm):

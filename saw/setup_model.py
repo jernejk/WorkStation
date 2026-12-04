@@ -71,6 +71,8 @@ def register_provider(sub: str, wait: float = 180) -> None:
 
 
 def tier(sub: str) -> dict:
+    """The subscription's Foundry quota tier ("Free Tier", "Tier 1" ... "Tier 6"). Microsoft moves it up by itself, from
+    use that runs into its limits, payment history and the offer; Free Tier has no gpt-6.x quota and can't ask for any."""
     try:
         v = az.arm("GET", f"{_sub(sub)}/providers/{NS}/quotaTiers", TIERS_API).get("value") or []
     except az.SetupError as e:
@@ -97,11 +99,17 @@ def models(sub: str, location: str, also: tuple[str, ...] = (), kind: str = "AIS
              for u in az.arm("GET", f"{_sub(sub)}/providers/{NS}/locations/{location}/usages", API).get("value") or []}
     out = []
     for name in names:
-        u = usage.get(f"OpenAI.GlobalStandard.{name}") or {}
+        # Azure names some quotas without the hyphen after "gpt": gpt-4.1-mini's is OpenAI.GlobalStandard.gpt4.1-mini.
+        u = next((usage[k] for k in (f"OpenAI.GlobalStandard.{name}", f"OpenAI.GlobalStandard.{name.replace('gpt-4', 'gpt4', 1)}")
+                  if k in usage), {})
         limit, used = int(u.get("limit") or 0), int(u.get("currentValue") or 0)
         out.append({"name": name, "version": versions.get(name), "limit": limit, "used": used,
                     "available": max(0, limit - used)})
     return out
+
+
+def is_free(tier_name: str | None) -> bool:
+    return bool(tier_name) and ("free" in tier_name.lower() or tier_name.strip().lower() == "tier 0")
 
 
 def best(found: list[dict]) -> dict | None:

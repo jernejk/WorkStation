@@ -10,6 +10,11 @@ A version's feature video (#204) goes under its heading as "Video: <version>.web
 frontend/public/whats-new, recorded with scripts/demo/record.py. It plays at the top of What's new, and About plays the
 newest one again.
 
+## 0.9.2
+
+- **Says why you're not on the best AI model.** Settings → AI model now explains when Microsoft's Free Tier is holding you back, and the menu tells you when Azure needs you to sign in again.
+- **Updates install again.** Copies that couldn't install 0.9.1 now update as they should.
+
 ## 0.9.1
 
 - **Videos of what's new.** After an update, What's new now plays a short video of the new features, muted. Watch 0.9's again any time from About → Version and updates.
