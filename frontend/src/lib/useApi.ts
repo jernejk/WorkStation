@@ -1,30 +1,46 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api/client";
 
 export function useApi<T>(path: string | null, refreshMs = 0) {
-  const [data, setData] = useState<T | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [state, setState] = useState<{ path: string | null; data: T | null; error: string | null; loading: boolean }>(
+    { path, data: null, error: null, loading: !!path },
+  );
+  const currentPath = useRef(path);
+  currentPath.current = path;
+  const request = useRef(0);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; request.current += 1; };
+  }, []);
 
   const load = useCallback(async () => {
-    if (!path) return;
+    // A global Undo can retain a reload callback from the page it originally changed.
+    if (!path || !mounted.current || currentPath.current !== path) return;
+    const generation = ++request.current;
+    const current = () => mounted.current && currentPath.current === path && generation === request.current;
     try {
-      setData(await api.get<T>(path));
-      setError(null);
+      const data = await api.get<T>(path);
+      if (current()) setState({ path, data, error: null, loading: false });
     } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setLoading(false);
+      if (current()) setState((previous) => ({ path, data: previous.path === path ? previous.data : null,
+        error: (e as Error).message, loading: false }));
     }
   }, [path]);
 
   useEffect(() => {
-    setLoading(true);
-    load();
-    if (!refreshMs) return;
-    const t = setInterval(load, refreshMs);
-    return () => clearInterval(t);
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    // Slow responses must finish before another poll invalidates their generation.
+    const poll = async () => {
+      await load();
+      if (!stopped && refreshMs) timer = setTimeout(poll, refreshMs);
+    };
+    void poll();
+    return () => { stopped = true; clearTimeout(timer); };
   }, [load, refreshMs]);
 
-  return { data, error, loading, reload: load };
+  // Never show the previous route's rows with the new route's mutation controls.
+  const visible = state.path === path ? state : { data: null, error: null, loading: !!path };
+  return { data: visible.data, error: visible.error, loading: visible.loading, reload: load };
 }

@@ -1,4 +1,4 @@
-"""The anonymous daily usage summary (#155): what's counted, what's sent (contract v1), when, and turning it off."""
+"""The daily usage summary (#155): what's counted, what's sent (contract v1), when, and turning it off."""
 
 import os
 
@@ -23,7 +23,7 @@ from saw.state import get_state, set_state
 NOW = datetime(2026, 12, 2, 3, 0, tzinfo=timezone.utc)  # a Wednesday
 YESTERDAY = date(2026, 12, 1)
 KEY = re.compile(r"^[a-z][a-z0-9_]{0,31}$")
-FIELDS = {"v", "app", "id", "day", "ver", "dist", "os", "open", "weekday", "mins", "days7", "pages", "feat", "runs", "model", "ai"}
+FIELDS = {"v", "app", "id", "installation_id", "day", "ver", "dist", "os", "open", "weekday", "mins", "days7", "pages", "feat", "runs", "model", "ai"}
 
 
 @pytest.fixture()
@@ -96,7 +96,7 @@ def test_the_summary_holds_only_contract_fields(s):
     s.commit()
 
     p = telemetry.build(s, YESTERDAY)
-    assert set(p) == FIELDS - {"id"}
+    assert set(p) == FIELDS - {"id", "installation_id"}
     assert p["v"] == 1 and p["app"] == "workstation" and p["day"] == "2026-12-01"
     assert re.match(r"^\d+\.\d+\.\d+([-+][0-9A-Za-z.]+)?$", p["ver"])
     assert p["open"] is True and p["weekday"] is True and p["mins"] == "1-4h" and p["days7"] == 3
@@ -179,6 +179,8 @@ def test_sends_yesterday_once_with_a_fresh_id(s):
     assert sent[0]["headers"]["user-agent"].startswith("WorkStation/")
     assert set(body) == FIELDS and body["day"] == "2026-12-01" and body["pages"] == {"asks": 1}
     assert uuid.UUID(body["id"]).version == 4
+    assert uuid.UUID(body["installation_id"]).version == 4
+    assert body["installation_id"] != body["id"]
     assert len(json.dumps(body).encode()) <= telemetry.MAX_BYTES
 
     assert telemetry.send_due(s, now=NOW + timedelta(hours=5), http=http_recording(sent)) is None  # once a day
@@ -202,6 +204,7 @@ def test_a_failed_send_is_retried_with_the_same_id(s):
     sent: list = []
     assert telemetry.send_due(s, now=NOW + timedelta(hours=2), http=http_recording(sent)) == "sent"
     assert sent[0]["body"]["id"] == failed[0]["body"]["id"]
+    assert sent[0]["body"]["installation_id"] == failed[0]["body"]["installation_id"]
 
 
 def test_the_day_before_yesterday_goes_first_if_it_was_missed(s):
@@ -211,6 +214,7 @@ def test_the_day_before_yesterday_goes_first_if_it_was_missed(s):
     telemetry.send_due(s, now=NOW, http=http_recording(sent))
     assert [x["body"]["day"] for x in sent] == ["2026-11-30", "2026-12-01"]
     assert sent[0]["body"]["id"] != sent[1]["body"]["id"]
+    assert sent[0]["body"]["installation_id"] == sent[1]["body"]["installation_id"]
 
 
 def test_nothing_is_sent_while_off(s, monkeypatch):
@@ -248,3 +252,191 @@ def test_the_app_counts_pages_and_features(s):
     assert info["enabled"] is True
     assert info["next"]["pages"] == {"topic": 1} and info["next"]["feat"] == {"collect_now": 1}
     assert info["next"]["id"] == "a new random ID"
+
+
+def test_preview_uses_the_persisted_installation_id(s):
+    first = telemetry.view(s, now=NOW)["next"]
+    again = telemetry.view(s, now=NOW + timedelta(days=1))["next"]
+    assert first["installation_id"] == again["installation_id"]
+    assert get_state(s, telemetry.INSTALLATION_KEY) == {"id": first["installation_id"]}
+
+
+def test_off_does_not_create_an_identity(s, monkeypatch):
+    monkeypatch.setattr(settings, "telemetry", False)
+    assert telemetry.view(s, now=NOW)["next"] is None
+    assert get_state(s, telemetry.INSTALLATION_KEY) is None
+    with pytest.raises(ValueError, match="reporting is off"):
+        telemetry.installation_id(s)
+
+
+def test_unused_day_does_not_create_an_identity(s):
+    assert telemetry.send_due(s, now=NOW, http=http_recording([])) == "nothing"
+    assert get_state(s, telemetry.INSTALLATION_KEY) is None
+
+
+def test_off_on_keeps_identity_but_discards_pending_report(s):
+    telemetry.record(s, page="asks", now=NOW - timedelta(days=1))
+    failed = []
+    assert telemetry.send_due(s, now=NOW, http=http_recording(failed, status=503)) == "failed"
+    identity = failed[0]["body"]["installation_id"]
+    telemetry.set_enabled(s, False, now=NOW)
+    assert get_state(s, telemetry.SENT_KEY).get("pending") is None
+    assert get_state(s, telemetry.INSTALLATION_KEY) == {"id": identity}
+    assert telemetry.set_enabled(s, True, now=NOW)["next"]["installation_id"] == identity
+    sent = []
+    assert telemetry.send_due(s, now=NOW, http=http_recording(sent)) is None
+    assert sent == []
+    telemetry.record(s, page="today", now=NOW + timedelta(days=1))
+    assert telemetry.send_due(s, now=NOW + timedelta(days=2), http=http_recording(sent)) == "sent"
+    assert sent[0]["body"]["installation_id"] == identity
+    assert sent[0]["body"]["id"] != failed[0]["body"]["id"]
+
+
+@pytest.mark.parametrize("value", [None, {}, {"id": "not-an-id"}, {"id": 123},
+                                    {"id": "a1111111-1111-1111-8111-111111111111"}])
+def test_invalid_saved_identity_is_not_replaced_or_sent(s, value):
+    telemetry.record(s, page="today", now=NOW - timedelta(days=1))
+    set_state(s, telemetry.INSTALLATION_KEY, value)
+    s.commit()
+    sent = []
+    with pytest.raises(ValueError, match="installation ID is invalid"):
+        telemetry.send_due(s, now=NOW, http=http_recording(sent))
+    assert sent == []
+    assert get_state(s, telemetry.INSTALLATION_KEY) == value
+
+
+def test_identity_commit_failure_sends_nothing(s, monkeypatch):
+    from sqlalchemy.exc import OperationalError
+
+    telemetry.record(s, page="today", now=NOW - timedelta(days=1))
+    commit = s.commit
+    attempts = []
+    def fail():
+        from sqlalchemy import select
+        from saw.models import SyncState
+
+        identity = s.execute(select(SyncState.value).where(SyncState.key == telemetry.INSTALLATION_KEY)).scalar_one_or_none()
+        if identity is not None:
+            attempts.append(True)
+            raise OperationalError("commit", {}, RuntimeError("offline test failure"))
+        commit()
+    monkeypatch.setattr(s, "commit", fail)
+    sent = []
+    with pytest.raises(OperationalError):
+        telemetry.send_due(s, now=NOW, http=http_recording(sent))
+    assert sent == [] and attempts == [True]
+    s.rollback()
+    assert get_state(s, telemetry.INSTALLATION_KEY) is None
+
+
+def test_independent_databases_have_different_ids(tmp_path, monkeypatch):
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import Session
+    from saw.models import SyncState
+
+    monkeypatch.setattr(settings, "telemetry", True)
+    identities = []
+    for name in ("first.db", "second.db"):
+        db = create_engine(f"sqlite:///{tmp_path / name}")
+        try:
+            SyncState.__table__.create(db)
+            with Session(db) as session:
+                identities.append(telemetry.installation_id(session))
+        finally:
+            db.dispose()
+    assert identities[0] != identities[1]
+
+
+def test_restart_and_version_change_keep_identity_on_disk(tmp_path, monkeypatch):
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import Session
+
+    monkeypatch.setattr(settings, "telemetry", True)
+    monkeypatch.setattr(telemetry, "_unsaved", {})
+    url = f"sqlite:///{tmp_path / 'installation.db'}"
+    first_db = create_engine(url)
+    Base.metadata.create_all(first_db)
+    sent = []
+    try:
+        with Session(first_db) as session:
+            set_state(session, telemetry.SENT_KEY, {"day": "2026-11-27"})
+            session.commit()
+            telemetry.record(session, page="today", now=NOW - timedelta(days=1))
+            assert telemetry.send_due(session, now=NOW, http=http_recording(sent, 503)) == "failed"
+    finally:
+        first_db.dispose()
+    monkeypatch.setattr(telemetry, "APP_VERSION", "9.9.9")
+    second_db = create_engine(url)
+    try:
+        with Session(second_db) as session:
+            assert telemetry.send_due(session, now=NOW + timedelta(hours=2), http=http_recording(sent)) == "sent"
+            telemetry.record(session, page="asks", now=NOW)
+            assert telemetry.send_due(session, now=NOW + timedelta(days=1), http=http_recording(sent)) == "sent"
+    finally:
+        second_db.dispose()
+    assert len({p["body"]["installation_id"] for p in sent}) == 1
+    assert sent[0]["body"]["id"] == sent[1]["body"]["id"] != sent[2]["body"]["id"]
+    assert sent[0]["body"]["ver"] != sent[1]["body"]["ver"] == "9.9.9"
+
+
+@pytest.mark.parametrize("backend", ["sqlite", "postgresql"])
+def test_concurrent_sessions_initialise_one_committed_identity(tmp_path, monkeypatch, backend):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+    from sqlalchemy import create_engine, select
+    from sqlalchemy.orm import Session
+    from saw.models import SyncState
+
+    monkeypatch.setattr(settings, "telemetry", True)
+    if backend == "postgresql":
+        url = os.environ.get("SAW_IDENTITY_TEST_DATABASE_URL")
+        if not url:
+            pytest.skip("set SAW_IDENTITY_TEST_DATABASE_URL to an empty disposable Postgres database")
+        db = create_engine(url)
+    else:
+        db = create_engine(f"sqlite:///{tmp_path / 'race.db'}", connect_args={"timeout": 15})
+    SyncState.__table__.create(db)
+    barrier = Barrier(4)
+    def initialise(_):
+        with Session(db) as session:
+            barrier.wait(timeout=10)
+            return telemetry.installation_id(session)
+    try:
+        with ThreadPoolExecutor(max_workers=4) as workers:
+            ids = list(workers.map(initialise, range(4)))
+        with Session(db) as session:
+            stored = session.execute(select(SyncState.value).where(SyncState.key == telemetry.INSTALLATION_KEY)).scalar_one()
+        assert all(identity == stored["id"] for identity in ids)
+        assert uuid.UUID(stored["id"]).version == 4
+    finally:
+        db.dispose()
+
+
+def test_invalid_identity_keeps_privacy_status_and_opt_out_available(s):
+    set_state(s, telemetry.INSTALLATION_KEY, {"id": "invalid-saved-id"})
+    s.commit()
+    with TestClient(app) as client:
+        response = client.get("/api/telemetry")
+        assert response.status_code == 200
+        info = response.json()
+        assert info["enabled"] is True and info["next"] is None
+        assert "cannot be sent" in info["identity_error"]
+        off = client.put("/api/telemetry", json={"enabled": False})
+        assert off.status_code == 200 and off.json()["enabled"] is False
+        assert off.json()["identity_error"] is None
+    assert get_state(s, telemetry.INSTALLATION_KEY) == {"id": "invalid-saved-id"}
+    sent = []
+    assert telemetry.send_due(s, now=NOW, http=http_recording(sent)) is None
+    assert sent == []
+
+
+def test_identity_write_failure_keeps_preview_status_available(s, monkeypatch):
+    from sqlalchemy.exc import OperationalError
+
+    def fail(_session):
+        raise OperationalError("commit", {}, RuntimeError("offline test failure"))
+    monkeypatch.setattr(telemetry, "installation_id", fail)
+    info = telemetry.view(s, now=NOW)
+    assert info["enabled"] is True and info["next"] is None
+    assert "cannot be sent" in info["identity_error"]
+    assert telemetry.set_enabled(s, False, now=NOW)["enabled"] is False

@@ -10,6 +10,7 @@ import SelectAll from "../components/SelectAll";
 import { SourceCounts } from "../components/SourceIcon";
 import TaskList from "../components/TaskList";
 import TopicNotes from "../components/TopicNotes";
+import { TopicRemovalProvider, TopicRemovedItems } from "../components/TopicRemoval";
 import { SessionRows } from "./CopilotPage";
 import { PinButtons } from "../components/Pins";
 import { useDrawer } from "../components/ThreadDrawer";
@@ -229,6 +230,7 @@ export default function ProjectPage({ client = false }: { client?: boolean }) {
   ];
 
   return (
+    <TopicRemovalProvider key={`${client ? "client" : "topic"}-${id}`} topicId={!client && Number(id) > 0 ? Number(id) : null} onChanged={reload}>
     <div className="space-y-5">
       <div>
         <Link to="/topics" className="text-sm text-brand-600 hover:underline dark:text-brand-400">
@@ -467,7 +469,9 @@ export default function ProjectPage({ client = false }: { client?: boolean }) {
           </Suspense>
         )}
       </div>
+      <TopicRemovedItems />
     </div>
+    </TopicRemovalProvider>
   );
 }
 

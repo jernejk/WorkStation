@@ -17,6 +17,11 @@ log = logging.getLogger("worker")
 POLL_SECONDS = 15
 
 
+def _utc(value: datetime) -> datetime:
+    """SQLite returns naive UTC timestamps; Postgres preserves their zone."""
+    return value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value
+
+
 def clear_orphaned_runs() -> int:
     """There's only one worker, so anything still 'running' when it starts was killed mid-run."""
     with SessionLocal() as s:
@@ -34,7 +39,7 @@ def _next_run_id() -> int | None:
     with SessionLocal() as s:
         # Clear runs orphaned by a restart.
         for r in s.query(Run).filter(Run.status == "running").all():
-            if r.started_at and datetime.now(timezone.utc) - r.started_at > timedelta(hours=1):
+            if r.started_at and datetime.now(timezone.utc) - _utc(r.started_at) > timedelta(hours=1):
                 r.status = "error"
                 r.error = "abandoned (worker restarted)"
                 r.finished_at = datetime.now(timezone.utc)
@@ -43,7 +48,7 @@ def _next_run_id() -> int | None:
             s.commit()
             return requested.id
         last = s.query(Run).filter(Run.status != "requested").order_by(Run.requested_at.desc()).first()
-        due = not last or (datetime.now(timezone.utc) - last.requested_at) >= timedelta(minutes=settings.collect_interval_minutes)
+        due = not last or (datetime.now(timezone.utc) - _utc(last.requested_at)) >= timedelta(minutes=settings.collect_interval_minutes)
         if due:
             r = Run(trigger="schedule", status="requested")
             s.add(r)

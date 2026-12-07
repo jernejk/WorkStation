@@ -1,16 +1,17 @@
 import { useEffect, useState, type ReactNode } from "react";
+import { useLocation } from "react-router-dom";
 
 const KEY = (id: string) => `saw_section_open_${id}`;
 const ALL = "saw-sections-all";
 
 /** Open or close every CollapsibleCard (and Settings group) on the page. */
-export function setAllSections(open: boolean) {
-  window.dispatchEvent(new CustomEvent(ALL, { detail: open }));
+export function setAllSections(open: boolean, ids?: string[]) {
+  window.dispatchEvent(new CustomEvent(ALL, { detail: { open, ids } }));
 }
 
 /** Listen for Expand all / Collapse all; returns the unsubscribe. */
 export function onAllSections(cb: (open: boolean) => void): () => void {
-  const handler = (e: Event) => cb(!!(e as CustomEvent).detail);
+  const handler = (e: Event) => cb(!!(e as CustomEvent).detail.open);
   window.addEventListener(ALL, handler);
   return () => window.removeEventListener(ALL, handler);
 }
@@ -52,8 +53,11 @@ export default function CollapsibleCard({
   defaultOpen?: boolean;
   children: ReactNode;
 }) {
+  const { hash, search } = useLocation();
+  const add = new URLSearchParams(search).get("add");
+  const adding = (id === "topics" && add === "topic") || (id === "clients" && add === "client");
   const [open, setOpenState] = useState(() => {
-    if (window.location.hash === `#${id}`) return true;
+    if (window.location.hash === `#${id}` || adding) return true;
     const saved = localStorage.getItem(KEY(id));
     return saved === null ? defaultOpen : saved === "1";
   });
@@ -64,7 +68,10 @@ export default function CollapsibleCard({
 
   useEffect(() => {
     const onHash = () => window.location.hash === `#${id}` && setOpen(true);
-    const onAll = (e: Event) => setOpen(!!(e as CustomEvent).detail);
+    const onAll = (e: Event) => {
+      const { open, ids } = (e as CustomEvent<{ open: boolean; ids?: string[] }>).detail;
+      if (!ids || ids.includes(id)) setOpen(open);
+    };
     window.addEventListener("hashchange", onHash);
     window.addEventListener(ALL, onAll);
     return () => {
@@ -73,6 +80,11 @@ export default function CollapsibleCard({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
+
+  useEffect(() => {
+    if (hash === `#${id}` || adding) setOpen(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hash, id, adding]);
 
   return (
     <section className="card h-full scroll-mt-4" id={id} aria-labelledby={`${id}-h`}>

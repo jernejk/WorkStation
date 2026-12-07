@@ -8,7 +8,7 @@ from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, StrictInt
 from sqlalchemy.orm import Session
 
 from saw import appconfig, model_keeper, setup_model
@@ -209,6 +209,7 @@ class AppIn(BaseModel):
     done_check: str | None = None  # cautious, balanced or keen
     email_drafts: bool | None = None
     teams_post: bool | None = None
+    collect_interval_minutes: StrictInt | None = None
 
 
 @router.get("/api/settings/app")

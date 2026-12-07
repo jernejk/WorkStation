@@ -189,7 +189,7 @@ function Updates({ status, reload }: { status: StatusInfo | null; reload: () => 
   );
 }
 
-/** The anonymous daily usage summary (#155): whether it's on, exactly what was last sent, and what would go next. */
+/** The daily usage summary (#155): whether it's on, exactly what was last sent, and what would go next. */
 function Usage() {
   const { data } = useApi<TelemetryInfo>("/api/telemetry");
   const [showNext, setShowNext] = useState(false);
@@ -199,14 +199,15 @@ function Usage() {
       <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-200">Usage summary</h3>
       <p className="leading-relaxed">
         {data.enabled
-          ? "On. Once a day WorkStation sends its author an anonymous summary of the day before: counts only, never names, content or anything that identifies you."
-          : "Off. WorkStation isn't counting anything and sends nothing."}{" "}
+          ? "On. Once a day WorkStation sends its author counts for the day before, never names or content. A random installation ID links reports across days and survives updates."
+          : "Off. WorkStation isn't counting anything and sends nothing. Any existing installation ID stays on this PC and is reused if reporting is turned back on."}{" "}
         Change it in{" "}
         <Link to="/settings#privacy" className="text-brand-700 underline dark:text-brand-300">
           Settings → Privacy
         </Link>
         .
       </p>
+      {data.identity_error && <p role="alert" className="text-red-600 dark:text-red-400">{data.identity_error}</p>}
       {data.last ? (
         <details>
           <summary className="cursor-pointer">
@@ -226,7 +227,7 @@ function Usage() {
             <>
               <p className="mt-2 text-xs muted">
                 {data.next_goes
-                  ? "Today so far (UTC). It goes tomorrow, with a new random ID."
+                  ? "Today so far (UTC). It goes tomorrow with the same installation ID and a new daily report ID."
                   : "Today so far (UTC). Today won't be sent: summaries start the day after it's turned on, or after the update that brought them."}
               </p>
               <SummaryData summary={data.next} />
@@ -258,6 +259,17 @@ export default function AboutPage() {
           and client works differently; this puts it all back into one consistent shape.
         </p>
       </section>
+      <section className="card space-y-3 p-6 text-sm" aria-labelledby="project-links-h">
+        <h2 id="project-links-h" className="text-sm font-semibold text-slate-700 dark:text-slate-200">Project and help</h2>
+        <div className="flex flex-wrap gap-x-5 gap-y-2">
+          {[
+            ["GitHub repository", "https://github.com/loryanstrant/WorkStation"],
+            ["Getting started", "https://github.com/loryanstrant/WorkStation/blob/main/docs/getting-started.md"],
+            ["Issues", "https://github.com/loryanstrant/WorkStation/issues"],
+            ["Discussions", "https://github.com/loryanstrant/WorkStation/discussions"],
+          ].map(([label, href]) => <a key={href} href={href} target="_blank" rel="noopener noreferrer" className="text-brand-700 underline dark:text-brand-300">{label} ↗</a>)}
+        </div>
+      </section>
       <Updates status={data} reload={reload} />
       <section className="card space-y-2 p-6 text-sm">
         <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-200">Your data</h3>
@@ -280,7 +292,7 @@ export default function AboutPage() {
             Excluded before storage: security-classified mail (SEC= markings), configured domains, personal mail, and
             automated mail bodies. Personal calendar blocks show only as "Private appointment". Obvious secrets are redacted.
           </li>
-          <li>Once a day, an anonymous usage summary goes to WorkStation's author, unless you turn it off (below).</li>
+          <li>Once a day, usage counts and a random installation ID go to WorkStation's author, unless you turn reporting off (below). The ID links reports across days, not to your name or account.</li>
         </ul>
       </section>
       <Usage />

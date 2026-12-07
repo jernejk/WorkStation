@@ -55,6 +55,8 @@ from .history import router as history_router
 from .knowledge import router as knowledge_router
 from .model import router as model_router
 from .setup import router as setup_router
+from .topic_exclusions import router as topic_exclusions_router
+from saw.topic_exclusions import allowed, clear as clear_exclusion, clear_owned_client_lock
 
 logging.basicConfig(level=logging.INFO)
 log = logging.getLogger(__name__)
@@ -67,6 +69,7 @@ app.include_router(history_router)
 app.include_router(knowledge_router)
 app.include_router(model_router)
 app.include_router(setup_router)
+app.include_router(topic_exclusions_router)
 TZ = ZoneInfo(settings.timezone)
 OPEN = ("waiting_on_me", "waiting_on_others")
 # acknowledged: seen and noted, nothing to do (not the same as done). Like done and dismissed, it holds
@@ -445,6 +448,12 @@ def _related_files(s: Session, p: Project | None, client_id: int | None, limit: 
     def activity(f: File) -> str:
         return max(filter(None, [_iso(f.modified_at)] + [x["shared_at"] for x in shares.get(f.id, [])]), default="")
 
+    if p is not None and not client_id:
+        from saw.models import TopicExclusion
+
+        blocked = {key for (key,) in s.query(TopicExclusion.key).filter(
+            TopicExclusion.project_id == p.id, TopicExclusion.kind == "file")}
+        files = {fid: f for fid, f in files.items() if fid not in blocked}
     rows = sorted(files.values(), key=activity, reverse=True)[:limit]
     return [file_out(f, shares.get(f.id)) for f in rows]
 
@@ -1034,6 +1043,7 @@ def _thread_scope(q, p: Project | None, client_id: int | None = None):
         return q.filter(Thread.client_id == client_id), None
     if p is None:
         return q.filter(Thread.project_id.is_(None), Thread.client_id.is_(None)), None
+    q = allowed(q, Thread.key, p.id, "thread")
     if p.kind == "theme":
         return q, (lambda t: p.id in (t.theme_ids or []))
     return q.filter(Thread.project_id == p.id), None
@@ -1747,7 +1757,7 @@ def accept_suggestion(pid: int, body: AcceptIn | None = None, s: Session = Depen
 @app.get("/api/config/rematch")
 def rematch_status():
     """Whether conversations are still being matched again after a client or topic change."""
-    return {"running": rematch.busy()}
+    return rematch.status()
 
 
 @app.get("/api/config/clients")
@@ -1901,6 +1911,8 @@ class ThreadPatch(BaseModel):
 
 def _toggle_theme(s: Session, row, add: int | None, remove: int | None) -> None:
     """Tag or untag a theme by hand. Remembered in meta["themes"] so WorkStation's own matching keeps it (see assign.py)."""
+    if add and isinstance(row, Thread):
+        clear_exclusion(s, "thread", row.key, add)
     tid = add or remove
     p = s.get(Project, tid) if tid else None
     if not p or p.kind != "theme":
@@ -1927,6 +1939,9 @@ class BulkPatch(BaseModel):
 
 def _set_topic(s: Session, t: Thread, project_id: int | None) -> None:
     """Choosing a topic pins it; a topic that belongs to a client brings the client too (unless you pinned one)."""
+    clear_owned_client_lock(t)
+    if project_id:
+        clear_exclusion(s, "thread", t.key, project_id)
     t.project_id, t.project_locked = project_id, True
     p = s.get(Project, project_id) if project_id else None
     if p and p.client_id and not t.client_locked:
@@ -1934,6 +1949,7 @@ def _set_topic(s: Session, t: Thread, project_id: int | None) -> None:
 
 
 def _set_client(t: Thread, client_id: int | None) -> None:
+    clear_owned_client_lock(t)
     t.client_id, t.client_locked = client_id, True
 
 
@@ -1995,6 +2011,7 @@ def patch_thread(key: str, body: ThreadPatch, s: Session = Depends(db)):
         s.commit()
         return threads_out(s, [t], _project_names(s))[0]
     if body.unlock_client:
+        clear_owned_client_lock(t)
         t.client_locked = False
     elif body.clear_client:
         _set_client(t, None)

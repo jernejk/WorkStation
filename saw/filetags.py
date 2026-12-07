@@ -143,16 +143,35 @@ def share_votes(s: Session) -> dict[str, Counter]:
     return out
 
 
-def tag_files(s: Session, files: list[File] | None = None) -> dict:
+def tag_files(s: Session, files: list[File] | None = None, *, prune: bool = True) -> dict:
     """Re-tag files (all of them by default) and drop search results that turned out to be unrelated."""
     topics, clients = with_names(active_projects(s)), with_names(active_clients(s))
     topic_client = {t.id: t.client_id for t in topics}
     votes = share_votes(s)
+    from .topic_exclusions import exclusions
+
+    removed = exclusions(s, "file")
     rows = files if files is not None else s.query(File).filter(File.is_folder.is_(False)).all()
     dropped = []
     for f in rows:
-        tag_file(f, topics, clients, votes.get(f.id), topic_client)
-        if f.origin == "search" and f.located_at and not (f.project_id or f.client_id):
+        blocked = removed.get(f.id, set())
+        previous_client = f.client_id
+        eligible = [t for t in topics if t.id not in blocked and
+                    (not previous_client or t.client_id in (None, previous_client))] if blocked else topics
+        file_votes = votes.get(f.id)
+        if blocked and file_votes:
+            eligible_votes = Counter({pair: n for pair, n in file_votes.items() if pair[0] not in blocked})
+            if not eligible_votes:
+                for (_, cid), n in file_votes.items():
+                    if cid:
+                        eligible_votes[(None, cid)] += n
+            file_votes = eligible_votes
+        tag_file(f, eligible, clients, file_votes, topic_client)
+        if blocked:
+            f.client_id = previous_client
+        if f.project_id in blocked:
+            f.project_id = None
+        if prune and not blocked and not f.topic_locked and f.origin == "search" and f.located_at and not (f.project_id or f.client_id):
             if f.id in votes or s.query(FileShare).filter(FileShare.file_id == f.id).first():
                 f.origin = "shared"
             else:

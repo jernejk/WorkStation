@@ -293,9 +293,9 @@ Download `WorkStation-Setup-<version>.exe` from the
 [Installing WorkStation](docs/install.md). It takes about 30 minutes, most of it WorkStation's own setup creating what
 it needs in Azure. Then [Getting started](docs/getting-started.md) covers your first day.
 
-Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by
-[SignPath Foundation](https://signpath.org) ([code signing policy](CODE_SIGNING_POLICY.md)). Until signing is in
-place, Windows may say "Windows protected your PC": choose **More info → Run anyway**.
+The release workflow signs and timestamps new Windows builds through Azure Artifact Signing
+([code signing policy](CODE_SIGNING_POLICY.md)). Earlier downloads are unchanged. Windows may still show
+"Windows protected your PC"; check the download's publisher before choosing **More info → Run anyway**.
 
 ## How it fits together
 
@@ -306,9 +306,9 @@ place, Windows may say "Windows protected your PC": choose **More info → Run a
 - **An AI model in your own subscription** reads conversations to find what's asked of you and to answer questions.
 
 WorkStation reads Microsoft 365; it can't change it, apart from saving an email draft or posting a Teams reply, each
-off until you turn it on and only when you click. Once a day it sends an anonymous usage summary (counts only), which
-you can turn off. [PRIVACY.md](PRIVACY.md) has the detail, and [How WorkStation works](docs/how-it-works.md) has the
-rest.
+off until you turn it on and only when you click. Once a day it sends usage counts and a random installation ID, which
+links reports across days and survives updates. You can turn reporting off in Settings → Privacy.
+[PRIVACY.md](PRIVACY.md) has the detail, and [How WorkStation works](docs/how-it-works.md) has the rest.
 
 ## Documentation
 

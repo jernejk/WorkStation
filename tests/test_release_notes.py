@@ -95,10 +95,10 @@ def test_drafts_never_substitute_for_missing_release_notes(parse):
 def test_current_release_has_its_own_notes_and_highlights(parse):
     from saw import APP_VERSION, whats_new
 
-    assert APP_VERSION == "0.9.2"
+    assert APP_VERSION == "0.9.3"
     sections = parse((ROOT / "CHANGELOG.md").read_text(encoding="utf-8"), sections=True)
     assert sections[0]["version"] == APP_VERSION
-    assert "4 December 2026" in sections[0]["title"]
+    assert "7 December 2026" in sections[0]["title"]
     assert any(h["version"] == APP_VERSION and h["items"] for h in whats_new.highlights())
 
 

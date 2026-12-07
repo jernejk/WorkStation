@@ -4,7 +4,7 @@ You've installed WorkStation and finished its setup ([Installing WorkStation](in
 about using it: what to expect on the first day, a simple daily routine, how to teach WorkStation about your work, and
 where everything is.
 
-WorkStation gathers what's happened across your Microsoft 365 work every 15 minutes, sorts it by client and topic, and
+WorkStation gathers what's happened across your Microsoft 365 work every 15 minutes by default, sorts it by client and topic, and
 works out what needs you, what you're waiting on and what you promised. Everything it collects stays on your PC.
 
 > **Help is built in.** The first time you open each page, it explains itself, and after an update a page that's
@@ -29,7 +29,7 @@ Straight after setup, WorkStation fetches the **last 14 days** of your mail, cha
 each conversation to work out what it's about and whether it needs you. With a busy inbox this takes **an hour or
 two**. Pages fill in as it goes, so you can start looking straight away; some things just show up later.
 
-After that, WorkStation checks for anything new **every 15 minutes**. The bottom of the menu shows when it last ran.
+After that, WorkStation checks for anything new **every 15 minutes by default**. Change the interval in **Settings → WorkStation → Collection**. The bottom of the menu shows when it last ran.
 
 ### Keep it running
 
@@ -157,6 +157,7 @@ pays off.
   topics now**.
 - If a conversation, ask or file lands in the wrong place, click its **client/topic chip** (or press **t** on a row)
   and pick the right one. WorkStation learns from every correction.
+- On a topic's **Conversations** or **Documents** tab, choose **Remove from this topic** beside an unrelated item. The original stays available and other topics are unchanged. WorkStation remembers the exclusion when matching again. Use **Undo** in the notice, or **Manage removed items** on the topic page, to allow automatic matching again. Restoration does not force an otherwise unrelated item back into the topic. An explicit manual assignment to that topic also replaces its exclusion.
 - **Pin** the topics you're busiest with, from the topic's page, to keep them at the top of the menu and on Today.
 
 ### Profile
@@ -189,6 +190,9 @@ rename it with **✎** next to its name.
 
 ## 6. Make it yours
 
+**Settings** is split into four tabs: **WorkStation**, **You and what WorkStation reads**, **Clients and topics**, and **History and runs**. Expand this tab and Collapse this tab affect only the selected tab. Switching tabs keeps unfinished edits, and existing links such as Settings → Privacy still open the right card. After saving a client or topic, matching continues in the background; you can leave the page or edit another topic.
+
+- **Refresh frequency**: in **Settings → WorkStation → Collection**, choose **Refresh every** (15 minutes, 30 minutes, 1 hour, 2 hours or 4 hours), then **Save**. Longer intervals check for new information less often. The collector picks up the change within a minute when idle; a collection already running finishes normally. **Run now** still requests a collection immediately. This changes normal collection, not background history fetching or daily update checks.
 - **Customise Today**: the **Customise** button (top right of Today) puts each section across the top or in the left
   or right column, hides the ones you don't use, and sets whether each list starts open. **Reset** puts everything
   back.
@@ -222,12 +226,13 @@ On any list of conversations (Today, Conversations, a topic), click a row once a
 - Conversation text is sent to **your** AI model, in your Azure subscription, for analysis.
 - Security-classified mail, personal mail and automated mail bodies are left out before anything is stored, and
   obvious secrets are redacted.
-- Once a day WorkStation sends an anonymous usage summary (counts only), unless you've turned it off. See
-  [PRIVACY.md](../PRIVACY.md).
+- Once a day WorkStation sends usage counts and a random installation ID, never names or content. The ID links reports
+  across days and survives updates. Turn reporting off in **Settings → Privacy**; the ID stays locally for reuse if
+  reporting is turned back on. See [PRIVACY.md](../PRIVACY.md).
 
 ### How fresh is it?
 
-- Mail, chats and meetings: every 15 minutes while WorkStation is running.
+- Mail, chats and meetings: at your saved refresh interval while WorkStation is running (15 minutes by default).
 - Files and OneNote: every few hours. People's titles and photos: checked daily.
 - **People**'s orbit is worked out each time you open it, from the last 30 days of messages.
 

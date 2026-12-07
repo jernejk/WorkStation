@@ -124,20 +124,5 @@ if ($LASTEXITCODE) { throw "Couldn't make the manifest" }
 $mb = [math]::Round(((Get-ChildItem $out -Recurse -File | Measure-Object Length -Sum).Sum / 1MB))
 Write-Output "Built $out ($mb MB)"
 if ($Installer) {
-    # One file for colleagues: per-user install, no admin. Inno Setup 6: winget install JRSoftware.InnoSetup --scope user
-    $iscc = @("$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe", "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe") |
-        Where-Object { Test-Path $_ } | Select-Object -First 1
-    if (-not $iscc) { throw "Inno Setup 6 isn't installed: winget install JRSoftware.InnoSetup --scope user" }
-    # The privacy policy the installer shows, formatted.
-    $privacy = Join-Path $PSScriptRoot "build\privacy.rtf"
-    New-Item -ItemType Directory -Force (Split-Path $privacy) | Out-Null
-    & $py (Join-Path $PSScriptRoot "privacy_rtf.py") (Join-Path $Repo "PRIVACY.md") $privacy
-    if ($LASTEXITCODE) { throw "Couldn't make the privacy policy's RTF" }
-    & $iscc /Q "/DAppVersion=$appVersion" "/DSource=$out" "/DPrivacy=$privacy" (Join-Path $PSScriptRoot "installer.iss")
-    if ($LASTEXITCODE) { throw "Inno Setup failed" }
-    $setup = Join-Path $PSScriptRoot "dist\WorkStation-Setup-$appVersion.exe"
-    Write-Output ("Built $setup ({0} MB)" -f [math]::Round((Get-Item $setup).Length / 1MB))
-    # Shared beside the installer, so testers can see what changed.
-    & $py (Join-Path $PSScriptRoot "changelog_pdf.py") (Join-Path $PSScriptRoot "dist\WorkStation-Changelog.pdf")
-    if ($LASTEXITCODE) { throw "Couldn't make the changelog PDF" }
+    & (Join-Path $PSScriptRoot "build-installer.ps1") -Version $appVersion -Source $out -Python $py -Icon $env:SAW_ICON
 }

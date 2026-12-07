@@ -10,6 +10,12 @@ A version's feature video (#204) goes under its heading as "Video: <version>.web
 frontend/public/whats-new, recorded with scripts/demo/record.py. It plays at the top of What's new, and About plays the
 newest one again.
 
+## 0.9.3
+
+- **Choose how often it refreshes.** Every 15 minutes to every 4 hours, in Settings → Collection, and Settings now has tabs.
+- **Take things out of a topic.** Remove an unrelated conversation or document from a topic without deleting it, and it stays out.
+- **Usage reports now carry an installation ID.** A random ID, made on your PC, lets reports from the same installation be counted together. Still counts only; turn it off in Settings → Privacy.
+
 ## 0.9.2
 
 - **Says why you're not on the best AI model.** Settings → AI model now explains when Microsoft's Free Tier is holding you back, and the menu tells you when Azure needs you to sign in again.

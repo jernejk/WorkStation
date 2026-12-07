@@ -149,7 +149,7 @@ function ReviewCard({ facts, categories, onChange, onAll }: { facts: Fact[]; cat
           </button>
         </div>
       ) : (
-        <p className="reading text-lg font-semibold text-slate-900 dark:text-white">{f.text}</p>
+        <p className="text-lg font-semibold text-slate-900 dark:text-white">{f.text}</p>
       )}
       <div className="flex flex-wrap items-center gap-2 text-xs">
         <span className="rounded-full bg-slate-100 px-2 py-0.5 dark:bg-slate-700">{categories[f.category] ?? f.category}</span>
@@ -161,7 +161,7 @@ function ReviewCard({ facts, categories, onChange, onAll }: { facts: Fact[]; cat
         <Evidence f={f} />
       </div>
       {f.replaces && (
-        <p className="reading text-xs text-amber-700 dark:text-amber-300">
+        <p className="text-xs text-amber-700 dark:text-amber-300">
           Would replace: “{f.replaces}”{f.meta.reason ? ` (${f.meta.reason})` : ""}
         </p>
       )}
@@ -216,13 +216,14 @@ function FactRow({ f, categories, onChange, compact = false }: { f: Fact; catego
     return (
       <li className="group flex items-start gap-2.5 py-2">
         <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${dot(f)}`} title={`${ORIGIN[f.origin]}${f.origin !== "told" ? ` · ${Math.round(f.confidence * 100)}% sure` : ""}`} aria-hidden />
-        <HoverCard className="min-w-0 flex-1" content={() => <FactMeta f={f} />}>
-          <p className="reading text-sm text-slate-900 dark:text-slate-100">
+        <div className="min-w-0 flex-1">
+        <HoverCard content={() => <FactMeta f={f} />}>
+          <p className="text-sm text-slate-900 dark:text-slate-100">
             {f.text}
             {f.meta.disputed && <span className="ml-1 text-amber-600" title="WorkStation isn't sure this is still true">⚠</span>}
           </p>
         </HoverCard>
-        <span className="flex shrink-0 gap-2 text-xs opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
+        <span className="mt-1 flex flex-wrap gap-2 text-xs opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
           <button className="text-slate-500 hover:underline" disabled={busy} onClick={() => setEditing(true)}>
             Edit
           </button>
@@ -240,6 +241,7 @@ function FactRow({ f, categories, onChange, compact = false }: { f: Fact; catego
             Forget
           </button>
         </span>
+        </div>
       </li>
     );
   }
@@ -263,19 +265,19 @@ function FactRow({ f, categories, onChange, compact = false }: { f: Fact; catego
           </button>
         </div>
       ) : (
-        <div className="flex flex-wrap items-start gap-3">
+        <div className="space-y-3">
           <div className="min-w-0 flex-1">
-            <p className="reading text-sm text-slate-900 dark:text-slate-100">
+            <p className="text-sm text-slate-900 dark:text-slate-100">
               {f.text}
               {f.subject && !f.text.toLowerCase().includes(f.subject.toLowerCase()) && <span className="muted"> · {f.subject}</span>}
             </p>
             {f.replaces && (
-              <p className="reading mt-1 text-xs text-amber-700 dark:text-amber-300">
+              <p className="mt-1 text-xs text-amber-700 dark:text-amber-300">
                 Would replace: “{f.replaces}”{f.meta.reason ? ` (${f.meta.reason})` : ""}
               </p>
             )}
             {f.meta.disputed && f.status === "confirmed" && (
-              <p className="reading mt-1 text-xs text-amber-700 dark:text-amber-300">WorkStation isn't sure this is still true: {f.meta.disputed}</p>
+              <p className="mt-1 text-xs text-amber-700 dark:text-amber-300">WorkStation isn't sure this is still true: {f.meta.disputed}</p>
             )}
             {f.status === "past" && (
               <p className="mt-1 text-xs muted">
@@ -290,7 +292,7 @@ function FactRow({ f, categories, onChange, compact = false }: { f: Fact; catego
               <Evidence f={f} />
             </div>
           </div>
-          <div className="flex shrink-0 gap-1">
+          <div className="flex flex-wrap gap-1">
             {f.status === "proposed" && (
               <button className="btn-primary px-2.5 py-1 text-xs" disabled={busy} onClick={() => patch({ status: "confirmed" })}>
                 ✓ That's right
@@ -502,11 +504,11 @@ export default function AboutMePage() {
           What WorkStation knows <span className="muted text-sm font-normal">({groups.confirmed.length})</span>
         </h2>
         {groups.confirmed.length ? (
-          <div className="grid items-start gap-4 xl:grid-cols-2">
+          <div className="columns-1 gap-4 xl:columns-2">
             {Object.keys(cats)
               .filter((c) => groups.confirmedByCategory.has(c))
               .map((c) => (
-                <section key={c} className="card px-5 py-4" aria-labelledby={`cat-${c}`}>
+                <section key={c} className="card mb-4 break-inside-avoid px-5 py-4" aria-labelledby={`cat-${c}`}>
                   <h3 id={`cat-${c}`} className="flex justify-between text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                     <span>{cats[c]}</span>
                     <span>{groups.confirmedByCategory.get(c)!.length}</span>

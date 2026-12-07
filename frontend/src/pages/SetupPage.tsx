@@ -571,6 +571,11 @@ export default function SetupPage() {
           </Step>
         )}
 
+        <p className="text-xs leading-relaxed muted">
+          WorkStation sends a daily usage summary: counts and a random installation ID, never names or content.
+          The ID links reports across days and survives updates. Turn reporting off in Settings → Privacy;
+          any existing ID stays on this PC for reuse if reporting is turned back on.
+        </p>
         <Err e={err} />
       </div>
     </div>

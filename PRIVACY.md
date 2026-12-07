@@ -11,8 +11,8 @@ goes, and the one thing it sends to its author. It applies to WorkStation as rel
   with an AI model in **your own** subscription. Neither keeps what passes through.
 - It can't change anything in Microsoft 365, apart from two things you turn on yourself and use by clicking: saving an
   email draft, and posting a Teams reply you've read.
-- Once a day it sends its author an **anonymous usage summary**: counts, never content. It's on unless you turn it
-  off, in **Settings → Privacy**.
+- Once a day it sends its author **usage counts and a random installation ID**, never names or content. The ID links
+  reports across days and survives updates. Reporting is on unless you turn it off in **Settings → Privacy**.
 
 ## What WorkStation reads, and where it's kept
 
@@ -50,13 +50,13 @@ the data folder in place: delete it to remove everything.
   for GitHub Copilot credits.
 - **letmecorrectthatforyou.com** serves its public dictionary of product names once a day, for Name crimes. Nothing
   is sent.
-- **WorkStation's author** (stats.strant.com) receives the anonymous daily usage summary below, to see which
+- **WorkStation's author** (stats.strant.com) receives the daily usage summary below, to see which
   features are used and whether WorkStation is working, so it can be improved.
 
 The optional Edge extension only talks to WorkStation on your PC. It passes on credit numbers and the titles, times
 and progress summaries of your Copilot sessions, never your prompts or Copilot's answers.
 
-## The anonymous usage summary
+## The daily usage summary
 
 Once a day, WorkStation sends a summary of each day it ran (a UTC day) to `https://stats.strant.com/api/t`. It holds:
 
@@ -70,15 +70,22 @@ Once a day, WorkStation sends a summary of each day it ran (a UTC day) to `https
 - the AI model's name, only if it's one WorkStation sets up (for example `gpt-5-mini`; any other, including a
   deployment you named yourself, is sent as "other"), and whether WorkStation set it up or you brought your own
 
-It never holds your name, email address, organisation, clients, topics, people, file names, message content, IP
-address or any identifier. Each summary carries a new random ID, used only so a retried send isn't counted twice, so
-one day's summary can't be linked to another's. The receiver doesn't store IP addresses or user agents, and keeps
-summaries for 400 days.
+The summary also carries a **random installation ID**, stored in WorkStation's database on your PC. The same ID is
+reused across days, restarts and ordinary app updates, so the author can recognise reports from the same saved
+installation. It is not derived from your name, account or hardware. A new database gets a new ID; copying or
+restoring a database also copies or restores the ID, so this counts saved installations, not verified people or PCs.
+Each summary still has a separate new random **daily report ID**, reused only for retries so the day is not counted twice.
+
+The summary never holds your name, email address, organisation, clients, topics, people, file names or message content.
+Reports with the installation ID are linkable across days: these are not unlinked anonymous daily reports. The receiver
+doesn't store IP addresses or user agents, and keeps summaries, including their installation IDs, for 400 days. This
+change does not add a separate permanent installation register.
 
 **Turning it off:**
 
 - **In WorkStation:** **Settings → Privacy**, at any time. What's been counted is deleted, nothing more is sent, and if
-  you turn it back on, no day it was off for (even partly) is ever sent.
+  you turn it back on, no day it was off for (even partly) is ever sent. An existing installation ID stays on your PC
+  and is reused if reporting is turned back on; turning reporting off does not delete summaries already received.
 - **Installing for others:** run the installer with `/TELEMETRY=off` (for example with `/SILENT`).
 
 **About** shows exactly what was last sent, and what would be sent next.

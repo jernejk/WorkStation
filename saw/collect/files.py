@@ -18,7 +18,7 @@ from ..assign import active_clients, active_projects
 from ..filetags import location_of, rejected
 from ..config import settings
 from ..mcp import McpError
-from ..models import File, FileShare, Item, Project
+from ..models import File, FileShare, Item, Project, TopicExclusion
 from ..rules import match
 from ..state import get_state, set_state
 from ..text import aware, iso_z, parse_dt
@@ -61,7 +61,9 @@ def collect_files(ctx: Ctx) -> None:
         ctx.s.flush()
     ctx.stats["files_stored"] = len(seen)
     # Forget search results nobody has touched within the window (folder and shared files stay).
-    ctx.s.query(File).filter(File.origin == "search", File.modified_at < cutoff).delete(synchronize_session=False)
+    protected = ctx.s.query(TopicExclusion.key).filter(TopicExclusion.kind == "file")
+    ctx.s.query(File).filter(File.origin == "search", File.modified_at < cutoff,
+                            File.id.notin_(protected), File.topic_locked.is_(False)).delete(synchronize_session=False)
     set_state(ctx.s, "files.last_run", iso_z(ctx.now))
 
 
@@ -159,7 +161,7 @@ def collect_client_folders(ctx: Ctx) -> None:
         for f in gone:
             if ctx.s.query(FileShare).filter(FileShare.file_id == f.id).first():
                 f.origin, f.folder_path = "shared", None
-            else:
+            elif not ctx.s.query(TopicExclusion).filter_by(kind="file", key=f.id).first():
                 ctx.s.delete(f)
     set_state(ctx.s, "files.folders_last_run", iso_z(ctx.now))
 

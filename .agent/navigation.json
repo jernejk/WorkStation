@@ -12,7 +12,7 @@
     },
     "topics": [],
     "licence": "MIT License",
-    "file_count": 346
+    "file_count": 352
   },
   "start_here": {
     "readme": "README.md",
@@ -23,7 +23,9 @@
       "scripts/demo/serve.py",
       "worker/main.py"
     ],
-    "decision_records": [],
+    "decision_records": [
+      "docs/adr/2026-12-04-installation-identity.md"
+    ],
     "build_config": [
       "api/setup.py",
       "extension/manifest.json",
@@ -47,8 +49,33 @@
     {
       "path": "CHANGELOG.md",
       "title": "WorkStation changelog",
-      "lines": 293,
+      "lines": 318,
       "headings": [
+        {
+          "level": 2,
+          "text": "Unreleased",
+          "anchor": "unreleased"
+        },
+        {
+          "level": 3,
+          "text": "Privacy",
+          "anchor": "privacy"
+        },
+        {
+          "level": 2,
+          "text": "0.9.2 – 4 December 2026",
+          "anchor": "092--4-december-2026"
+        },
+        {
+          "level": 3,
+          "text": "Updates",
+          "anchor": "updates"
+        },
+        {
+          "level": 3,
+          "text": "AI model",
+          "anchor": "ai-model"
+        },
         {
           "level": 2,
           "text": "0.9.1 – 2 December 2026",
@@ -67,12 +94,12 @@
         {
           "level": 3,
           "text": "Updates",
-          "anchor": "updates"
+          "anchor": "updates-1"
         },
         {
           "level": 3,
           "text": "Privacy",
-          "anchor": "privacy"
+          "anchor": "privacy-1"
         },
         {
           "level": 3,
@@ -266,7 +293,7 @@
     {
       "path": "PRIVACY.md",
       "title": "Privacy",
-      "lines": 98,
+      "lines": 105,
       "headings": [
         {
           "level": 2,
@@ -285,8 +312,8 @@
         },
         {
           "level": 2,
-          "text": "The anonymous usage summary",
-          "anchor": "the-anonymous-usage-summary"
+          "text": "The daily usage summary",
+          "anchor": "the-daily-usage-summary"
         },
         {
           "level": 2,
@@ -350,7 +377,7 @@
     {
       "path": "ROADMAP.md",
       "title": "WorkStation roadmap",
-      "lines": 159,
+      "lines": 161,
       "headings": [
         {
           "level": 2,
@@ -419,9 +446,31 @@
       ]
     },
     {
+      "path": "docs/adr/2026-12-04-installation-identity.md",
+      "title": "4 December 2026: persist a random identity for the saved installation",
+      "lines": 42,
+      "headings": [
+        {
+          "level": 2,
+          "text": "Decision",
+          "anchor": "decision"
+        },
+        {
+          "level": 2,
+          "text": "Trade-offs",
+          "anchor": "trade-offs"
+        },
+        {
+          "level": 2,
+          "text": "Delivery boundary",
+          "anchor": "delivery-boundary"
+        }
+      ]
+    },
+    {
       "path": "docs/development.md",
       "title": "Building and developing WorkStation",
-      "lines": 65,
+      "lines": 69,
       "headings": [
         {
           "level": 2,
@@ -448,7 +497,7 @@
     {
       "path": "docs/getting-started.md",
       "title": "Getting started with WorkStation",
-      "lines": 246,
+      "lines": 247,
       "headings": [
         {
           "level": 2,
@@ -575,7 +624,7 @@
     {
       "path": "docs/how-it-works.md",
       "title": "How WorkStation works",
-      "lines": 223,
+      "lines": 227,
       "headings": [
         {
           "level": 2,
@@ -617,7 +666,7 @@
     {
       "path": "docs/install.md",
       "title": "Installing WorkStation",
-      "lines": 275,
+      "lines": 276,
       "headings": [
         {
           "level": 2,
@@ -761,9 +810,26 @@
       ]
     },
     {
+      "path": "docs/releases/0.9.2.md",
+      "title": "0.9.2",
+      "lines": 10,
+      "headings": [
+        {
+          "level": 3,
+          "text": "Says why you're not on the best model",
+          "anchor": "says-why-youre-not-on-the-best-model"
+        },
+        {
+          "level": 3,
+          "text": "Tells you when Azure needs you to sign in again",
+          "anchor": "tells-you-when-azure-needs-you-to-sign-in-again"
+        }
+      ]
+    },
+    {
       "path": "docs/releasing.md",
       "title": "Releasing WorkStation",
-      "lines": 81,
+      "lines": 85,
       "headings": [
         {
           "level": 2,
@@ -788,10 +854,67 @@
       ]
     },
     {
+      "path": "docs/specs/installation-identity.md",
+      "title": "Stable installation identity in usage reports",
+      "lines": 69,
+      "headings": [
+        {
+          "level": 2,
+          "text": "Problem",
+          "anchor": "problem"
+        },
+        {
+          "level": 2,
+          "text": "Users and scope",
+          "anchor": "users-and-scope"
+        },
+        {
+          "level": 2,
+          "text": "Flow",
+          "anchor": "flow"
+        },
+        {
+          "level": 2,
+          "text": "Acceptance criteria",
+          "anchor": "acceptance-criteria"
+        },
+        {
+          "level": 2,
+          "text": "Identity lifecycle and decision",
+          "anchor": "identity-lifecycle-and-decision"
+        },
+        {
+          "level": 2,
+          "text": "Test plan",
+          "anchor": "test-plan"
+        },
+        {
+          "level": 2,
+          "text": "Design preview",
+          "anchor": "design-preview"
+        },
+        {
+          "level": 2,
+          "text": "Non-goals",
+          "anchor": "non-goals"
+        },
+        {
+          "level": 2,
+          "text": "Release and verification boundary",
+          "anchor": "release-and-verification-boundary"
+        }
+      ]
+    },
+    {
       "path": "saw/data/whats_new.md",
       "title": "What's new: the highlights WorkStation shows after an update",
-      "lines": 117,
+      "lines": 122,
       "headings": [
+        {
+          "level": 2,
+          "text": "0.9.2",
+          "anchor": "092"
+        },
         {
           "level": 2,
           "text": "0.9.1",
@@ -2854,6 +2977,12 @@
             "name": "SwapError",
             "parent": "",
             "signature": "class SwapError(Exception)"
+          },
+          {
+            "kind": "function",
+            "name": "release_held",
+            "parent": "",
+            "signature": "release_held() -> None"
           },
           {
             "kind": "function",
@@ -5923,7 +6052,7 @@
             "kind": "const",
             "name": "APP_VERSION",
             "parent": "",
-            "signature": "APP_VERSION = \"0.9.1\""
+            "signature": "APP_VERSION = \"0.9.2\""
           }
         ]
       },
@@ -9126,6 +9255,12 @@
           },
           {
             "kind": "function",
+            "name": "waiting_why",
+            "parent": "",
+            "signature": "waiting_why(model: str, tier_name: str | None) -> str"
+          },
+          {
+            "kind": "function",
             "name": "stay",
             "parent": "",
             "signature": "stay(waiting_for: str | None = None) -> dict"
@@ -10067,6 +10202,12 @@
           },
           {
             "kind": "function",
+            "name": "expiry_reason",
+            "parent": "",
+            "signature": "expiry_reason(r: dict | None) -> str | None"
+          },
+          {
+            "kind": "function",
             "name": "public_state",
             "parent": "",
             "signature": "public_state() -> dict"
@@ -10246,6 +10387,12 @@
           },
           {
             "kind": "function",
+            "name": "is_free",
+            "parent": "",
+            "signature": "is_free(tier_name: str | None) -> bool"
+          },
+          {
+            "kind": "function",
             "name": "best",
             "parent": "",
             "signature": "best(found: list[dict]) -> dict | None"
@@ -10340,6 +10487,12 @@
           },
           {
             "kind": "const",
+            "name": "INSTALLATION_KEY",
+            "parent": "",
+            "signature": "INSTALLATION_KEY = \"telemetry.installation\""
+          },
+          {
+            "kind": "const",
             "name": "KEEP_DAYS",
             "parent": "",
             "signature": "KEEP_DAYS = 14"
@@ -10409,6 +10562,12 @@
             "name": "enabled",
             "parent": "",
             "signature": "enabled() -> bool"
+          },
+          {
+            "kind": "function",
+            "name": "installation_id",
+            "parent": "",
+            "signature": "installation_id(s: Session) -> str"
           },
           {
             "kind": "function",
@@ -11936,8 +12095,8 @@
     "tracked_files_only": true
   },
   "generated": {
-    "source_commit": "46775c9e1bb419e3f5642bba0b7ce2ece88f2ef6",
-    "content_hash": "1457b4fedb779a0d",
+    "source_commit": "d43a7f178481c054c80d388c126872b08085fa43",
+    "content_hash": "8bd9d3cfc74f7cec",
     "generator": "navgen"
   }
 }

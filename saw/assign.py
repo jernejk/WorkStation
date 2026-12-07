@@ -43,6 +43,10 @@ def assign_events(s: Session, projects: list[Project], events: list[Event] | Non
 
 def rebuild_threads(s: Session, keys: set[str]) -> None:
     topic_client = {pid: cid for pid, cid in s.query(Project.id, Project.client_id)} if keys else {}
+    from .topic_exclusions import exclusions
+
+    removed = exclusions(s, "thread") if keys else {}
+    projects, clients = (active_projects(s), active_clients(s)) if removed else ([], [])
     for key in keys:
         items = s.query(Item).filter(Item.thread_key == key).order_by(Item.ts).all()
         th = s.get(Thread, key)
@@ -88,16 +92,21 @@ def rebuild_threads(s: Session, keys: set[str]) -> None:
             if not th.client_locked:
                 votes = Counter(i.client_id for i in items if i.client_id)
                 th.client_id = votes.most_common(1)[0][0] if votes else None
-            votes = Counter(
-                i.project_id for i in items
-                if i.project_id and (not th.client_id or topic_client.get(i.project_id) in (None, th.client_id))
-            )
+            candidates = [i.project_id for i in items]
+            if key in removed:
+                eligible = [p for p in projects if p.id not in removed[key]]
+                candidates = [match(eligible, clients, f"{i.title or ''}\n{(i.body or '')[:3000]}",
+                                    [p.get("email") for p in i.participants or [] if p.get("email")]
+                                    + ([i.sender_email] if i.sender_email else [])).topic_id for i in items]
+            votes = Counter(pid for pid in candidates if pid and pid not in removed.get(key, set())
+                            and (not th.client_id or topic_client.get(pid) in (None, th.client_id)))
             th.project_id = votes.most_common(1)[0][0] if votes else None
             if th.project_id and not th.client_id and not th.client_locked:
                 th.client_id = topic_client.get(th.project_id)
         auto_themes = {tid for i in items for tid in (i.theme_ids or [])}
         mine = (th.meta or {}).get("themes") or {}
-        th.theme_ids = sorted((auto_themes | set(mine.get("add") or [])) - set(mine.get("remove") or []))
+        th.theme_ids = sorted((auto_themes | set(mine.get("add") or [])) - set(mine.get("remove") or [])
+                              - removed.get(key, set()))
         # A status you set (dismissed, done...) holds until someone else writes again,
         # then it's unlocked so analysis re-evaluates it.
         if th.status_locked and th.status_locked_at:

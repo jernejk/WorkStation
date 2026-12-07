@@ -17,7 +17,7 @@ log = logging.getLogger(__name__)
 _lock = threading.Lock()
 _idle = threading.Event()
 _idle.set()
-_state = {"running": False, "again": False}
+_state = {"running": False, "again": False, "error": False}
 
 
 def request() -> None:
@@ -27,6 +27,7 @@ def request() -> None:
             _state["again"] = True
             return
         _state["running"] = True
+        _state["error"] = False
         _idle.clear()
     threading.Thread(target=_run, name="rematch", daemon=True).start()
 
@@ -37,14 +38,22 @@ def _run() -> None:
             with SessionLocal() as s:
                 reassign_all(s)
                 s.commit()
+            failed = False
         except Exception:  # noqa: BLE001 - the next save or collection matches again
             log.exception("Matching again after a client or topic change failed")
+            failed = True
         with _lock:
+            _state["error"] = failed
             if not _state["again"]:
                 _state["running"] = False
                 _idle.set()
                 return
             _state["again"] = False
+
+
+def status() -> dict:
+    with _lock:
+        return {"running": _state["running"], "error": _state["error"]}
 
 
 def busy() -> bool:

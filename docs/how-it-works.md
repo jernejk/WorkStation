@@ -137,11 +137,11 @@ admin consent or IT involvement is needed. Analysis uses an Azure AI Foundry mod
   use a numbered heading matching the release, as in the changelog), then the oath, with a fact from
   `saw/data/station_facts.txt`. The version they had is the one the installer replaced (it leaves
   `upgraded-from.txt` in the data folder), then WorkStation's own record. Fresh installs see nothing.
-- Collection runs every 15 minutes while the machine is on, and catches up after time away.
+- Collection runs at your saved interval while the machine is on (15 minutes by default), and catches up after time away. **Settings → WorkStation → Collection → Refresh every** offers 15 minutes, 30 minutes, 1 hour, 2 hours or 4 hours, with **Save**. The saved value overrides `SAW_COLLECT_INTERVAL_MINUTES` without a restart; unsaved installations retain their environment default. The worker picks up changes within a minute when idle, finishes an active run normally and schedules from the last run's request time. **Run now** stays immediate. Individual source throttles, background history fetching and daily update checks are unchanged; a long collection interval can also delay a source whose own throttle has elapsed.
 
 ## Does it run all the time?
 
-No service is installed. WorkStation is an ordinary app in the tray: while it runs, it collects every 15 minutes
+No service is installed. WorkStation is an ordinary app in the tray: while it runs, it collects at your saved interval (15 minutes by default)
 (it calls your Logic App, which relays to Microsoft 365). Closing its window leaves it running; **Quit** in the
 tray stops it. **Start when I sign in** (in the tray menu, or ticked in the installer) starts it quietly at
 sign-in. When it isn't running, nothing is collected and the Logic App does nothing; it has no schedule of its own.
@@ -204,12 +204,16 @@ in Settings within a minute.
 - The update check downloads `latest.json` from the latest GitHub release once a day (a plain HTTPS download from
   `github.com`, like any browser); Update now downloads a new version's files from the same release. Nothing about you
   or your WorkStation is sent; GitHub sees an ordinary download.
-- Once a day WorkStation sends an anonymous usage summary (counts only, no identifiers or content) to
+- Once a day WorkStation sends usage counts and a random installation ID, never names or content, to
   `https://stats.strant.com/api/t`, unless it's turned off in **Settings → Privacy**. [PRIVACY.md](../PRIVACY.md) lists
   exactly what it holds, and **About → Usage summary** shows the last one sent and the one that would go next. The
   counting (`saw/telemetry.py`) happens on this PC: a page counts by its name (a topic's page is `topic`, whichever
   topic), a feature by the API call that does it, and how many of the last 7 days WorkStation was opened is worked out
-  here, so nothing links one day's summary to another's.
+  here. The installation ID is stored in the existing database under `sync_state` key `telemetry.installation`,
+  separately from rolling counts and the daily retry ID. It links reports across days and survives updates and restarts.
+  Reporting off deletes pending counts and reports, sends nothing, and retains this ID locally; reporting back on reuses
+  it without backfilling partly-off days. A new database gets a new ID; copying or restoring a database copies its ID.
+  Summaries are retained by the receiver for 400 days; this change adds no permanent installation register.
 - The proxy URL grants mailbox access: the app keeps it encrypted. `.env` and
   `config/*.yaml` are gitignored. Never commit them.
 

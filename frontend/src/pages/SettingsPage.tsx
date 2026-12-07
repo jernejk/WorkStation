@@ -1,12 +1,12 @@
 import ManagedModelPanel from "../components/ManagedModel";
-import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { createContext, useContext, useEffect, useState } from "react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { api } from "../api/client";
 import type { ClientConfig, DoneCheckLevel, ModelConfig, ModelTest, OrgConfig, ProjectConfig, RunInfo, StatusInfo, TopicKind } from "../api/types";
-import CollapsibleCard, { onAllSections, setAllSections } from "../components/CollapsibleCard";
+import CollapsibleCard, { setAllSections } from "../components/CollapsibleCard";
 import HistoryBackfill from "../components/HistoryBackfill";
 import { ago, dateTime } from "../lib/format";
-import { hashTarget, useLandOn } from "../lib/land";
+
 import { AppearanceFields, PersonaliseFields, personalSummary, type Personal } from "../components/Personalise";
 import { GitHubTokenForm } from "../components/GitHubToken";
 import { ManagerPicker, OrganisationFields, orgSummary } from "../components/Organisation";
@@ -22,63 +22,23 @@ const split = (s: string) =>
     .map((x) => x.trim())
     .filter(Boolean);
 
-/**
- * A heading over related cards, two to a row on wide screens; cards in a row are the same height. The heading folds
- * the whole group away (remembered); a link to one of its `cards` opens it again.
- */
-function Group({ id, title, description, cards, children }: {
-  id: string;
-  title: string;
-  description: string;
-  cards: string[];
-  children: React.ReactNode;
+const TABS = [
+  { id: "station", title: "WorkStation", cards: ["collection", "appearance", "connection", "model", "done-check", "email-drafts", "teams-replies", "privacy"] },
+  { id: "reads", title: "You and what WorkStation reads", cards: ["org", "hours", "personal", "engage"] },
+  { id: "work", title: "Clients and topics", cards: ["clients", "topics"] },
+  { id: "past", title: "History and runs", cards: ["history", "runs"] },
+];
+const ActiveTab = createContext("station");
+
+/** Panels stay mounted so switching tabs preserves unsaved form fields. */
+function Group({ id, description, children }: {
+  id: string; title: string; description: string; cards: string[]; children: React.ReactNode;
 }) {
-  const key = `saw_group_open_${id}`;
-  const linked = () => cards.some((c) => window.location.hash === `#${c}`);
-  const [open, setOpenState] = useState(() => linked() || localStorage.getItem(key) !== "0");
-  const setOpen = (v: boolean) => {
-    localStorage.setItem(key, v ? "1" : "0");
-    setOpenState(v);
-  };
-  useEffect(() => {
-    const onHash = () => linked() && setOpen(true);
-    window.addEventListener("hashchange", onHash);
-    const off = onAllSections(setOpen);
-    return () => {
-      window.removeEventListener("hashchange", onHash);
-      off();
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id]);
+  const active = useContext(ActiveTab);
   return (
-    <section className="space-y-3" aria-labelledby={`${id}-group`}>
-      <div>
-        <h2 id={`${id}-group`} className="text-lg font-semibold">
-          <button
-            type="button"
-            className="inline-flex items-center gap-2 text-left hover:text-brand-700 dark:hover:text-brand-300"
-            onClick={() => setOpen(!open)}
-            aria-expanded={open}
-            aria-controls={`${id}-group-body`}
-          >
-            <svg
-              aria-hidden
-              viewBox="0 0 20 20"
-              className={`h-4 w-4 shrink-0 text-slate-400 transition-transform ${open ? "rotate-90" : ""}`}
-              fill="currentColor"
-            >
-              <path d="M7.2 4.7a1 1 0 0 1 1.4 0l4.6 4.6a1 1 0 0 1 0 1.4l-4.6 4.6a1 1 0 1 1-1.4-1.4L11.1 10 7.2 6.1a1 1 0 0 1 0-1.4z" />
-            </svg>
-            {title}
-          </button>
-        </h2>
-        <p className="pl-6 text-sm muted">{description}</p>
-      </div>
-      {open && (
-        <div id={`${id}-group-body`} className="grid gap-6 lg:grid-cols-2 [&>*]:min-w-0">
-          {children}
-        </div>
-      )}
+    <section id={`settings-panel-${id}`} role="tabpanel" aria-labelledby={`settings-tab-${id}`} hidden={active !== id} className="space-y-3">
+      <p className="text-sm muted">{description}</p>
+      <div className="grid gap-6 lg:grid-cols-2 [&>*]:min-w-0">{children}</div>
     </section>
   );
 }
@@ -821,7 +781,7 @@ function TeamsReplies() {
   );
 }
 
-/** Privacy: the anonymous daily usage summary (#155). On unless it's turned off here (or by the installer). */
+/** Privacy: the daily usage summary (#155). On unless it's turned off here (or by the installer). */
 function Privacy() {
   const { data, reload } = useApi<TelemetryInfo>("/api/telemetry");
   const [err, setErr] = useState<string | null>(null);
@@ -841,17 +801,18 @@ function Privacy() {
   return (
     <CollapsibleCard id="privacy" title="Privacy" summary={data ? (data.enabled ? "Usage summary on" : "Usage summary off") : undefined}>
       <p className="text-sm leading-relaxed muted">
-        Everything WorkStation collects stays on this PC. Once a day it sends its author an anonymous summary of how it was used, to see which features
-        matter and whether WorkStation is working: counts only, never names, content or anything that identifies you or your organisation.
+        Everything WorkStation collects stays on this PC. Once a day it sends its author a usage summary: counts, never names or content.
+        A random installation ID links reports from this installation across days, so installations can be counted. The ID stays the same through updates.
       </p>
       <label className="mt-3 flex items-start gap-2 text-sm">
         <input type="checkbox" className="mt-1" checked={!!data?.enabled} disabled={busy || !data} onChange={(e) => set(e.target.checked)} />
         <span>
-          <span className="font-medium">Send the anonymous daily usage summary</span>
+          <span className="font-medium">Send the daily usage summary</span>
           <span className="block text-xs muted">
             {data?.source === "installer" && !data.enabled
               ? "Turned off when WorkStation was installed. "
               : "Turning it off stops the counting, deletes what's been counted and sends nothing more. "}
+            The installation ID stays on this PC and is reused if reporting is turned back on.{" "}
             <Link to="/about#usage" className="text-brand-700 underline dark:text-brand-300">
               About
             </Link>{" "}
@@ -859,6 +820,7 @@ function Privacy() {
           </span>
         </span>
       </label>
+      {data?.identity_error && <p role="alert" className="mt-2 text-sm text-red-600 dark:text-red-400">{data.identity_error}</p>}
       {err && <p className="mt-2 text-sm text-red-600">{err}</p>}
     </CollapsibleCard>
   );
@@ -874,15 +836,90 @@ function Appearance() {
   );
 }
 
+type CollectionConfig = { collect_interval_minutes: number; collect_interval_options: number[] };
+const intervalLabel = (minutes: number) => minutes >= 60 && minutes % 60 === 0
+  ? `${minutes / 60} ${minutes === 60 ? "hour" : "hours"}` : `${minutes} minutes`;
+
+function CollectionFrequency({ onSaved }: { onSaved: () => Promise<void> }) {
+  const { data, error, reload } = useApi<CollectionConfig>("/api/settings/app");
+  const [picked, setPicked] = useState<number | null>(null);
+  const [saved, setSaved] = useState<number | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const current = saved ?? data?.collect_interval_minutes;
+  const value = picked ?? current;
+  const options = data?.collect_interval_options ?? [];
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    if (value === undefined || busy) return;
+    setBusy(true);
+    setMessage(null);
+    setErr(null);
+    try {
+      const result = await api.put<CollectionConfig>("/api/settings/app", { collect_interval_minutes: value });
+      setSaved(result.collect_interval_minutes);
+      setPicked(null);
+      setMessage(`Saved. Automatic refresh is every ${intervalLabel(result.collect_interval_minutes)}. The collector picks this up within a minute when idle.`);
+      void onSaved();
+    } catch {
+      setErr("Refresh frequency could not be confirmed. Check the connection and try Save again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  if (!data) return error
+    ? <div role="alert" className="mt-3 text-sm"><p>Refresh frequency could not be loaded.</p><button className="btn-secondary mt-2" onClick={() => void reload()}>Try again</button></div>
+    : <p role="status" className="mt-3 text-sm muted">Loading refresh frequency...</p>;
+  return (
+    <form className="mt-3" onSubmit={save}>
+      <div className="flex flex-wrap items-end gap-3">
+        <Field id="refresh-every" label="Refresh every">
+          <select id="refresh-every" className="input" value={value} disabled={busy} aria-describedby="refresh-hint"
+            onChange={(e) => { setPicked(Number(e.target.value)); setMessage(null); setErr(null); }}>
+            {current !== undefined && !options.includes(current) && <option value={current} disabled>{intervalLabel(current)} (current)</option>}
+            {options.map((minutes) => <option key={minutes} value={minutes}>{intervalLabel(minutes)}</option>)}
+          </select>
+        </Field>
+        <button className="btn-primary" disabled={busy || value === current || value === undefined || !options.includes(value)}>{busy ? "Saving..." : "Save"}</button>
+      </div>
+      <p id="refresh-hint" className="mt-2 text-xs muted">Longer intervals check for new information less often. Run now still checks immediately.</p>
+      {message && <p role="status" className="mt-2 text-sm">{message}</p>}
+      {err && <p role="alert" className="mt-2 text-sm text-red-600 dark:text-red-400">{err}</p>}
+    </form>
+  );
+}
+
 export default function SettingsPage() {
   const { data: status, reload: reloadStatus } = useApi<StatusInfo>("/api/status", 5000);
   const { data: runs, reload: reloadRuns } = useApi<RunInfo[]>("/api/runs", 5000);
   const { topics, clients, loaded, reload: reloadTopics } = useTopics();
   // Links like /settings#topics land on the section once it has rendered; ?add=topic (or client) goes on to the
   // empty row for a new one, ready to type in.
-  const add = new URLSearchParams(window.location.search).get("add");
+  const location = useLocation();
+  const navigate = useNavigate();
+  const params = new URLSearchParams(location.search);
+  const add = params.get("add");
   const newRow = add === "topic" ? "t-new-name" : add === "client" ? "c-new-name" : null;
-  useLandOn(loaded, () => (newRow ? document.getElementById(newRow) : hashTarget()), newRow ? "center" : "start");
+  const linked = TABS.find((t) => t.cards.some((c) => location.hash === `#${c}`));
+  const tab = newRow ? "work" : linked?.id ?? TABS.find((t) => t.id === params.get("tab"))?.id ?? "station";
+  const choose = (id: string) => {
+    const next = new URLSearchParams(location.search);
+    next.set("tab", id);
+    next.delete("add");
+    navigate({ pathname: "/settings", search: next.toString(), hash: "" });
+  };
+  useEffect(() => {
+    if (!loaded) return;
+    const timers = [50, 300, 800].map((ms) => window.setTimeout(() => {
+      const el = document.getElementById(newRow ?? location.hash.slice(1));
+      if (el) {
+        if (newRow && el instanceof HTMLInputElement) el.focus({ preventScroll: true });
+        el.scrollIntoView({ block: newRow ? "center" : "start" });
+      }
+    }, ms));
+    return () => timers.forEach(clearTimeout);
+  }, [loaded, newRow, location.hash, tab]);
   const [busy, setBusy] = useState(false);
 
   async function runNow() {
@@ -893,13 +930,13 @@ export default function SettingsPage() {
   }
 
   return (
-    <div className="space-y-8">
+    <ActiveTab.Provider value={tab}>
+    <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold">Settings</h1>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-            How WorkStation collects and looks, your working week, what it reads, your clients and topics, and its history. Credits and Azure
-            costs are on{" "}
+            Choose a section. Credits and Azure costs are on{" "}
             <Link to="/token-burn" className="text-brand-700 underline dark:text-brand-300">
               Token burn
             </Link>
@@ -907,12 +944,36 @@ export default function SettingsPage() {
           </p>
         </div>
         <div className="flex gap-3 text-sm">
-          <button type="button" className="text-brand-700 hover:underline dark:text-brand-300" onClick={() => setAllSections(true)} title="Open every group and card">
-            Expand all
+          <button type="button" className="text-brand-700 hover:underline dark:text-brand-300" onClick={() => setAllSections(true, TABS.find((t) => t.id === tab)!.cards)} title="Open every card in this tab">
+            Expand this tab
           </button>
-          <button type="button" className="text-brand-700 hover:underline dark:text-brand-300" onClick={() => setAllSections(false)} title="Fold every group and card away">
-            Collapse all
+          <button type="button" className="text-brand-700 hover:underline dark:text-brand-300" onClick={() => setAllSections(false, TABS.find((t) => t.id === tab)!.cards)} title="Fold every card in this tab away">
+            Collapse this tab
           </button>
+        </div>
+      </div>
+
+      <div className="border-b border-slate-200 dark:border-slate-700">
+        <div role="tablist" aria-label="Settings sections" className="-mb-px flex flex-wrap gap-x-1">
+          {TABS.map((t, i) => (
+            <button key={t.id} type="button" role="tab" id={`settings-tab-${t.id}`}
+              aria-selected={tab === t.id} aria-controls={`settings-panel-${t.id}`} tabIndex={tab === t.id ? 0 : -1}
+              onClick={() => choose(t.id)}
+              onKeyDown={(e) => {
+                const next = e.key === "Home" ? 0 : e.key === "End" ? TABS.length - 1
+                  : e.key === "ArrowRight" ? (i + 1) % TABS.length : e.key === "ArrowLeft" ? (i + TABS.length - 1) % TABS.length : -1;
+                if (next >= 0) {
+                  e.preventDefault();
+                  choose(TABS[next].id);
+                  document.getElementById(`settings-tab-${TABS[next].id}`)?.focus();
+                }
+              }}
+              className={`border-b-2 px-3 py-2 text-sm font-medium ${tab === t.id
+                ? "border-brand-600 text-brand-700 dark:border-brand-400 dark:text-brand-300"
+                : "border-transparent text-slate-500 hover:border-slate-300 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200"}`}>
+              {t.title}
+            </button>
+          ))}
         </div>
       </div>
 
@@ -949,6 +1010,7 @@ export default function SettingsPage() {
                 {status?.counts.threads ?? 0} conversations, {status?.counts.events ?? 0} calendar events stored locally.
               </div>
           </div>
+          <CollectionFrequency onSaved={reloadStatus} />
         </CollapsibleCard>
         <Appearance />
         <ConnectionSettings onSaved={reloadStatus} />
@@ -1079,5 +1141,6 @@ export default function SettingsPage() {
         </div>
       </Group>
     </div>
+    </ActiveTab.Provider>
   );
 }

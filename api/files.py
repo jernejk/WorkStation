@@ -15,6 +15,7 @@ from saw.calendar_kind import is_background
 from saw.config import settings
 from saw.db import SessionLocal
 from saw.filetags import set_manual, tag_files
+from saw.topic_exclusions import allowed, clear as clear_exclusion, excluded_urls
 from saw.mcp import McpClient
 from saw.models import BrowsePage, Client, Event, File, FileShare, Note, Project, Thread
 
@@ -84,7 +85,10 @@ def files(q: str = "", client_id: int | None = None, project_id: int | None = No
 
     rows: dict[str, dict] = {}
     by_name: dict[str, str] = {}
-    for f in s.query(File).filter(File.is_folder.is_(False)):
+    fq = s.query(File).filter(File.is_folder.is_(False))
+    if project_id:
+        fq = allowed(fq, File.id, project_id, "file")
+    for f in fq:
         sh = sorted(shares.get(f.id, []), key=lambda x: x[0].shared_at or datetime.min.replace(tzinfo=timezone.utc), reverse=True)
         last_share = sh[0][0] if sh else None
         rows[f.id] = {
@@ -100,7 +104,10 @@ def files(q: str = "", client_id: int | None = None, project_id: int | None = No
         }
         by_name.setdefault(_norm(f.name), f.id)
 
+    blocked_urls = excluded_urls(s, project_id) if project_id else set()
     for b in s.query(BrowsePage).filter(BrowsePage.kind == "doc", BrowsePage.last_seen >= since):
+        if b.url in blocked_urls:
+            continue
         name = b.name or b.title or b.url
         fid = by_name.get(_norm(name))
         if fid:
@@ -176,6 +183,8 @@ def file_topic(file_id: str, body: FileTopic, s: Session = Depends(db)):
             raise HTTPException(404, "Topic not found")
         if body.client_id and not s.get(Client, body.client_id):
             raise HTTPException(404, "Client not found")
+        if topic:
+            clear_exclusion(s, "file", f.id, topic.id)
         set_manual(f, topic.id if topic else None, body.client_id or (topic.client_id if topic else None))
     s.commit()
     return {"id": f.id, "project_id": f.project_id, "client_id": f.client_id, "tag_reason": f.tag_reason,

@@ -28,6 +28,11 @@ Update now replaces hundreds of files; before 0.9.2 that failed when going from 
 `SAW_HOME`, `SAW_PORT` and `SAW_PG_PORT` run a second copy with its own data, for example to try the setup
 fresh.
 
+Local builds remain unsigned. The release job builds the app first, signs and verifies its executable, regenerates
+`manifest.json`, then invokes `desktop/build-installer.ps1` without rebuilding the app. It signs and verifies the
+installer before calculating release hashes. Do not re-run `build.ps1` between signing and packaging: that replaces the
+signed app. Signing makes the executable bytes different on each signing run; the bundled runtime is not re-signed.
+
 ## Writing update notes
 
 `CHANGELOG.md` is the source for the update preview, About changelog and published PDF. Under each

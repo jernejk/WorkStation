@@ -9,6 +9,7 @@ import SourceIcon from "./SourceIcon";
 import { useDrawer } from "./ThreadDrawer";
 import StatusPill from "./StatusPill";
 import TopicPills from "./TopicPills";
+import { TopicRemoveButton } from "./TopicRemoval";
 
 const QUICK: { status: Status; icon: string; label: string }[] = [
   { status: "done", icon: "✓", label: "Done — I've done it" },
@@ -180,6 +181,7 @@ export default function ThreadRow({
               <span className="w-8 text-right text-xs tabular-nums text-slate-400" title={ago(t.last_ts)}>
                 {short(t.last_ts)}
               </span>
+              <TopicRemoveButton kind="thread" itemKey={t.key} title={title} />
             </span>
           </div>
         </HoverCard>
@@ -265,6 +267,7 @@ export default function ThreadRow({
           </div>
         </div>
       </button>
+      <TopicRemoveButton kind="thread" itemKey={t.key} title={title} />
       <div className="absolute right-2 top-2 flex gap-1 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
         {QUICK.filter((a) => a.status !== t.status).map((a) => (
           <button

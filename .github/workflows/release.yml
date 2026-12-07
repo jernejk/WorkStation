@@ -22,6 +22,10 @@ env:
 jobs:
   release:
     runs-on: windows-latest
+    environment: azure-signing
+    permissions:
+      contents: write
+      id-token: write
     defaults:
       run:
         shell: pwsh
@@ -68,8 +72,77 @@ jobs:
             if ($LASTEXITCODE) { throw "Couldn't install Inno Setup" }
           }
 
-      - name: Build the app and installer
-        run: ./desktop/build.ps1 -Installer -PgVersion $env:PG_VERSION -Python python
+      - name: Check signing configuration
+        env:
+          AZURE_CLIENT_ID: ${{ vars.AZURE_SIGNING_CLIENT_ID }}
+          AZURE_TENANT_ID: ${{ vars.AZURE_SIGNING_TENANT_ID }}
+          SIGNING_ENDPOINT: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          SIGNING_ACCOUNT: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          SIGNING_PROFILE: ${{ vars.AZURE_SIGNING_PROFILE }}
+          SIGNING_PUBLISHER: ${{ vars.AZURE_SIGNING_PUBLISHER }}
+        run: |
+          foreach ($key in @("AZURE_CLIENT_ID", "AZURE_TENANT_ID",
+                             "SIGNING_ENDPOINT", "SIGNING_ACCOUNT", "SIGNING_PROFILE", "SIGNING_PUBLISHER")) {
+            if ([string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($key))) {
+              throw "Missing $key. Configure the azure-signing environment before releasing."
+            }
+          }
+
+      - name: Build the app
+        run: ./desktop/build.ps1 -PgVersion $env:PG_VERSION -Python python
+
+      - name: Azure signing login
+        uses: azure/login@v3
+        with:
+          client-id: ${{ vars.AZURE_SIGNING_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_SIGNING_TENANT_ID }}
+          # The identity has only profile-scoped access, not subscription Reader.
+          allow-no-subscriptions: true
+
+      - name: Sign WorkStation
+        uses: azure/artifact-signing-action@v2
+        with:
+          endpoint: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          signing-account-name: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ vars.AZURE_SIGNING_PROFILE }}
+          files: ${{ github.workspace }}\desktop\dist\WorkStation\WorkStation.exe
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+          exclude-environment-credential: true
+          exclude-azure-cli-credential: false
+          cache-dependencies: false
+
+      - name: Verify the app and refresh its manifest
+        env:
+          SIGNING_PUBLISHER: ${{ vars.AZURE_SIGNING_PUBLISHER }}
+        run: |
+          ./desktop/verify-signature.ps1 -Path desktop/dist/WorkStation/WorkStation.exe -ExpectedPublisher $env:SIGNING_PUBLISHER
+          # Signing changes the exe. Both the installer and Update now must carry hashes of the signed bytes.
+          python desktop/release.py manifest desktop/dist/WorkStation "${{ steps.version.outputs.version }}"
+          if ($LASTEXITCODE) { throw "Couldn't refresh the signed app manifest" }
+
+      - name: Build the installer with the signed app
+        run: ./desktop/build-installer.ps1 -Version "${{ steps.version.outputs.version }}"
+
+      - name: Sign the installer
+        uses: azure/artifact-signing-action@v2
+        with:
+          endpoint: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          signing-account-name: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ vars.AZURE_SIGNING_PROFILE }}
+          files: ${{ github.workspace }}\desktop\dist\WorkStation-Setup-${{ steps.version.outputs.version }}.exe
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+          exclude-environment-credential: true
+          exclude-azure-cli-credential: false
+          cache-dependencies: false
+
+      - name: Verify the installer
+        env:
+          SIGNING_PUBLISHER: ${{ vars.AZURE_SIGNING_PUBLISHER }}
+        run: ./desktop/verify-signature.ps1 -Path "desktop/dist/WorkStation-Setup-${{ steps.version.outputs.version }}.exe" -ExpectedPublisher $env:SIGNING_PUBLISHER
 
       - name: Pack for Update now
         id: pack

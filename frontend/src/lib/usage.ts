@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import { useLocation } from "react-router-dom";
 import { api } from "../api/client";
 
-/** For the anonymous daily usage summary (Settings → Privacy): tells WorkStation which page was opened, and each
+/** For the daily usage summary (Settings → Privacy): tells WorkStation which page was opened, and each
  * minute its window is in front of you. Only this PC's WorkStation hears it; it keeps counts only while the summary
  * is on, and only the page's name (a topic's page is "topic", whichever topic). */
 export function useUsage() {

@@ -1,6 +1,6 @@
 # Installing WorkStation
 
-WorkStation runs on your own Windows PC. Every 15 minutes it gathers what's happened across your Microsoft 365 work,
+WorkStation runs on your own Windows PC. Every 15 minutes by default it gathers what's happened across your Microsoft 365 work,
 sorts it by client and topic, and works out what needs you, what you're waiting on and what you promised.
 
 Setting it up takes about **30 minutes** the first time:
@@ -35,7 +35,7 @@ Setting it up takes about **30 minutes** the first time:
 
 **What it costs.** Typically a few dollars a month in all:
 
-- **Logic App:** a Consumption plan, charged per run. WorkStation calls it every 15 minutes while it's running, which
+- **Logic App:** a Consumption plan, charged per run. WorkStation calls it during collection (every 15 minutes by default; adjustable in Settings), which
   comes to cents or a few dollars a month.
 - **AI model:** charged per token. Typical use is a few dollars a month, depending on how much mail and chat you have.
 
@@ -50,8 +50,9 @@ Setting it up takes about **30 minutes** the first time:
 
 1. Download **`WorkStation-Setup-<version>.exe`** from the
    [latest release](https://github.com/loryanstrant/WorkStation/releases/latest) and run it.
-2. If Windows says **"Windows protected your PC"**, choose **More info**, then **Run anyway**. This happens while the
-   installer isn't code-signed yet ([CODE_SIGNING_POLICY.md](../CODE_SIGNING_POLICY.md)).
+2. If Windows says **"Windows protected your PC"**, choose **More info** and check the publisher before choosing
+   **Run anyway**. New release builds use Azure code signing; earlier downloads are unchanged, and signing does not
+   guarantee that SmartScreen warnings disappear ([CODE_SIGNING_POLICY.md](../CODE_SIGNING_POLICY.md)).
 3. Choose your options:
    - **A desktop shortcut**: handy for opening WorkStation.
    - **Start WorkStation when I sign in**: ticked, and best left that way. WorkStation only collects while it's running,
@@ -60,9 +61,10 @@ Setting it up takes about **30 minutes** the first time:
 
    <img src="images/install/installer-tasks.png" alt="The installer's options: a desktop shortcut, and starting WorkStation at sign-in" width="560">
 
-4. Read the **Privacy** page. It shows WorkStation's privacy policy, and the one thing WorkStation sends: an anonymous
-   daily usage summary (counts only, never names, content or identifiers). It's on unless you turn it off: once
-   WorkStation is installed, go to **Settings → Privacy**.
+4. Read the **Privacy** page. WorkStation sends daily usage counts and a random installation ID, never names or
+   content. The ID links reports across days and survives updates. Reporting is on unless you turn it off: once
+   WorkStation is installed, go to **Settings → Privacy**. Any existing ID stays on your PC for reuse if reporting
+   is turned back on.
 
    <img src="images/install/installer-privacy.png" alt="The installer's privacy page" width="560">
 
@@ -172,7 +174,7 @@ Next: [Getting started](getting-started.md) covers your first day and a daily ro
 ## 4. How WorkStation runs
 
 - **It lives in the tray**, near the clock. Closing its window doesn't stop it; it keeps collecting in the background.
-- **It only collects while it's running**: every 15 minutes, and straight away when you choose **Collect now** in the
+- **It only collects while it's running**: at your saved refresh interval (15 minutes by default), and straight away when you choose **Collect now** in the
   tray. There's no Windows service. If you quit it, or your PC is off or asleep, nothing is collected, and it catches
   up next time.
 - **Keep it starting at sign-in**: right-click the tray icon and tick **Start when I sign in**.

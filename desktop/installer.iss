@@ -195,7 +195,7 @@ begin
     'To change this later, right-click the WorkStation icon in the tray and untick Start when I sign in.';
 end;
 
-// The privacy page: PRIVACY.md (as RTF, made by build.ps1 with desktop\privacy_rtf.py), and how to turn off the anonymous
+// The privacy page: PRIVACY.md (as RTF, made by build.ps1 with desktop\privacy_rtf.py), and how to turn off the
 // daily usage summary, which is on unless it's turned off in Settings. /TELEMETRY=off turns it off from the start, for
 // IT installing for others: it leaves "off" in the data folder's telemetry.txt, which WorkStation starts from
 // (saw/appconfig.py); turning it on or off in Settings → Privacy wins over it.
@@ -213,9 +213,9 @@ begin
   Note.Parent := Page.Surface;
   Note.AutoSize := False;
   Note.WordWrap := True;
-  Note.SetBounds(0, Page.SurfaceHeight - ScaleY(34), Page.SurfaceWidth, ScaleY(34));
-  Note.Caption := 'WorkStation sends an anonymous daily usage summary: counts only, never names, content or identifiers. ' +
-    'To turn it off, open WorkStation once it''s installed and go to Settings, then Privacy.';
+  Note.SetBounds(0, Page.SurfaceHeight - ScaleY(66), Page.SurfaceWidth, ScaleY(66));
+  Note.Caption := 'WorkStation sends counts and a random installation ID, never names or content. The ID links days and survives updates. ' +
+    'Turn reporting off in Settings, then Privacy; the ID stays on this PC for reuse if reporting is turned back on.';
   Viewer := TRichEditViewer.Create(Page);
   Viewer.Parent := Page.Surface;
   Viewer.SetBounds(0, 0, Page.SurfaceWidth, Note.Top - ScaleY(10));

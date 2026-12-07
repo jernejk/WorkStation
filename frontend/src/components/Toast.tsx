@@ -81,22 +81,34 @@ export function useToast(): Notify {
  * After a client or topic is saved: say so at once, then again when WorkStation has finished matching your
  * conversations to it in the background (#142), and reload whatever shows the result.
  */
+let rematchNotice = 0;
+
 export function useAfterTopicChange() {
   const notify = useToast();
   return useCallback(
     async (done: string, reload?: () => unknown) => {
       const id = "rematch";
-      notify(`${done} Matching your conversations…`, { id, kind: "working" });
+      const generation = ++rematchNotice;
+      notify(`${done} Matching conversations in the background. You can leave this page or edit another topic.`, { id, kind: "working" });
       const until = Date.now() + 3 * 60_000;
       try {
         while (Date.now() < until) {
           await new Promise((r) => setTimeout(r, 1200));
-          if (!(await api.get<{ running: boolean }>("/api/config/rematch")).running) break;
+          const state = await api.get<{ running: boolean; error?: boolean }>("/api/config/rematch");
+          if (generation !== rematchNotice) return;
+          if (!state.running) {
+            await reload?.();
+            if (generation !== rematchNotice) return;
+            notify(state.error ? `${done} Matching did not finish. Save a topic again to retry.` : `${done} Conversations matched.`,
+              { id, kind: state.error ? "error" : "done" });
+            return;
+          }
         }
-        await reload?.();
-        notify(`${done} Conversations matched.`, { id });
+        if (generation === rematchNotice)
+          notify(`${done} Matching is taking longer in the background. You can leave this page or edit another topic.`, { id, kind: "working", ms: 10000 });
       } catch {
-        notify(`${done} Conversations are still being matched; they'll update shortly.`, { id });
+        if (generation === rematchNotice)
+          notify(`${done} Could not check matching progress. You can leave this page; reload later to check the result.`, { id, kind: "error" });
       }
     },
     [notify],

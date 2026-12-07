@@ -1,4 +1,4 @@
-"""The anonymous daily usage summary (#155; what it holds is in PRIVACY.md, the receiver's contract v1 is
+"""The daily usage summary (#155; what it holds is in PRIVACY.md, the receiver's contract v1 is
 Website-analytics docs/specs/app-telemetry.md).
 
 While it's on, WorkStation counts, per UTC day and only on this PC: the pages opened (by page, never the address: a
@@ -6,8 +6,9 @@ topic's page counts as "topic", whichever topic), the features used (by the API 
 in them), and the minutes its window was in front of me (a beat a minute from the browser). Once a day the worker sends
 the day before, with that day's collection runs (ok, partial, failed), the version, the Windows
 version, how many of the last 7 days WorkStation was opened (worked out here), and the AI model's name (only one
-WorkStation knows; anything else is "other") and whether WorkStation set it up. Each summary gets a new random ID, kept
-only to retry that summary, so nothing links one day to another. A day WorkStation didn't run at all isn't sent, nor is
+WorkStation knows; anything else is "other") and whether WorkStation set it up. Each summary gets a separate random ID
+for retry protection. A persistent random installation ID links daily reports from this saved installation, survives
+updates, and is retained locally while reporting is off. A day WorkStation didn't run at all isn't sent, nor is
 a day it was off for any part of, or the day of the first look and before (so nothing from before the update that
 brought this).
 
@@ -29,18 +30,22 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 import httpx
-from sqlalchemy import func
+from sqlalchemy import func, select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session
+from sqlalchemy.exc import SQLAlchemyError
 
 from . import APP_VERSION, appconfig, llmconfig
 from .config import settings
-from .models import Run
+from .models import Run, SyncState
 from .state import get_state, set_state
 
 log = logging.getLogger(__name__)
 
 DAYS_KEY = "telemetry.days"
 SENT_KEY = "telemetry.sent"
+INSTALLATION_KEY = "telemetry.installation"
 KEEP_DAYS = 14
 RETRY = timedelta(hours=1)
 CHECK_EVERY = 600.0  # seconds between the worker's looks at whether a summary is due
@@ -115,6 +120,30 @@ SAVE_EVERY = 60.0
 
 def enabled() -> bool:
     return bool(settings.telemetry)
+
+
+def installation_id(s: Session) -> str:
+    """Return the committed identity for this saved installation, never a losing concurrent candidate."""
+    if not enabled():
+        raise ValueError("usage reporting is off")
+    query = select(SyncState.value).where(SyncState.key == INSTALLATION_KEY)
+    row = s.execute(query).one_or_none()
+    if row is None:
+        dialect = s.get_bind().dialect.name
+        insert = {"sqlite": sqlite_insert, "postgresql": pg_insert}[dialect]
+        # The API and worker may initialise together. The database primary key settles the winner.
+        s.execute(insert(SyncState).values(key=INSTALLATION_KEY, value={"id": str(uuid.uuid4())})
+                  .on_conflict_do_nothing(index_elements=[SyncState.key]))
+    s.commit()  # no identity is exposed, even in the local preview, before it is durable
+    value = s.execute(query).scalar_one()
+    identity = value.get("id") if isinstance(value, dict) else None
+    try:
+        valid = isinstance(identity, str) and str(uuid.UUID(identity)) == identity and uuid.UUID(identity).version == 4
+    except ValueError:
+        valid = False
+    if not valid:
+        raise ValueError("saved usage installation ID is invalid")
+    return identity
 
 
 def page_of(path: str) -> str | None:
@@ -291,7 +320,7 @@ def _counts(m) -> dict:
 
 
 def build(s: Session, day: date) -> dict:
-    """The summary of one UTC day, without its ID."""
+    """The summary of one UTC day, without its report or installation IDs."""
     days = get_state(s, DAYS_KEY) or {}
     d = days.get(day.isoformat()) or {}
     model, kind = ai(s)
@@ -371,7 +400,7 @@ def _send_day(s: Session, day: date, now: datetime, http: httpx.Client) -> str |
         s.commit()
         return "nothing"
     sid = pending.get("id") if pending.get("day") == day.isoformat() else None
-    payload = {**payload, "id": sid or str(uuid.uuid4())}
+    payload = {**payload, "installation_id": installation_id(s), "id": sid or str(uuid.uuid4())}
     try:
         _post(http, payload)
     except (httpx.HTTPError, ValueError) as e:
@@ -419,9 +448,20 @@ def view(s: Session, now: datetime | None = None) -> dict:
     if enabled():
         save(s, now)
     sent = get_state(s, SENT_KEY) or {}
-    nxt = {**build(s, _today(now)), "id": "a new random ID"} if enabled() else None
+    nxt = None
+    identity_error = None
+    if enabled():
+        try:
+            identity = installation_id(s)
+        except (ValueError, SQLAlchemyError):
+            s.rollback()
+            identity_error = ("Usage reports cannot be sent because the saved installation ID could not be loaded. "
+                              "You can still turn reporting off.")
+        else:
+            nxt = {**build(s, _today(now)), "installation_id": identity, "id": "a new random ID"}
     return {
         "enabled": enabled(),
+        "identity_error": identity_error,
         "source": sources.get("telemetry"),
         "url": settings.telemetry_url,
         "last": sent.get("last"),

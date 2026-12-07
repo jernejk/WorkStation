@@ -41,6 +41,11 @@ def test_a_failed_pass_doesnt_wedge_it(monkeypatch):
     assert rematch.wait(5)
     rematch.request()
     assert rematch.wait(5) and len(calls) == 2
+    assert rematch.status() == {"running": False, "error": True}
+    monkeypatch.setattr(rematch, "reassign_all", lambda s: None)
+    rematch.request()
+    assert rematch.wait(5)
+    assert rematch.status() == {"running": False, "error": False}
 
 
 class _NoDb:

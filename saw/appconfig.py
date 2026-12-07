@@ -1,7 +1,7 @@
 """Settings changed in the app (Settings, or the first-run setup) over .env: the proxy URL, the GitHub token, the
 Edge profiles, my working hours, the English the AI writes in, whether updates install by themselves, how keen the
 done-check is, whether email drafts are saved in Outlook, whether Teams replies can be posted and whether the daily
-usage summary is sent. Like
+usage summary is sent, and the automatic collection interval. Like
 ``llmconfig``: .env gives the defaults, saved values win, ``load`` puts the effective values on
 ``settings``. The proxy URL and token are secrets (``saw.secret``) and never go back to the browser.
 """
@@ -22,10 +22,11 @@ log = logging.getLogger(__name__)
 KEY = "app.config"
 SECRETS = ("proxy_url", "github_token")
 HOURS = ("work_start_hour", "work_end_hour", "work_days")
-FIELDS = (*SECRETS, "browser_profiles", *HOURS, "english", "auto_update", "done_check", "email_drafts", "teams_post", "telemetry")
+FIELDS = (*SECRETS, "browser_profiles", *HOURS, "english", "auto_update", "done_check", "email_drafts", "teams_post", "telemetry", "collect_interval_minutes")
 ENV = {f: getattr(settings, f) for f in FIELDS}
 ENGLISHES = sorted({*ENGLISH.values(), "British English"})
 DONE_CHECKS = ("cautious", "balanced", "keen")  # saw/followup_check.py LEVELS
+COLLECT_INTERVALS = (15, 30, 60, 120, 240)
 
 
 def _installer_off() -> bool:
@@ -95,6 +96,8 @@ def view(s: Session) -> dict:
         "email_drafts": bool(values["email_drafts"]),
         "teams_post": bool(values["teams_post"]),
         "telemetry": bool(values["telemetry"]),
+        "collect_interval_minutes": values["collect_interval_minutes"],
+        "collect_interval_options": list(COLLECT_INTERVALS),
         "sources": sources,
         "encrypted": secret.encrypted(),
     }
@@ -134,6 +137,11 @@ def save(s: Session, **changes) -> dict:
         if f in HOURS or f == "english":
             continue
         if f not in FIELDS or v is None:
+            continue
+        if f == "collect_interval_minutes":
+            if type(v) is not int or v not in COLLECT_INTERVALS:
+                raise ValueError("Choose 15 minutes, 30 minutes, 1 hour, 2 hours or 4 hours.")
+            saved[f] = v
             continue
         if f == "proxy_url":
             v = v.strip()

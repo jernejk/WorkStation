@@ -2,7 +2,7 @@
 
 WorkStation is worked on in a private Gitea repo. GitHub (`loryanstrant/WorkStation`) gets one commit per release:
 the source at that version, without the history. GitHub Actions builds each release from that commit, so the
-installer is built from public source (which code signing needs).
+installer is built from the public source for that version.
 
 ## Once per computer
 
@@ -46,8 +46,9 @@ installer is built from public source (which code signing needs).
 
    After you confirm, it pushes the commit and the tag `v<version>` to GitHub together, and tags the same commit on
    Gitea.
-4. The tag starts the **Release** workflow (`.github/workflows/release.yml`). It builds the app and installer on
-   Windows, then runs `desktop/release.py pack` against the last published release's `manifest.json` and
+4. The tag starts the **Release** workflow (`.github/workflows/release.yml`). It builds the app on Windows, signs
+   and verifies the app, regenerates the manifest, builds the installer from the signed app, and signs and verifies
+   the installer. Only then it runs `desktop/release.py pack` against the last published release's `manifest.json` and
    `release.py latest`. It leaves a **draft** release with:
    - the installer
    - the changelog PDF
@@ -81,5 +82,65 @@ now moving them to GitHub's 0.9.1 (G#229).
 
 ## Code signing
 
-Releases are unsigned until SignPath Foundation signs them (#174). Signing will become a step in the release workflow,
-between the build and the draft.
+The workflow uses Microsoft's `azure/login@v3` and `azure/artifact-signing-action@v2`, with SHA-256 file and timestamp
+digests and `http://timestamp.acs.microsoft.com` (Microsoft's documented RFC 3161 endpoint). Only the launcher
+`WorkStation.exe` and versioned installer are signed, not bundled third-party binaries or the generated uninstaller.
+
+### One-time password-free connection
+
+1. Create a dedicated user-assigned Azure managed identity for release signing, without a client secret. In its
+   federated credentials, use issuer `https://token.actions.githubusercontent.com`, audience `api://AzureADTokenExchange`,
+   and exact subject `repo:loryanstrant/WorkStation:environment:azure-signing`.
+2. Give that identity **Artifact Signing Certificate Profile Signer** on the **WorkStation certificate profile only**.
+   Do not give subscription Contributor or account-wide signing access. Azure login uses `allow-no-subscriptions`
+   because signing uses the profile data endpoint, not subscription management. No subscription ID is required in YAML.
+3. In GitHub **Settings > Environments**, create `azure-signing`. Set deployment branches and tags to **Selected branches
+   and tags**, and allow **Tags: v*** only. Do not add branch rules: branch and pull-request jobs must not reach signing.
+   Keep repository write access restricted to release maintainers: anyone able to change tagged workflow code can
+   request signatures through this environment. This setup does not add a separate reviewer approval for signing.
+4. In that environment's **Variables**, set the following non-secret configuration. Do not commit tenant or client IDs
+   into the public source. No password, PFX file or certificate thumbprint is needed.
+
+   | Variable | Value |
+   | --- | --- |
+   | `AZURE_SIGNING_CLIENT_ID` | The dedicated managed identity's client ID |
+   | `AZURE_SIGNING_TENANT_ID` | Its directory ID |
+   | `AZURE_SIGNING_ENDPOINT` | The signing account's region endpoint |
+   | `AZURE_SIGNING_ACCOUNT` | The existing signing account name |
+   | `AZURE_SIGNING_PROFILE` | `WorkStation` |
+   | `AZURE_SIGNING_PUBLISHER` | The exact publisher common name (CN) in the profile's current certificate |
+
+   Identity and federation configuration should have a recovery record in the shared development vault; no private
+   signing key leaves Azure. Never reuse the Azure MCP identity for release signing.
+5. Before calling signing verified, run the next checked release snapshot on Windows and inspect both signed files.
+   The connection was configured separately from the source change; a configured connection is not a signed app.
+
+### Current setup status
+
+Set up and verified on 7 December 2026: the managed identity **workstation-release-signing** has **Artifact Signing
+Certificate Profile Signer** on the **WorkStation** certificate profile only, its federated credential matches the
+`azure-signing` environment, and that environment only allows `v*` tags. 0.9.3 was the first signed release.
+
+### Ordering and failure checks
+
+`build.ps1` still supports unsigned local `-Installer` builds. The release workflow builds the app without the installer,
+signs it, calls `verify-signature.ps1`, regenerates the app manifest, then calls `build-installer.ps1`. The installer thus
+contains the signed launcher and matching manifest. After installer signing and verification, `release.py pack` and
+`latest` hash the final bytes. Re-signing changes the launcher hash, so Update now includes the new signed launcher.
+There is no unsigned fallback and no automatic publication.
+
+`verify-signature.ps1` requires Windows Authenticode status **Valid**, a signing certificate, a timestamp certificate,
+and an exact publisher-name match. Inspect the resulting executables on Windows with:
+
+```powershell
+Get-AuthenticodeSignature .\desktop\dist\WorkStation\WorkStation.exe | Format-List Status,SignerCertificate,TimeStamperCertificate
+Get-AuthenticodeSignature .\desktop\dist\WorkStation-Setup-<version>.exe | Format-List Status,SignerCertificate,TimeStamperCertificate
+```
+
+Both must show **Valid**, the intended publisher and a timestamp. Azure supplies current short-lived certificates;
+do not pin a thumbprint or test certificate expiry against today's date for previously timestamped releases.
+Existing releases are unchanged. Update manifests are not separately signed and the updater still trusts GitHub HTTPS
+and recorded hashes; executable signing does not authenticate all update contents. Inno Setup's generated uninstaller
+remains unsigned. SmartScreen can still warn about a signed download.
+
+After each release, check both files on the draft show **Valid**, Strant Consulting Pty Ltd and a timestamp, as above.

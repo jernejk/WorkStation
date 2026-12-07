@@ -27,7 +27,8 @@ def c(monkeypatch):
     monkeypatch.setattr(appconfig, "ENV", {"proxy_url": "", "github_token": "", "browser_profiles": [],
                                            "work_start_hour": 8, "work_end_hour": 18, "work_days": [0, 1, 2, 3, 4],
                                            "english": "Australian English", "auto_update": True, "done_check": "balanced",
-                                           "email_drafts": False, "teams_post": False, "telemetry": True})
+                                           "email_drafts": False, "teams_post": False, "telemetry": True,
+                                           "collect_interval_minutes": 15})
     for f in appconfig.FIELDS:
         monkeypatch.setattr(settings, f, appconfig.ENV[f])
     monkeypatch.setattr(az, "state", {"signin": "done", "account": {"oid": "me-oid", "tid": "t-id", "name": "Pat"},

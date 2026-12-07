@@ -14,6 +14,7 @@ from sqlalchemy import or_, text
 from sqlalchemy.orm import Session
 
 from .models import BrowsePage, Event, File, Item, Note, Thread
+from .topic_exclusions import allowed, excluded_urls
 
 HL_START, HL_STOP = "\u0002", "\u0003"  # highlight markers; the UI turns them into <mark>, never HTML
 ITEM_DOC = "coalesce(i.title,'') || ' ' || coalesce(i.body,'') || ' ' || coalesce(i.sender_name,'')"
@@ -112,9 +113,12 @@ def search(
     if not p.tsquery and not person:
         return empty
     scope = {"theme_id": theme_id, "client_id": client_id}
-    if s.bind.dialect.name == "postgresql":
-        return _pg(s, p, source, days, project_id, person, sort, include_automated, limit, **scope)
-    return _fallback(s, p, source, days, project_id, person, sort, include_automated, limit, **scope)
+    run = _pg if s.bind.dialect.name == "postgresql" else _fallback
+    result = run(s, p, source, days, project_id, person, sort, include_automated, limit, **scope)
+    if project_id or theme_id:
+        urls = excluded_urls(s, theme_id or project_id)
+        result["opened"] = [b for b in result["opened"] if b.url not in urls]
+    return result
 
 
 # ---------------------------------------------------------------- Postgres
@@ -125,6 +129,7 @@ def _pg(s, p, source, days, project_id, person, sort, include_automated, limit, 
     params: dict = {"tsq": p.tsquery or "", "since": since, "source": source, "pid": project_id,
                     "person": (person or "").lower() or None, "limit": limit, "cid": client_id,
                     "theme": f"[{int(theme_id)}]" if theme_id else None}
+    params["excluded_pid"] = theme_id or project_id
     has_q = bool(p.tsquery)
     thread_filters = []
     if not include_automated:
@@ -135,6 +140,8 @@ def _pg(s, p, source, days, project_id, person, sort, include_automated, limit, 
         thread_filters.append("t.client_id = :cid")
     if theme_id:
         thread_filters.append("t.theme_ids::jsonb @> CAST(:theme AS jsonb)")
+    if project_id or theme_id:
+        thread_filters.append("NOT EXISTS (SELECT 1 FROM topic_exclusion x WHERE x.kind = 'thread' AND x.key = t.key AND x.project_id = :excluded_pid)")
     tf = (" AND " + " AND ".join(thread_filters)) if thread_filters else ""
     # Only bind what's set: Postgres can't type a bare NULL parameter in ":x IS NULL".
     item_filters = ["TRUE"]
@@ -148,6 +155,8 @@ def _pg(s, p, source, days, project_id, person, sort, include_automated, limit, 
     source_t = " AND t.source = :source" if source else ""
     since_e = " AND e.start >= :since" if since else ""
     since_f = " AND f.modified_at >= :since" if since else ""
+    file_exclusions = (" AND NOT EXISTS (SELECT 1 FROM topic_exclusion x WHERE x.kind = 'file' AND x.key = f.id AND x.project_id = :excluded_pid)"
+                       if project_id or theme_id else "")
     match = f"to_tsvector('english', {ITEM_DOC}) @@ q.q" if has_q else "TRUE"
     rank = f"ts_rank_cd(to_tsvector('english', {ITEM_DOC}), q.q, 32)" if has_q else "0"
 
@@ -231,7 +240,7 @@ def _pg(s, p, source, days, project_id, person, sort, include_automated, limit, 
             f_sql = f"""
                 WITH q AS (SELECT to_tsquery('english', :tsq) AS q)
                 SELECT f.id FROM file f, q
-                WHERE NOT f.is_folder AND to_tsvector('english', {FILE_DOC}) @@ q.q{since_f}{_scope_sql("f", project_id, client_id)}
+                WHERE NOT f.is_folder AND to_tsvector('english', {FILE_DOC}) @@ q.q{since_f}{_scope_sql("f", project_id, client_id)}{file_exclusions}
                 ORDER BY f.modified_at DESC NULLS LAST LIMIT {SIDE_LIMIT}
             """
             fids = [r[0] for r in s.execute(text(f_sql), params)]
@@ -327,6 +336,8 @@ def _fallback(s, p, source, days, project_id, person, sort, include_automated, l
         q = q.filter(Thread.project_id == project_id if project_id else Thread.project_id.is_(None))
     if client_id:
         q = q.filter(Thread.client_id == client_id)
+    if project_id or theme_id:
+        q = allowed(q, Thread.key, theme_id or project_id, "thread")
     for term in p.include:
         like = f"%{term}%"
         q = q.filter(or_(Item.title.ilike(like), Item.body.ilike(like), Item.sender_name.ilike(like),
@@ -362,6 +373,8 @@ def _fallback(s, p, source, days, project_id, person, sort, include_automated, l
     if p.include and not person:
         eq = s.query(Event).filter(Event.personal.is_(False), Event.cancelled.is_(False))
         fq = _scoped(s.query(File).filter(File.is_folder.is_(False)), File, project_id, client_id)
+        if project_id or theme_id:
+            fq = allowed(fq, File.id, theme_id or project_id, "file")
         bq = _scoped(s.query(BrowsePage).filter(BrowsePage.kind == "doc"), BrowsePage, project_id, client_id)
         nq = _scoped(s.query(Note), Note, project_id, client_id)
         if since:

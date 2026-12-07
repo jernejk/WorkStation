@@ -2,6 +2,42 @@
 
 Key changes in each version, newest first. Shown on WorkStation's **About** page and shared as a PDF beside the installer.
 
+## 0.9.3 – 7 December 2026
+
+### Everyday use
+
+- **Choose how often WorkStation refreshes**: every 15 minutes, 30 minutes, 1 hour, 2 hours or 4 hours, in Settings → Collection.
+
+  **Run now** still checks straight away.
+
+- **Remove an item from a topic**: take an unrelated conversation or document out of a topic without deleting it.
+
+  It stays out when topics are matched again, and its other topics and client are kept. **Undo**, or **Manage removed items**, lets automatic matching put it back.
+
+- **Settings has tabs**: WorkStation, You and what WorkStation reads, Clients and topics, and History and runs.
+
+  Links to a setting still open the right card, and switching tabs keeps anything you haven't saved.
+
+- **Profile uses its space**: each category's card is only as tall as its list, and suggestions use the full width.
+
+- **Profile finishes updating on slow connections**: it no longer stays on **Learning** after learning has finished.
+
+- **Topic changes carry on in the background**: after saving a topic, you can leave the page or edit another one while conversations are matched. If matching fails or is slow, it says so.
+
+- **About links to the project on GitHub**, with Getting started, Issues and Discussions.
+
+### Releases
+
+- **Signed by Strant Consulting**: the installer and WorkStation.exe are now signed and timestamped, so Windows shows who published them.
+
+  Windows may still warn about a new download for a while; check the publisher says **Strant Consulting Pty Ltd** before choosing **Run anyway**. Earlier versions aren't signed.
+
+### Privacy
+
+- **Usage reports now carry an installation ID**: the daily usage summary includes a random ID for your installation, so reports from the same installation can be counted together.
+
+  It's created on your PC, isn't based on your name, account or hardware, and stays the same across updates. Reports still hold counts only, never names or content. Turn reporting off at any time in **Settings → Privacy**; nothing is sent while it's off. [PRIVACY.md](https://github.com/loryanstrant/WorkStation/blob/main/PRIVACY.md) has the detail.
+
 ## 0.9.2 – 4 December 2026
 
 ### Updates

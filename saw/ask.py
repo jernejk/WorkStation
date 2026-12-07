@@ -22,6 +22,7 @@ from .config import settings
 from .db import Base
 from .followup import LABELS, LISTS, STATE_NAMES, hidden_items, marked_lists, open_lists
 from .models import Client, Event, File, FileShare, Item, Project, Task, Thread, TopicItem
+from .topic_exclusions import allowed
 
 log = logging.getLogger(__name__)
 
@@ -130,6 +131,8 @@ def _find_client(s: Session, name: str) -> Client | None:
 def _scope(s: Session, q, name: str):
     """Narrow a Thread query to a topic or a client by name. Returns (query, keep, label) or None."""
     p = _find_project(s, name)
+    if p:
+        q = allowed(q, Thread.key, p.id, "thread")
     if p and p.kind == "theme":
         return q, (lambda t: p.id in (t.theme_ids or [])), f"{p.name} (theme)"
     if p:
@@ -394,10 +397,13 @@ def find_files(s: Session, query: str = "", project: str = ""):
         c = None if p else _find_client(s, project)
         if not p and not c:
             return {"files": [], "note": f"No topic or client matching '{project}'"}
-        keys = [k for (k,) in s.query(Thread.key).filter(Thread.project_id == p.id if p else Thread.client_id == c.id)]
+        tq, keep, _ = _scope(s, s.query(Thread), project)
+        keys = [t.key for t in tq if keep is None or keep(t)]
         shared = [f for (f,) in s.query(FileShare.file_id).filter(FileShare.thread_key.in_(keys or ["-"]))]
         own = File.project_id == p.id if p else File.client_id == c.id
         q = q.filter(or_(own, File.id.in_(shared or ["-"])))
+        if p:
+            q = allowed(q, File.id, p.id, "file")
     rows = q.order_by(File.modified_at.desc().nullslast()).limit(25).all()
     return {"files": [{"name": f.name, "where": f.folder_path or {"shared": "shared in a conversation",
                                                                  "search": "found by search"}.get(f.origin, f.origin),

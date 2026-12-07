@@ -243,6 +243,15 @@ class TopicItem(Base):
     updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
+class TopicExclusion(Base):
+    """One rejected item/topic relationship, independent of the source record's lifetime."""
+
+    __tablename__ = "topic_exclusion"
+    project_id: Mapped[int] = mapped_column(ForeignKey("project.id", ondelete="CASCADE"), primary_key=True)
+    kind: Mapped[str] = mapped_column(String(8), primary_key=True)
+    key: Mapped[str] = mapped_column(String(512), primary_key=True)
+
+
 class Task(Base):
     """A Planner task assigned to me, or a Microsoft To Do task (including flagged emails)."""
 

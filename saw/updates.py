@@ -17,7 +17,8 @@ desktop launcher does it (desktop/swap.py), reopens on the new version, and goes
 doesn't start, leaving result.json to say what happened. A version released as "full" (a new Postgres, say), a copy
 of WorkStation that isn't the desktop app, or anything going wrong here, falls back to the installer.
 
-The manifest is trusted because it comes from the release, over HTTPS; signing it with the release (SignPath) is to come.
+The manifest is trusted because it comes from the release, over HTTPS; it is not separately signed.
+The release workflow signs WorkStation.exe before recording its hash; the updater still checks file hashes, not Authenticode.
 latest.json can also name the AI model everyone should use (``ai_model``); saw/model_keeper.py acts on it.
 Stored in sync_state "updates".
 """

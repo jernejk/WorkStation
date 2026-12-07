@@ -2,6 +2,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import type { DocFile } from "../api/types";
 import { ago, dateTime } from "../lib/format";
 import { useDrawer } from "./ThreadDrawer";
+import { TopicRemoveButton } from "./TopicRemoval";
 
 type Origin = "folder" | "shared" | "search";
 
@@ -102,6 +103,7 @@ function FileRow({ f, showShares }: { f: DocFile; showShares: boolean }) {
           )}
         </span>
       </div>
+      <TopicRemoveButton kind="file" itemKey={f.id} title={f.name} />
     </li>
   );
 }

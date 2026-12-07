@@ -554,3 +554,33 @@ def test_an_older_versions_failure_isnt_shown(world, s):
     assert out["failure"] is None and out["update_now"] is None
     swap.write_result(world["updates"], "0.6.1", "0.6.0", ok=None)  # still starting: not a failure
     assert updates.summary(s)["failure"] is None
+
+
+def test_installation_identity_survives_app_file_swap_and_rollback(world, monkeypatch):
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import Session
+    from saw import telemetry
+    from saw.models import SyncState
+
+    monkeypatch.setattr(settings, "telemetry", True)
+    data = world["updates"].parent
+    data.mkdir(parents=True, exist_ok=True)
+    url = f"sqlite:///{data / 'installation.db'}"
+
+    def saved_identity():
+        db = create_engine(url)
+        try:
+            SyncState.__table__.create(db, checkfirst=True)
+            with Session(db) as session:
+                return telemetry.installation_id(session)
+        finally:
+            db.dispose()
+
+    original = saved_identity()
+    get_ready(world)
+    root = world["updates"] / "0.6.1"
+    swap.swap(world["app"], root)
+    assert files_of(world["app"]) == files_of(world["b"])
+    assert saved_identity() == original
+    swap.rollback(world["app"], root)
+    assert saved_identity() == original
