@@ -6,7 +6,8 @@ On start it:
   2. points WorkStation at it, then serves the portal (API + built frontend) and runs the worker,
      both in this process;
   3. opens the portal in an Edge app window (not with --background, which is how it starts at sign-in)
-     and sits in the tray: Open, Collect now, Start when I sign in, Open app folder, Quit;
+     and sits in the tray: Open, Collect now, Start when I sign in, Open app folder, Quit. From the tray it shows a
+     Windows notification when a reminder I set falls due (saw/schedule.py), window open or closed;
   4. on Quit, stops the API, then Postgres. Closing the window leaves it running.
 
 A newer version that's been downloaded installs itself at a quiet moment (saw/updates.py auto_update): straight
@@ -362,6 +363,7 @@ def tray(stop: threading.Event) -> None:
 
     def watch(icon) -> None:
         icon.visible = True
+        threading.Thread(target=reminders, args=(icon, stop), name="reminders", daemon=True).start()
         stop.wait()
         icon.stop()
 
@@ -445,6 +447,36 @@ def auto_update(starting: bool = False) -> bool:
     except Exception:
         log.exception("couldn't check whether to install an update by itself")
         return False
+
+
+REMINDER_TICK = 60  # seconds
+
+
+def reminders(icon, stop: threading.Event) -> None:
+    """Every minute while WorkStation runs, window open or closed, apart from collecting (which can take minutes):
+    reminders that have come due, each claimed once and then shown as a Windows notification (saw/schedule.py). The
+    first check is straight away, so any that came due while WorkStation wasn't running show as one summary. A
+    reminder stays in the app's Due now list until I act on it, whether or not it was shown; with notifications off in
+    Settings → Scheduling it's claimed and only listed there."""
+    from datetime import datetime, timezone
+
+    from saw import schedule
+    from saw.config import settings
+    from saw.db import SessionLocal
+
+    while True:
+        try:
+            now = datetime.now(timezone.utc)
+            with SessionLocal() as s:
+                claimed = schedule.claim_due(s, now)
+                note = schedule.notification(claimed, now)
+                s.commit()  # claimed before it's shown: a reminder may be missed, never shown twice
+            if note and settings.schedule_reminder_notifications:
+                icon.notify(note[1], note[0])
+        except Exception:
+            log.exception("couldn't check reminders")
+        if stop.wait(REMINDER_TICK):
+            return
 
 
 def install_when_idle(stop: threading.Event) -> None:

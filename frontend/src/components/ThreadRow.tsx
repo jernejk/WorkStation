@@ -10,6 +10,7 @@ import { useDrawer } from "./ThreadDrawer";
 import StatusPill from "./StatusPill";
 import TopicPills from "./TopicPills";
 import { TopicRemoveButton } from "./TopicRemoval";
+import Schedule, { ScheduledChip } from "./Schedule";
 
 const QUICK: { status: Status; icon: string; label: string }[] = [
   { status: "done", icon: "✓", label: "Done — I've done it" },
@@ -92,6 +93,7 @@ export default function ThreadRow({
   const { open, refresh } = useDrawer();
   const [busy, setBusy] = useState(false);
   const [expanded, setExpanded] = useState(false);
+  const [scheduling, setScheduling] = useState(false);
   const [density] = useDensity();
   const me = useMeName();
   const title = t.title || "(no subject)";
@@ -127,6 +129,7 @@ export default function ThreadRow({
         a: () => setStatus("acknowledged"),
         d: () => setStatus("dismissed"),
         x: () => onSelect?.(!selected),
+        s: () => setScheduling(true),
         t: () => e.currentTarget.querySelector<HTMLButtonElement>("[data-topic-chip]")?.click(),
       };
       if (act[k]) {
@@ -159,6 +162,7 @@ export default function ThreadRow({
               </span>
               {!compact && step && <span className="min-w-0 flex-1 truncate text-sm text-slate-500 dark:text-slate-400">{step}</span>}
               {t.importance >= 4 && <span className="shrink-0 text-xs text-red-500" title={`Importance ${t.importance}/5`}>{importanceDots(t.importance)}</span>}
+              {t.scheduled && <ScheduledChip s={t.scheduled} />}
             </button>
             <span className="flex shrink-0 items-center gap-2">
               {showProject && (
@@ -204,6 +208,9 @@ export default function ThreadRow({
                   {a.icon} {a.label.split(" — ")[0]}
                 </button>
               ))}
+              <button type="button" className="btn-secondary px-2.5 py-0.5 text-xs" onClick={() => setScheduling(true)} title="Remind me, or block time to do it (s)">
+                ⏰ Schedule…
+              </button>
               <button type="button" className="btn-secondary px-2.5 py-0.5 text-xs" onClick={() => open(t.key)}>
                 Open thread
               </button>
@@ -215,6 +222,7 @@ export default function ThreadRow({
             </div>
           </div>
         )}
+        {scheduling && <Schedule thread={t.key} onClose={() => setScheduling(false)} />}
       </div>
     );
   }
@@ -236,7 +244,7 @@ export default function ThreadRow({
             <SourceIcon source={t.source} />
           </span>
           <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2 pr-16">
+            <div className="flex items-center gap-2 pr-24">
               <span className="truncate text-sm font-semibold text-slate-900 group-hover:text-brand-700 dark:text-slate-100 dark:group-hover:text-brand-300">
                 {title}
               </span>
@@ -251,6 +259,7 @@ export default function ThreadRow({
             )}
             <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
               <StatusPill status={t.status} />
+              {t.scheduled && <ScheduledChip s={t.scheduled} />}
               <TopicPills t={t} showTopic={showProject} />
               {t.source === "engage" &&
                 (t.why ?? []).map((w) => (
@@ -282,7 +291,17 @@ export default function ThreadRow({
             <span aria-hidden="true">{a.icon}</span>
           </button>
         ))}
+        <button
+          type="button"
+          onClick={(e) => (e.stopPropagation(), setScheduling(true))}
+          aria-label={`Schedule: ${title}`}
+          title="Schedule: remind me, or block time on my calendar to do it"
+          className="flex h-7 w-7 items-center justify-center rounded-md border border-slate-200 bg-white text-sm text-slate-600 hover:border-brand-300 hover:text-brand-700 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-brand-500 dark:hover:text-brand-300"
+        >
+          <span aria-hidden="true">⏰</span>
+        </button>
       </div>
+      {scheduling && <Schedule thread={t.key} onClose={() => setScheduling(false)} />}
     </div>
   );
 }

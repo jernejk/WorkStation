@@ -60,6 +60,12 @@ MIGRATIONS = [
     "CREATE INDEX IF NOT EXISTS ix_ask_session_client_id ON ask_session (client_id)",
     # Renaming Ask conversations (#144).
     "ALTER TABLE ask_session ADD COLUMN IF NOT EXISTS title_by VARCHAR(8) NOT NULL DEFAULT 'auto'",
+    # Schedule (#11): the follow-up cue, and time estimates on follow-up items.
+    "ALTER TABLE thread ADD COLUMN IF NOT EXISTS follow_up JSON",
+    "ALTER TABLE followup ADD COLUMN IF NOT EXISTS minutes INTEGER",
+    "ALTER TABLE followup ADD COLUMN IF NOT EXISTS focus BOOLEAN",
+    "ALTER TABLE event ADD COLUMN IF NOT EXISTS transaction_id VARCHAR(128)",
+    "CREATE INDEX IF NOT EXISTS ix_event_transaction_id ON event (transaction_id)",
     # Teams chat message links need the chat context to open the chat (#162).
     *(
         f"UPDATE {table} SET web_url = web_url || CASE WHEN strpos(web_url, '?') > 0 THEN '&' ELSE '?' END"
@@ -81,6 +87,7 @@ def init_db(retries: int = 30) -> None:
     from . import crimes  # noqa: F401
     from . import followup  # noqa: F401
     from . import knowledge  # noqa: F401
+    from . import schedule  # noqa: F401
 
     for attempt in range(retries):
         try:

@@ -424,6 +424,7 @@ K_RUTH = "mail:AAQkDemoPractice-forecast"
 K_RETRO = "event:demo-harbourside-wave1-retro"
 K_PLAN1 = "event:demo-harbourside-wave2-kickoff"
 K_KCHECK = "event:demo-kestrel-checkin-last"
+K_COFFEE = "chat:19:alex-dana_demo@unq.gbl.spaces"
 E_WAVE2 = "demo-evt-wave2-planning"
 
 
@@ -530,8 +531,12 @@ class Builder:
         return out
 
 
-def ask(text: str, who: str, due: date | None = None, copilot: str | None = None) -> dict:
-    return {"text": text, "from": name_of(who), "due": due.isoformat() if due else None, "copilot": copilot}
+def ask(text: str, who: str, due: date | None = None, copilot: str | None = None, minutes: int | None = None,
+        focus: bool | None = None) -> dict:
+    out = {"text": text, "from": name_of(who), "due": due.isoformat() if due else None, "copilot": copilot}
+    if minutes is not None:  # the analysis's rough estimate (Schedule): 15 to 120 minutes, and whether it's focus work
+        out.update(minutes=minutes, focus=bool(focus))
+    return out
 
 
 def mine(text: str, due: date | None = None, copilot: str | None = None) -> dict:
@@ -564,7 +569,7 @@ def story_threads(b: Builder) -> None:
                                   "Nina can only hold the rooms until midday.\n\nDana"),
     ], topic=PILOT, status="waiting_on_me", importance="high", to=[nina],
         summary="Dana needs the champion list and three training dates before the 10:00 planning session; Nina is holding training rooms until midday.",
-        asks=[ask("Send the champion list and three training dates", dana, today, "cowork")],
+        asks=[ask("Send the champion list and three training dates", dana, today, "cowork", minutes=30)],
         mine=[mine("Send Dana the champion list and training dates before 10:00", today)],
         theirs=[theirs("Hold three training rooms until midday", nina, today)])
 
@@ -614,8 +619,17 @@ def story_threads(b: Builder) -> None:
         (at(d1, 16, 15), mei, "Fine by me. Draft by Friday?"),
     ], topic=PILOT, themes=[AGENT365], status="waiting_on_me",
         summary="Mei started the wave 2 comms plan and wants a draft from you by Friday; Agent 365 stays out of it for now.",
-        asks=[ask("Draft the wave 2 comms plan with Mei by Friday", mei, soon)],
+        asks=[ask("Draft the wave 2 comms plan with Mei by Friday", mei, soon, minutes=90, focus=True)],
         decisions=["Keep Agent 365 out of wave 2 comms"])
+
+    # No date set, just "after the holidays" (or, outside November and December, "next month"): Schedule suggests one.
+    when = "after the holidays" if c.today.month in (11, 12) else "next month"
+    b.thread(K_COFFEE, "Dana Whitfield", [
+        (c.ago(minutes=48), dana, "Thanks again for the retro, Alex. Really useful for the steering group."),
+        (c.ago(minutes=44), ME_EMAIL, "Glad it helped! Thanks for making the time."),
+        (c.ago(minutes=41), dana, f"Let's grab a coffee in Sydney {when}."),
+    ], client="Harbourside Health", status="fyi",
+        summary=f"Dana thanked you for the retro and suggested coffee in Sydney {when}; no date set.")
 
     b.thread(K_MARCO, "Marco Rossi", [
         (at(d1, 15, 30), marco, "Alex, Eastfield goes live in 3 weeks. Westgate supervisors say the agent ignores "
@@ -625,7 +639,7 @@ def story_threads(b: Builder) -> None:
                                    "I need it for the Co Pilot steering pack."),
     ], topic=DEPOT, status="waiting_on_me", importance="high",
         summary="Marco wants an estimate for the shift-hours fix before the 11:30 check-in; Eastfield goes live in 3 weeks.",
-        asks=[ask("Send an estimate for the shift-hours fix", marco, today, "chat")])
+        asks=[ask("Send an estimate for the shift-hours fix", marco, today, "chat", minutes=15)])
 
     b.thread(K_JORDAN, "Jordan Lee", [
         (at(d1, 17, 20), jordan, "Sized the shift-hours fix: about 3 days including retest. I can start Monday."),
@@ -649,7 +663,7 @@ def story_threads(b: Builder) -> None:
         (at(d1, 14, 30), ME_EMAIL, "Will do, Tom. You'll have it by midday.\n\nAlex"),
     ], topic=INTRANET, status="waiting_on_me", importance="high", attach=True,
         summary="Tom needs your review of the intranet proposal pricing by midday today, before his exec meeting on Thursday.",
-        asks=[ask("Review the intranet proposal pricing by midday", tom, today, "chat")],
+        asks=[ask("Review the intranet proposal pricing by midday", tom, today, "chat", minutes=45, focus=True)],
         mine=[mine("Send Tom the pricing review by midday", today)])
 
     b.thread(K_GRACE, "Content audit results", [
@@ -673,14 +687,14 @@ def story_threads(b: Builder) -> None:
                                "Proposal: remove stale guests in two batches and expire 'anyone' links after 30 days.\n\nPriya"),
     ], topic=GUESTS, status="waiting_on_me", attach=True,
         summary="Priya found 212 stale guests across 38 teams and 17 OneDrive folders with 'anyone' links; she proposes a two-batch clean-up.",
-        asks=[ask("Read the findings before the 13:00 review", priya, today)])
+        asks=[ask("Read the findings before the 13:00 review", priya, today, minutes=30, focus=True)])
 
     b.thread(K_RUTH, "Practice forecast: next quarter", [
         (at(d2, 8, 45), ruth, "Hi Alex,\n\nCan you update your forecast for next quarter by Friday? Include Blue Ridge "
                               "if you think it's likely.\n\nRuth"),
     ], topic=PRACTICE, status="waiting_on_me",
         summary="Ruth wants your next-quarter forecast by Friday, including Blue Ridge if it's likely.",
-        asks=[ask("Update next quarter's forecast", ruth, soon)])
+        asks=[ask("Update next quarter's forecast", ruth, soon, minutes=60, focus=True)])
 
     # Viva Engage
     b.thread("engage:demo-champions-1", "Prompt of the week", [
@@ -1154,9 +1168,78 @@ class FakeMcp:
     def unpost_chat(self, *args, **kwargs) -> dict:
         return {}
 
-    def call(self, *args, **kwargs):
+    # Blocks booked in this demo session (the class's, as the app makes a new client per request), and deleted ones.
+    events: dict[str, dict] = {}
+    deleted: set[str] = set()
+
+    def call(self, server: str = "", tool: str = "", args: dict | None = None, *rest, **kwargs):
         from saw.mcp import McpError
+        if server == "calendar" and tool == "ListCalendarView":  # Book's live check: only what was booked here
+            return {"value": list(FakeMcp.events.values())}
         raise McpError("Demo mode: no Microsoft 365 connection.")
+
+    def free_busy(self, emails: list[str], start: str, end: str, interval: int = 15) -> dict:
+        """Colleagues' free/busy, made up from the demo world: busy in their meetings with me, and in a few of their own."""
+        from zoneinfo import ZoneInfo
+
+        from saw.config import settings
+        from saw.db import SessionLocal
+        from saw.models import Event
+        from saw.text import aware, parse_dt
+        tz = ZoneInfo(settings.timezone)
+        lo, hi = parse_dt(start), parse_dt(end)
+        step = timedelta(minutes=interval)
+        c = Clock(datetime.now(UTC), tz)
+        own = {"mei.tanaka@strantheavy.example": [(c.at(c.workday_ahead(1), 8, 30), c.at(c.workday_ahead(1), 10))],
+               "sam.ellis@strantheavy.example": [(c.at(c.workday_ahead(1), 13), c.at(c.workday_ahead(1), 15))]}
+        with SessionLocal() as s:
+            events = s.query(Event).filter(Event.start < hi, Event.end > lo, Event.cancelled.is_(False)).all()
+        rows = []
+        for email in emails:
+            busy = own.get(email, []) + [(aware(e.start), aware(e.end)) for e in events
+                                         if any((a or {}).get("email") == email for a in e.attendees or [])]
+            view = "".join("2" if any(a <= lo + i * step < z for a, z in busy) else "0"
+                           for i in range(int((hi - lo) / step)))
+            rows.append({"scheduleId": email, "availabilityView": view, "scheduleItems": [],
+                         "workingHours": {"daysOfWeek": ["monday", "tuesday", "wednesday", "thursday", "friday"],
+                                          "startTime": "08:30:00.0000000", "endTime": "17:30:00.0000000",
+                                          "timeZone": {"name": settings.timezone}}})
+        return {"value": rows}
+
+    def block_event(self, subject: str, start: str, end: str, body_html: str = "", transaction_id: str | None = None) -> dict:
+        self.n += 1
+        eid = f"AAMkDemoBlock{len(FakeMcp.events) + 1:04d}"
+        FakeMcp.events[eid] = {
+            "id": eid, "subject": subject, "showAs": "busy", "attendees": [], "isOnlineMeeting": False,
+            "transactionId": transaction_id, "webLink": f"https://outlook.office365.com/calendar/item/{eid}",
+            "start": {"dateTime": start.rstrip("Z"), "timeZone": "UTC"}, "end": {"dateTime": end.rstrip("Z"), "timeZone": "UTC"}}
+        return FakeMcp.events[eid]
+
+    def block_dedupes(self) -> bool:
+        return True
+
+    def get_event(self, event_id: str) -> dict:
+        from saw.mcp import McpToolError
+        if event_id in FakeMcp.deleted:
+            raise McpToolError("calendar.getEvent: ErrorItemNotFound")
+        if event_id == "AAMkDemoBlockRetest":  # the block seeded in the demo world
+            from saw.db import SessionLocal
+            from saw.schedule import ScheduledItem
+            with SessionLocal() as s:
+                r = s.query(ScheduledItem).filter(ScheduledItem.event_id == event_id).first()
+                if r is not None:
+                    from saw.text import aware, iso_z
+                    return {"id": event_id, "subject": r.event_title, "attendees": [],
+                            "start": {"dateTime": iso_z(aware(r.start_at)).rstrip("Z"), "timeZone": "UTC"},
+                            "end": {"dateTime": iso_z(aware(r.end_at)).rstrip("Z"), "timeZone": "UTC"}}
+        if event_id not in FakeMcp.events:
+            raise McpToolError("calendar.getEvent: ErrorItemNotFound")
+        return FakeMcp.events[event_id]
+
+    def unblock_event(self, event_id: str) -> dict:
+        FakeMcp.events.pop(event_id, None)
+        FakeMcp.deleted.add(event_id)
+        return {}
 
     def close(self) -> None:
         pass
@@ -1362,6 +1445,49 @@ def done_for_you(b: Builder) -> None:
         settings.email_drafts, settings.teams_post = old
 
 
+def schedule(b: Builder) -> None:
+    """Schedule (#11): the coffee chat's follow-up cue (as the analysis finds it), a reminder that's due, one still to
+    come and a block already booked on the calendar (with its Done for you entry)."""
+    from saw.actions import record
+    from saw.followup import Followup
+    from saw.models import Item, Thread
+    from saw.schedule import BLOCK_TITLE, ScheduledItem
+    from saw.text import aware
+    c = b.c
+    coffee = b.s.get(Thread, K_COFFEE)
+    said = b.s.query(Item).filter(Item.thread_key == K_COFFEE, Item.from_me.is_(False)).order_by(Item.ts.desc()).first()
+    when = "after the holidays" if c.today.month in (11, 12) else "next month"
+    coffee.follow_up = {"action": "Get in touch with Dana to arrange coffee", "when": when,
+                        "quote": f"Let's grab a coffee in Sydney {when}", "said_at": aware(said.ts).isoformat(),
+                        "who": "Dana Whitfield", "from_me": False, "item_id": said.id}
+    liam = b.s.query(Followup).filter(Followup.thread_key == K_LIAM).first()
+    b.s.add_all([
+        ScheduledItem(kind="remind", thread_key=K_LIAM, followup_id=liam.id if liam else None, title=b.s.get(Thread, K_LIAM).title,
+                      note="Chase Liam for the licence quote", person="Liam O'Connor", start_at=c.ago(minutes=40),
+                      tz=c.tz.key, state="pending", source="preset",
+                      notified_at=c.ago(minutes=40), created_at=c.ago(days=3), updated_at=c.ago(days=3)),
+        ScheduledItem(kind="remind", thread_key=K_TOM, title=b.s.get(Thread, K_TOM).title,
+                      note="Check Tom has signed off the pricing", person="Tom Becker",
+                      start_at=c.at(c.workday_ahead(3), 9), tz=c.tz.key, state="pending", source="manual",
+                      created_at=c.ago(days=1), updated_at=c.ago(days=1)),
+    ])
+    start, end = c.at(c.workday_ahead(2), 14), c.at(c.workday_ahead(2), 15)
+    block = ScheduledItem(kind="block", thread_key=K_AISHA, title=b.s.get(Thread, K_AISHA).title,
+                          note="Plan the shift-hours retest with Aisha", person="Aisha Khan", start_at=start, end_at=end,
+                          tz=c.tz.key, state="pending", source="suggested", event_id="AAMkDemoBlockRetest",
+                          event_link="https://outlook.office365.com/calendar/item/AAMkDemoBlockRetest",
+                          event_title=BLOCK_TITLE, request_id="demo-block-retest", created_at=c.ago(hours=20),
+                          updated_at=c.ago(hours=20))
+    b.s.add(block)
+    b.s.flush()
+    entry = record(b.s, "booked", "me", now=c.ago(hours=20), subject={
+        "kind": "calendar_block", "event_id": block.event_id, "item_id": block.id, "start": start.isoformat(),
+        "end": end.isoformat(), "event_title": BLOCK_TITLE, "text": block.note, "thread_key": K_AISHA,
+        "title": block.title, "web_url": block.event_link},
+        reason="You chose the time and clicked Book. It's on your calendar only: no one was invited.")
+    block.action_id = entry.id
+
+
 def misc_state(b: Builder) -> None:
     from saw import APP_VERSION
     from saw.models import Run
@@ -1436,6 +1562,7 @@ def seed(s=None, now: datetime | None = None) -> dict:
         ask_session(b)
         usage(b)
         followups(b, threads, done_bg)
+        schedule(b)
         done_for_you(b)
         misc_state(b)
         s.flush()

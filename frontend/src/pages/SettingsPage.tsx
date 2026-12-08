@@ -2,10 +2,11 @@ import ManagedModelPanel from "../components/ManagedModel";
 import { createContext, useContext, useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { api } from "../api/client";
-import type { ClientConfig, DoneCheckLevel, ModelConfig, ModelTest, OrgConfig, ProjectConfig, RunInfo, StatusInfo, TopicKind } from "../api/types";
+import type { ClientConfig, DoneCheckLevel, ModelConfig, ModelTest, OrgConfig, ProjectConfig, RunInfo, ScheduleSettings, StatusInfo, TopicKind } from "../api/types";
 import CollapsibleCard, { setAllSections } from "../components/CollapsibleCard";
 import HistoryBackfill from "../components/HistoryBackfill";
 import { ago, dateTime } from "../lib/format";
+import { lengthLabel } from "../lib/schedule";
 
 import { AppearanceFields, PersonaliseFields, personalSummary, type Personal } from "../components/Personalise";
 import { GitHubTokenForm } from "../components/GitHubToken";
@@ -23,7 +24,7 @@ const split = (s: string) =>
     .filter(Boolean);
 
 const TABS = [
-  { id: "station", title: "WorkStation", cards: ["collection", "appearance", "connection", "model", "done-check", "email-drafts", "teams-replies", "privacy"] },
+  { id: "station", title: "WorkStation", cards: ["collection", "appearance", "connection", "model", "done-check", "email-drafts", "teams-replies", "scheduling", "privacy"] },
   { id: "reads", title: "You and what WorkStation reads", cards: ["org", "hours", "personal", "engage"] },
   { id: "work", title: "Clients and topics", cards: ["clients", "topics"] },
   { id: "past", title: "History and runs", cards: ["history", "runs"] },
@@ -733,8 +734,8 @@ function EmailDrafts() {
         <span>
           <span className="font-medium">Save drafts to my Outlook Drafts</span>
           <span className="block text-xs muted">
-            The one thing WorkStation writes in Microsoft 365, and only when you click Save. A reply goes into its conversation, ready to check and send from
-            Outlook. WorkStation never sends anything.
+            Lets WorkStation put a draft in your Outlook Drafts folder, and only when you click Save. A reply goes into its conversation, ready to check and
+            send from Outlook. WorkStation never sends an email.
           </span>
         </span>
       </label>
@@ -776,6 +777,154 @@ function TeamsReplies() {
           </span>
         </span>
       </label>
+      {err && <p className="mt-2 text-sm text-red-600">{err}</p>}
+    </CollapsibleCard>
+  );
+}
+
+type ScheduleField =
+  | "suggested_dates"
+  | "time_estimates"
+  | "reminder_notifications"
+  | "reminder_time"
+  | "calendar_blocks"
+  | "other_availability"
+  | "block_title_detail"
+  | "block_details"
+  | "block_minutes"
+  | "block_horizon_days";
+
+/** One switch in the Scheduling card: a label, and a line on what it does. */
+function ScheduleSwitch({ on, disabled, label, hint, onChange }: { on: boolean; disabled: boolean; label: string; hint: React.ReactNode; onChange: (on: boolean) => void }) {
+  return (
+    <label className="flex items-start gap-2 text-sm">
+      <input type="checkbox" className="mt-1" checked={on} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
+      <span>
+        <span className="font-medium">{label}</span>
+        <span className="block text-xs muted">{hint}</span>
+      </span>
+    </label>
+  );
+}
+
+/** Scheduling (#11): suggested dates, time estimates, reminders, and booking blocks on my calendar (off by default). */
+function Scheduling() {
+  const { data, reload } = useApi<{ schedule: ScheduleSettings }>("/api/settings/app");
+  const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const sc = data?.schedule;
+  async function set(field: ScheduleField, value: boolean | string | number) {
+    setBusy(true);
+    setErr(null);
+    try {
+      await api.put("/api/settings/app", { [`schedule_${field}`]: value });
+      await reload();
+    } catch (e) {
+      setErr((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  const off = busy || !sc;
+  const group = "space-y-2.5 border-t border-slate-100 pt-3 dark:border-slate-700/60";
+  return (
+    <CollapsibleCard id="scheduling" title="Scheduling" summary={sc ? (sc.calendar_blocks ? "Books blocks on your calendar" : "Reminders only") : undefined}>
+      <p className="text-sm leading-relaxed muted">
+        Schedule… on a conversation sets a private reminder, or with Calendar blocks on, books time on your calendar to do it.
+      </p>
+      <div className="mt-3 space-y-4">
+        <div className={group}>
+          <div className="eyebrow">Suggestions</div>
+          <ScheduleSwitch
+            on={!!sc?.suggested_dates}
+            disabled={off}
+            onChange={(v) => set("suggested_dates", v)}
+            label="Suggested dates"
+            hint="Offer a date the conversation points to, such as “after the holidays”, with the words it came from."
+          />
+          <ScheduleSwitch
+            on={!!sc?.time_estimates}
+            disabled={off}
+            onChange={(v) => set("time_estimates", v)}
+            label="Time estimates"
+            hint="Show a rough time (~15m, ~1h) on asks and commitments, and mark focus work."
+          />
+        </div>
+        <div className={group}>
+          <div className="eyebrow">Reminders</div>
+          <ScheduleSwitch
+            on={!!sc?.reminder_notifications}
+            disabled={off}
+            onChange={(v) => set("reminder_notifications", v)}
+            label="Windows notifications"
+            hint="Show a notification when a reminder is due, even with the window closed."
+          />
+          <label className="flex items-center gap-3 pl-6 text-sm">
+            <span className="w-40 shrink-0">Default reminder time</span>
+            <input
+              type="time"
+              className="input w-auto py-1"
+              defaultValue={sc?.reminder_time}
+              key={sc?.reminder_time ?? "loading"}
+              disabled={off}
+              // Saved when you leave the box, so typing the hour doesn't save a half-typed time.
+              onBlur={(e) => /^\d{2}:\d{2}$/.test(e.target.value) && e.target.value !== sc?.reminder_time && set("reminder_time", e.target.value)}
+            />
+          </label>
+        </div>
+        <div className={group}>
+          <div className="eyebrow">Calendar blocks</div>
+          <ScheduleSwitch
+            on={!!sc?.calendar_blocks}
+            disabled={off}
+            onChange={(v) => set("calendar_blocks", v)}
+            label="Book blocks on my Outlook calendar"
+            hint="Adds a Busy event to your Outlook calendar, only when you click Book on my calendar. No one is invited and nothing is sent. WorkStation never moves, changes or deletes your other events; you can delete a block from Scheduled on Today, or in Outlook. Every booking is listed in Done for you."
+          />
+          <ScheduleSwitch
+            on={!!sc?.other_availability}
+            disabled={off}
+            onChange={(v) => set("other_availability", v)}
+            label="Check colleagues' availability"
+            hint="Shows whether people in your organisation are free, from their free/busy only. Checked when you open Block time; nothing is saved. External people aren't checked."
+          />
+          <ScheduleSwitch
+            on={!!sc?.block_title_detail}
+            disabled={off}
+            onChange={(v) => set("block_title_detail", v)}
+            label="Put the item in the title"
+            hint="Off: blocks are called “Focus time”. On: “Focus: Go through the migration plan with Tom”. People who can see your calendar's details may see the title."
+          />
+          <ScheduleSwitch
+            on={!!sc?.block_details}
+            disabled={off}
+            onChange={(v) => set("block_details", v)}
+            label="Add the context to the body"
+            hint="The event's body has the item, links to the conversation and a Copilot prompt. Off: the body is empty."
+          />
+          <label className="flex items-center gap-3 pl-6 text-sm">
+            <span className="w-40 shrink-0">Default length</span>
+            <select className="input w-auto py-1" value={sc?.block_minutes ?? ""} disabled={off} onChange={(e) => set("block_minutes", Number(e.target.value))}>
+              {(sc?.block_minutes_options ?? []).map((m) => (
+                <option key={m} value={m}>
+                  {lengthLabel(m)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="flex flex-wrap items-center gap-3 pl-6 text-sm">
+            <span className="w-40 shrink-0">Look ahead</span>
+            <select className="input w-auto py-1" value={sc?.block_horizon_days ?? ""} disabled={off} onChange={(e) => set("block_horizon_days", Number(e.target.value))}>
+              {(sc?.horizon_options ?? []).map((d) => (
+                <option key={d} value={d}>
+                  {d} days
+                </option>
+              ))}
+            </select>
+            {sc && <span className="text-xs muted">Up to {sc.calendar_days} days: as far ahead as WorkStation reads your calendar.</span>}
+          </label>
+        </div>
+      </div>
       {err && <p className="mt-2 text-sm text-red-600">{err}</p>}
     </CollapsibleCard>
   );
@@ -977,7 +1126,7 @@ export default function SettingsPage() {
         </div>
       </div>
 
-      <Group id="station" title="WorkStation" description="Collecting, connections, the AI model, spotting finished items, email drafts, Teams replies, privacy and how WorkStation looks." cards={["collection", "appearance", "connection", "model", "done-check", "email-drafts", "teams-replies", "privacy"]}>
+      <Group id="station" title="WorkStation" description="Collecting, connections, the AI model, spotting finished items, email drafts, Teams replies, scheduling, privacy and how WorkStation looks." cards={["collection", "appearance", "connection", "model", "done-check", "email-drafts", "teams-replies", "scheduling", "privacy"]}>
         <CollapsibleCard
           id="collection"
           title="Collection"
@@ -1018,6 +1167,7 @@ export default function SettingsPage() {
         <DoneCheck />
         <EmailDrafts />
         <TeamsReplies />
+        <Scheduling />
         <Privacy />
       </Group>
 

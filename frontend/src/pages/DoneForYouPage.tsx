@@ -8,6 +8,7 @@ import { useDrawer } from "../components/ThreadDrawer";
 import { useToast } from "../components/Toast";
 import { ago, dateTime } from "../lib/format";
 import { useApi } from "../lib/useApi";
+import { slotRange } from "../lib/schedule";
 
 const STATE_NAME: Record<string, string> = { open: "open", done: "done", not_needed: "no longer needed", on_hold: "on hold", proposed: "asked about", tidied: "tidied", merged: "merged" };
 const STATES: ItemState[] = ["open", "done", "not_needed", "on_hold"];
@@ -34,6 +35,7 @@ const ACTIONS = [
   { v: "switched", label: "AI model switched" },
   { v: "drafted", label: "Email drafts" },
   { v: "posted", label: "Teams replies" },
+  { v: "booked", label: "Calendar blocks" },
 ];
 const PAGE = 50;
 const CHECK_LEVEL: Record<string, string> = { cautious: "Cautious", balanced: "Balanced", keen: "Keen" };
@@ -65,6 +67,10 @@ function said(e: ActionEntry): string {
       return `${who} saved ${e.subject?.mode === "new" ? "an email" : "a reply"} to your Outlook Drafts`;
     case "posted":
       return `${who} posted a reply in Teams`;
+    case "booked":
+      return `${who} booked a block on your calendar`;
+    case "unbooked":
+      return `${who} took a block off your calendar`;
   }
 }
 
@@ -122,6 +128,69 @@ function PostEntry({ e, onChanged }: { e: ActionEntry; onChanged: () => void }) 
           )}
         </div>
       )}
+    </li>
+  );
+}
+
+/** A block of time booked on my own calendar (saw/schedule.py), or taken off again: what and when, with Undo for 10 minutes. */
+function BlockEntry({ e, onChanged }: { e: ActionEntry; onChanged: () => void }) {
+  const drawer = useDrawer();
+  const notify = useToast();
+  const [busy, setBusy] = useState(false);
+  const sub = e.subject ?? { kind: "calendar_block" };
+  const booked = e.action === "booked";
+  const fresh = Date.now() - new Date(e.at).getTime() < 10 * 60 * 1000;
+  const when = sub.start ? slotRange(sub.start, sub.end ?? null) : "";
+  const headline = `${booked ? "Booked a block on your calendar" : "Took a block off your calendar"}: ${sub.event_title || "Focus time"}${when ? `, ${when}` : ""}`;
+  async function undo() {
+    if (sub.item_id == null) return;
+    setBusy(true);
+    try {
+      await api.post(`/api/schedule/${sub.item_id}/undo`);
+      notify("Taken off your calendar.");
+      onChanged();
+      drawer.refresh(); // the cards' pills, and an open conversation, show it gone
+    } catch (err) {
+      notify(`Couldn't take it off your calendar. ${(err as Error).message}`, { kind: "error" });
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <li className="card space-y-2 p-4 text-sm">
+      <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+        <span className="font-semibold">{headline}</span>
+        <span className="text-xs text-slate-400" title={dateTime(e.at)}>
+          {ago(e.at)}
+        </span>
+        {e.undone_by && <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] text-slate-600 dark:bg-slate-700 dark:text-slate-300">taken off since</span>}
+      </div>
+      {(sub.text || sub.thread_key) && (
+        <div className="rounded-lg bg-slate-50 px-3 py-2 dark:bg-slate-800/60">
+          {sub.text && <p className="text-slate-900 dark:text-white">{sub.text}</p>}
+          {sub.thread_key && (
+            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+              <button type="button" onClick={() => drawer.open(sub.thread_key!)} className="hover:text-brand-700 hover:underline dark:hover:text-brand-300">
+                {sub.title || "The conversation"}
+              </button>
+            </p>
+          )}
+        </div>
+      )}
+      <div className="flex flex-wrap items-center gap-3 text-xs">
+        {/* Undo only for an event Outlook named, and not once it's been undone or deleted (undone_by covers both). */}
+        {booked && fresh && !e.undone_by && sub.item_id != null && sub.event_id && (
+          <button type="button" className="rounded-md border border-slate-200 px-2 py-1 font-medium hover:bg-slate-100 disabled:opacity-50 dark:border-slate-600 dark:hover:bg-slate-700" onClick={undo} disabled={busy}>
+            Undo
+          </button>
+        )}
+        {booked && !e.undone_by && sub.web_url && (
+          <a href={sub.web_url} target="_blank" rel="noreferrer" className="text-brand-700 hover:underline dark:text-brand-300">
+            Open in Outlook ↗
+          </a>
+        )}
+        <span className="text-slate-500 dark:text-slate-400">{booked ? "Busy, with no one invited." : "Nothing else on your calendar was changed."}</span>
+      </div>
     </li>
   );
 }
@@ -376,7 +445,8 @@ export default function DoneForYouPage() {
         <h1 className="text-2xl font-bold">Done for you</h1>
         <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
           What's been done to the items in <Link to="/asks" className="text-brand-700 hover:underline dark:text-brand-300">Asked of me</Link>, by you or by
-          WorkStation, newest first. Undo anything, change it, or say why. When WorkStation switches your AI model, that's listed here too.
+          WorkStation, newest first. Undo anything, change it, or say why. Drafts saved in Outlook, Teams replies, blocks booked on your calendar and AI model
+          switches are listed here too.
         </p>
       </div>
 
@@ -426,7 +496,7 @@ export default function DoneForYouPage() {
         <>
           <ul className="space-y-3">
             {data.actions.map((e) =>
-              e.kind === "ai_model" ? <ModelEntry key={e.id} e={e} /> : e.kind === "email_draft" ? <DraftEntry key={e.id} e={e} /> : e.kind === "teams_post" ? <PostEntry key={e.id} e={e} onChanged={reload} /> : <Entry key={`${e.id}-${e.note ?? ""}`} e={e} onChanged={reload} />,
+              e.kind === "ai_model" ? <ModelEntry key={e.id} e={e} /> : e.kind === "email_draft" ? <DraftEntry key={e.id} e={e} /> : e.kind === "teams_post" ? <PostEntry key={e.id} e={e} onChanged={reload} /> : e.kind === "calendar_block" ? <BlockEntry key={e.id} e={e} onChanged={reload} /> : <Entry key={`${e.id}-${e.note ?? ""}`} e={e} onChanged={reload} />,
             )}
           </ul>
           <p className="text-xs text-slate-500 dark:text-slate-400">

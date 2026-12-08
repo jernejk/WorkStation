@@ -210,6 +210,17 @@ class AppIn(BaseModel):
     email_drafts: bool | None = None
     teams_post: bool | None = None
     collect_interval_minutes: StrictInt | None = None
+    # Settings → Scheduling (saw/schedule.py)
+    schedule_suggested_dates: bool | None = None
+    schedule_time_estimates: bool | None = None
+    schedule_reminder_notifications: bool | None = None
+    schedule_reminder_time: str | None = None  # "09:00"
+    schedule_calendar_blocks: bool | None = None
+    schedule_other_availability: bool | None = None
+    schedule_block_title_detail: bool | None = None
+    schedule_block_details: bool | None = None
+    schedule_block_minutes: StrictInt | None = None
+    schedule_block_horizon_days: StrictInt | None = None
 
 
 @router.get("/api/settings/app")

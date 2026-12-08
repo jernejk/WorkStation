@@ -18,6 +18,7 @@ Stands in for Viva Insights (which has no connector). Over a period of complete 
 Everything is computed on request; nothing new is stored.
 """
 
+import re
 from collections import Counter, defaultdict
 from datetime import date, datetime, time, timedelta, timezone
 from statistics import median
@@ -109,6 +110,15 @@ def _minutes_label(m: float | None) -> str | None:
     return f"{m / 1440:.1f} days"
 
 
+FOCUS_BLOCK = re.compile(r"^focus(?: time\b|:)", re.I)
+
+
+def is_focus_block(e: Event, me: str) -> bool:
+    """A block of focus time with no one else in it: one WorkStation booked (Schedule, #11: "Focus time" or "Focus:
+    <the item>"), or Viva Insights' own. It's focus, so it doesn't count against focus time."""
+    return bool(FOCUS_BLOCK.match((e.subject or "").strip())) and not _others(e, me)
+
+
 def _others(e: Event, me: str) -> list[dict]:
     return [a for a in (e.attendees or []) if isinstance(a, dict) and (a.get("email") or "").lower() not in ("", me)]
 
@@ -194,6 +204,8 @@ def _analyse(s: Session, start_day: date, end_day: date, weeks: int, tz: ZoneInf
     busy_by_day: dict[date, list] = defaultdict(list)
     for e in events:
         if e.all_day or is_background(e) or (e.show_as or "").lower() not in BLOCKING or (e.response or "") == "declined":
+            continue
+        if is_focus_block(e, me):
             continue
         st, en = _aware(e.start).astimezone(tz), _aware(e.end).astimezone(tz)
         busy_by_day[st.date()].append((st, en))

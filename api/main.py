@@ -54,6 +54,7 @@ from .files import router as files_router
 from .history import router as history_router
 from .knowledge import router as knowledge_router
 from .model import router as model_router
+from .schedule import router as schedule_router
 from .setup import router as setup_router
 from .topic_exclusions import router as topic_exclusions_router
 from saw.topic_exclusions import allowed, clear as clear_exclusion, clear_owned_client_lock
@@ -68,6 +69,7 @@ app.include_router(files_router)
 app.include_router(history_router)
 app.include_router(knowledge_router)
 app.include_router(model_router)
+app.include_router(schedule_router)
 app.include_router(setup_router)
 app.include_router(topic_exclusions_router)
 TZ = ZoneInfo(settings.timezone)
@@ -306,9 +308,19 @@ def _attendee_orgs(e: Event, names) -> tuple[list[dict], int]:
     return rows, sum(counts.values())
 
 
-def thread_out(t: Thread, names: dict[int, str], aside: dict | None = None) -> dict:
+def _scheduled_out(r) -> dict | None:
+    """The pill on a card: its next reminder or block (saw/schedule.py)."""
+    if r is None:
+        return None
+    start, end = _aware_dt(r.start_at), _aware_dt(r.end_at)
+    return {"id": r.id, "kind": r.kind, "start": _iso(start), "end": _iso(end),
+            "due": r.kind == "remind" and start <= datetime.now(timezone.utc)}
+
+
+def thread_out(t: Thread, names: dict[int, str], aside: dict | None = None, scheduled=None) -> dict:
     """A conversation for the page. Pass `aside` (hidden_items) to mark items I've put aside with their state;
-    the views of the conversation still show them, the lists and headlines don't."""
+    the views of the conversation still show them, the lists and headlines don't. `scheduled`: its next reminder or
+    block, if it has one."""
     lists = marked_lists(aside, t) if aside else {
         "asks": t.asks or [], "my_commitments": t.my_commitments or [], "their_commitments": t.their_commitments or []}
     return {
@@ -342,12 +354,17 @@ def thread_out(t: Thread, names: dict[int, str], aside: dict | None = None) -> d
         "analysis_source": t.analysis_source,
         "place": (t.meta or {}).get("place"),
         "why": (t.meta or {}).get("why") or [],
+        "scheduled": _scheduled_out(scheduled),
     }
 
 
 def threads_out(s: Session, threads: list[Thread], names: dict[int, str]) -> list[dict]:
-    aside = hidden_items(s, [t.key for t in threads])
-    return [thread_out(t, names, aside) for t in threads]
+    from saw.schedule import pending_for
+
+    keys = [t.key for t in threads]
+    aside = hidden_items(s, keys)
+    scheduled = pending_for(s, keys, datetime.now(timezone.utc))
+    return [thread_out(t, names, aside, scheduled.get(t.key)) for t in threads]
 
 
 def event_out(e: Event, names: dict[int, str]) -> dict:
@@ -974,7 +991,11 @@ def today(s: Session = Depends(db)):
         )
         agenda.append(out)
 
+    from saw.schedule import parked
+
     base = s.query(Thread).filter(Thread.automated.is_(False))
+    if aside := parked(s, now):  # put aside until a reminder (Schedule, #11): back when it's due or someone writes
+        base = base.filter(Thread.key.notin_(list(aside)))
     needs_me = (
         base.filter(Thread.status == "waiting_on_me", Thread.last_ts >= now - timedelta(days=14))
         .order_by(Thread.importance.desc(), Thread.last_ts.desc())
@@ -1396,6 +1417,7 @@ def followup_out(f: Followup) -> dict:
     out = {"id": f.id, "state": f.state, "text": f.text, "due": f.due}
     if f.list != "theirs":
         out["copilot"] = f.copilot
+        out["minutes"], out["focus"] = f.minutes, f.focus  # the analysis's rough estimate (Schedule, #11)
     if f.person:
         out["who" if f.list == "theirs" else "from"] = f.person
     return out

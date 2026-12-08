@@ -1,4 +1,5 @@
-"""One collection run: identity -> mail -> Teams -> Viva Engage -> calendar -> recaps -> projects -> name crimes -> analysis."""
+"""One collection run: identity -> mail -> Teams -> Viva Engage -> calendar -> scheduled blocks -> recaps -> projects ->
+name crimes -> analysis."""
 
 import logging
 import time
@@ -29,6 +30,7 @@ from .mcp import McpClient
 from .models import KINDS, Client, File, Item, Project, Run, Thread, TopicItem
 from .state import get_state, set_state
 from .rules import load_exclusions_for, load_seed_clients, load_seed_projects
+from .schedule import collect_blocks
 from .knowledge import reflect
 from .topics import suggest_topics
 from .updates import refresh as refresh_updates
@@ -41,6 +43,7 @@ STEPS = [
     ("teams", collect_teams),
     ("Viva Engage", collect_engage),
     ("calendar", collect_calendar),
+    ("scheduled blocks", collect_blocks),  # Schedule (#11): blocks moved or deleted in Outlook
     ("recaps", collect_recaps),
     ("files", collect_files),
     ("client folders", collect_client_folders),

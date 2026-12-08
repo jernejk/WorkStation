@@ -98,6 +98,9 @@ class Thread(Base):
     my_commitments: Mapped[list] = mapped_column(JSON, default=list)
     their_commitments: Mapped[list] = mapped_column(JSON, default=list)
     decisions: Mapped[list] = mapped_column(JSON, default=list)
+    # When the conversation puts something off without a date ("after the holidays"): the analysis's words and quote,
+    # checked against the message they came from (saw/analyse.py _follow_up); saw/schedule.py works out the day.
+    follow_up: Mapped[dict | None] = mapped_column(JSON)
     importance: Mapped[int] = mapped_column(Integer, default=0)
     analysis_source: Mapped[str | None] = mapped_column(String(16))
     analysis_version: Mapped[int | None] = mapped_column(Integer)
@@ -132,6 +135,9 @@ class Event(Base):
     recap_attempts: Mapped[int] = mapped_column(Integer, default=0)
     recap_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # The id an app sent when it created the event (Graph's transactionId): Schedule links a block Outlook made, though
+    # it didn't confirm it, by the request id it sent (saw/schedule.py, reconcile).
+    transaction_id: Mapped[str | None] = mapped_column(String(128), index=True)
 
 
 class ChatMember(Base):

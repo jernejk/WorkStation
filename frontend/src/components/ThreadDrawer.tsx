@@ -10,6 +10,7 @@ import { ASIDE_LABEL, SOURCE_APP, SOURCE_LABEL, STATUS_HINT, STATUS_LABEL, dateT
 import SourceIcon from "./SourceIcon";
 import StatusPill from "./StatusPill";
 import AskAboutButton from "./AskAboutButton";
+import Schedule, { ScheduledChip } from "./Schedule";
 
 /** `open(key, { draft: true })` opens the conversation with Draft an email ready; `about` is the item it answers. */
 const Ctx = createContext<{ open: (key: string, opts?: { draft?: boolean; about?: string }) => void; version: number; refresh: () => void }>({
@@ -68,6 +69,7 @@ export function DrawerProvider({ children }: { children: ReactNode }) {
   const [drafting, setDrafting] = useState(false);
   const [about, setAbout] = useState("");
   const [teamsReply, setTeamsReply] = useState(false);
+  const [scheduling, setScheduling] = useState(false);
   const draftNext = useRef(false);
   const open = useCallback((k: string, opts?: { draft?: boolean; about?: string }) => {
     draftNext.current = !!opts?.draft;
@@ -86,6 +88,7 @@ export function DrawerProvider({ children }: { children: ReactNode }) {
     setShowAll(false);
     setDrafting(draftNext.current);
     setTeamsReply(false);
+    setScheduling(false);
     draftNext.current = false;
     load(key);
     api.get<ProjectConfig[]>("/api/config/projects").then(setProjects);
@@ -149,6 +152,14 @@ export function DrawerProvider({ children }: { children: ReactNode }) {
                 <h2 className="mt-1 text-lg font-bold leading-snug">{t?.title || "(no subject)"}</h2>
               </div>
               <button
+                type="button"
+                onClick={() => setScheduling(true)}
+                className="btn-secondary shrink-0 px-3 py-1 text-sm"
+                title="Remind me about it, or block time on my calendar to do it"
+              >
+                ⏰ Schedule
+              </button>
+              <button
                 onClick={markPersonal}
                 className="btn-secondary shrink-0 px-3 py-1 text-sm"
                 title="Personal, not work: delete it and never collect conversations with these people"
@@ -164,6 +175,11 @@ export function DrawerProvider({ children }: { children: ReactNode }) {
               <div className="flex-1 space-y-5 overflow-y-auto px-6 py-5">
                 <div className="flex flex-wrap items-center gap-2">
                   <StatusPill status={t.status} />
+                  {t.scheduled && (
+                    <button type="button" onClick={() => setScheduling(true)} title="Change or cancel it">
+                      <ScheduledChip s={t.scheduled} />
+                    </button>
+                  )}
                   <select
                     className="input w-auto py-1"
                     value={t.status}
@@ -238,6 +254,15 @@ export function DrawerProvider({ children }: { children: ReactNode }) {
                 </div>
 
                 {drafting && <DraftEmail key={t.key} thread={t.key} isMail={t.source === "mail"} about={about} onClose={() => setDrafting(false)} />}
+                {scheduling && (
+                  <Schedule
+                    thread={t.key}
+                    onClose={() => {
+                      setScheduling(false);
+                      load(t.key);
+                    }}
+                  />
+                )}
                 {teamsReply && <TeamsReply thread={t.key} title={t.title || "Chat"} about={about || undefined} webUrl={t.web_url} onClose={() => setTeamsReply(false)} />}
 
                 {t.themes.length > 0 && (
