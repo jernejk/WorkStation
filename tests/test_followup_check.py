@@ -246,6 +246,62 @@ def test_evidence_it_was_not_given_is_ignored(s, model_on):
     assert len(calls) == 1  # noted, so not asked again until something new turns up
 
 
+def test_mixed_citations_block_only_the_affected_item(s, model_on):
+    seed_ground_truth(s)
+    mx, leo = row(s, MAX), row(s, LEO)
+
+    def answer(system, user):
+        refs = {it["id"]: it["evidence"][0]["id"] for it in json.loads(user)["items"]}
+        return {"items": [
+            {**DONE, "id": mx.id, "evidence": [refs[mx.id], refs[leo.id]]},
+            {**DONE, "id": leo.id, "reason": "You showed Leo.", "evidence": [refs[leo.id]]}]}
+
+    fc.check(s, [mx, leo], NOW, complete=answer)
+    s.commit()
+    f = row(s, MAX)
+    assert f.state == "open" and "verdict" not in f.proposal and f.proposal["check"]["verdict"] == "done"
+    assert row(s, LEO).state == "proposed"
+
+
+def _given(*ids):
+    return {"evidence": [{"id": i, "quote": f"Quote {i}"} for i in ids],
+            "same": [Followup(id=3, text=DEPLOY)]}
+
+
+DONE = {"verdict": "done", "reason": "You told Max on Fri 6 Nov.", "confidence": "high"}
+
+
+@pytest.mark.parametrize("cited", [
+    ["7.1", "7.99"], ["8.1"], [7.1], ["7.1", {"id": "7.1"}], [["7.1"]],
+    "7.1", {"7.1": "Quote 7.1"}, 7.1, True, None, [],
+])
+def test_bad_or_missing_citations_leave_only_a_check_note(cited):
+    got = fc.interpret(_given("7.1", "7.10"), {**DONE, "evidence": cited}, "balanced")
+    assert got == {"verdict": "done", "confidence": "high"}
+
+
+@pytest.mark.parametrize("verdict", ["done", "not_needed", "on_hold"])
+def test_even_keen_rejects_one_stray_citation(verdict):
+    answer = {**DONE, "verdict": verdict, "evidence": ["7.1", "8.1"]}
+    assert not fc.interpret(_given("7.1"), answer, "keen").get("propose")
+
+
+def test_good_citations_are_kept_once_each_with_the_stored_quotes():
+    got = fc.interpret(_given("7.1", "7.10"), {**DONE, "evidence": ["7.10", "7.1", "7.10"]}, "balanced")
+    assert got["propose"] and [e["id"] for e in got["evidence"]] == ["7.10", "7.1"]
+    assert got["evidence"][0]["quote"] == "Quote 7.10" and got["reason"] == DONE["reason"]
+
+
+@pytest.mark.parametrize("cited,same", [(..., True), ([], True), (None, True), (["7.1"], True),
+                                        (["7.1", "7.99"], False), ([7.1], False), ("7.1", False)])
+def test_same_as_needs_no_citation_but_a_bad_one_stops_it(cited, same):
+    answer = {"verdict": "unclear", "confidence": "medium", "same_as": 3}
+    if cited is not ...:  # also check an omitted evidence field
+        answer["evidence"] = cited
+    got = fc.interpret(_given("7.1"), answer, "balanced")
+    assert (got["verdict"], bool(got.get("propose"))) == (("duplicate_of", True) if same else ("unclear", False))
+
+
 def test_not_yet_is_remembered_until_new_evidence(s, model_on, monkeypatch):
     seed_ground_truth(s)
     calls = []

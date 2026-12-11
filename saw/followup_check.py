@@ -11,7 +11,7 @@ it isn't asked about again until new evidence appears. "Not yet" is remembered: 
 evidence newer than that answer.
 
 Quotes shown to the person come from the stored evidence, never from the model's words. The model can only cite
-evidence ids it was given; anything else is ignored.
+evidence ids it was given for that item; an answer that cites anything else is noted, never put to the person.
 
 `check(..., dry_run=True)` changes nothing, for trying it on real data (scripts/followup_check_dry_run.py).
 
@@ -258,8 +258,14 @@ def interpret(x: dict, answer: dict | None, lv: str | None = None) -> dict:
     verdict = answer.get("verdict") if answer.get("verdict") in VERDICTS else "unclear"
     confidence = answer.get("confidence") if answer.get("confidence") in ("high", "medium", "low") else "low"
     given = {e["id"]: e for e in x["evidence"]}
-    cited = [given[i] for i in dict.fromkeys(str(i) for i in answer.get("evidence") or [] if not isinstance(i, dict))
-             if i in given]
+    # Dropping a bad citation could leave a convincing quote from a different record. In particular,
+    # a JSON number such as 12.10 has already become 12.1 by the time we see it.
+    refs = answer.get("evidence")
+    if refs is None:  # Missing or null means no citations. "Same as" can still use the two original items.
+        refs = []
+    if not isinstance(refs, list) or any(not isinstance(ref, str) or ref not in given for ref in refs):
+        return {"verdict": verdict, "confidence": confidence}
+    cited = [given[ref] for ref in dict.fromkeys(refs)]
     reason = " ".join(str(answer.get("reason") or "").split())[:300]
     condition = " ".join(str(answer.get("condition") or "").split())[:160] or None
     if verdict in PROPOSE and confidence in accept and cited and reason:
