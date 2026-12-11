@@ -7,13 +7,13 @@
   Read-only: it only asks the running WorkStation (http://127.0.0.1:8015) what it knows, and reads lines from its log.
   It changes nothing, starts nothing and sends nothing anywhere.
 
-  On screen: the AI model in use, what the daily AI model check found and when it runs next, and how topic
-  suggestions are doing (suggestions waiting, conversations without a topic, how many the AI model has read, and any
-  failures in the log).
+  On screen: the AI model in use, what the daily AI model check found and when it runs next, the AI calls and tokens
+  per task over the last 7 days (and how many went on the cheaper Flex tier), and how topic suggestions are doing
+  (suggestions waiting, conversations without a topic, how many the AI model has read, and any failures in the log).
 
-  The zip (on your Desktop) holds the same summary, WorkStation's status, the AI model check, the update check, the
-  last 25 runs' numbers, and the log lines about the AI model, analysis and topics. It doesn't hold any messages, but
-  log lines can name a chat, notebook or topic: look through it before you send it.
+  The zip (on your Desktop) holds the same summary, WorkStation's status, the AI model check, the AI usage counts, the
+  update check, the last 25 runs' numbers, and the log lines about the AI model, analysis and topics. It doesn't hold
+  any messages, but log lines can name a chat, notebook or topic: look through it before you send it.
 
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File .\collect-diagnostics.ps1
@@ -78,6 +78,24 @@ $verdict = if (-not $updates) { "Couldn't read the update check." }
 Say "=> $verdict" "Yellow"
 Say ""
 
+# ---------------------------------------------------------------- collection
+Say "COLLECTION" "Cyan"
+$col = $status.collection
+$lr = $status.last_run
+Say "Last run:         $(if ($lr) { "$(When $lr.finished_at): $($lr.status)" } else { 'none yet' })"
+if ($col) {
+    Say "Working since:    $(if ($col.last_success) { When $col.last_success } else { 'never' })"
+    Say "Failed in a row:  $($col.failed_runs), since $(When $col.since)"
+    Say "Last error:       $($col.error)"
+}
+$hasHealth = $status -and ($status.PSObject.Properties.Name -contains "collection")  # arrived after 0.9.3
+$verdict = if (-not $hasHealth) { "This version doesn't check whether collection is working. See Settings -> History and runs." }
+    elseif ($col.kind -eq "signin") { "The Logic App's connections to Microsoft 365 have lost their sign-in. In the Azure portal, open API connections; for each one in Error: Edit API connection, Authorize, Save. Then Check again in WorkStation." }
+    elseif ($col.kind -eq "failing") { "Collection keeps failing: see the last error above." }
+    else { "Collecting normally." }
+Say "=> $verdict" "Yellow"
+Say ""
+
 # ---------------------------------------------------------------- AI model
 Say "AI MODEL" "Cyan"
 $hasKeeper = $model -and ($model.PSObject.Properties.Name -contains "keeper")  # the daily check arrived in 0.7.0
@@ -111,6 +129,20 @@ $verdict = if (-not $hasKeeper) { "$($status.version) doesn't keep the AI model 
     else { "The check ran fine. If this model still looks wrong, send the zip to Loryan." }
 Say "=> $verdict" "Yellow"
 Say ""
+
+# ---------------------------------------------------------------- AI usage per task
+$usage = Get-Api "/api/llm/usage?days=7"
+if ($usage) {
+    Say "AI USAGE, LAST 7 DAYS" "Cyan"
+    Say "Background work on the cheaper Flex tier: $(if ($usage.flex) { 'on' } else { 'off' })"
+    $names = @($usage.tasks.PSObject.Properties)
+    if (-not $names.Count) { Say "No AI calls counted yet (counting started in the version after 0.9.3)." }
+    foreach ($t in $names) {
+        $v = $t.Value
+        Say ("  {0,-16} {1,6} calls  {2,10:N0} in  {3,9:N0} out  flex {4}  fell back {5}  failed {6}" -f $t.Name, $v.calls, $v.input, $v.output, $v.flex, $v.fell_back, $v.failed)
+    }
+    Say ""
+}
 
 # ---------------------------------------------------------------- topics
 Say "TOPICS" "Cyan"
@@ -170,6 +202,7 @@ New-Item -ItemType Directory -Force $work | Out-Null
 $summary | Set-Content (Join-Path $work "summary.txt") -Encoding UTF8
 $status | ConvertTo-Json -Depth 6 | Set-Content (Join-Path $work "status.json") -Encoding UTF8
 $model | ConvertTo-Json -Depth 6 | Set-Content (Join-Path $work "ai-model.json") -Encoding UTF8
+if ($usage) { $usage | ConvertTo-Json -Depth 6 | Set-Content (Join-Path $work "ai-usage.json") -Encoding UTF8 }
 $u = if ($updates) { $updates | Select-Object * -ExcludeProperty notes } else { $null }
 if ($u -and $u.latest) { $u.latest = $u.latest | Select-Object * -ExcludeProperty notes }
 $u | ConvertTo-Json -Depth 6 | Set-Content (Join-Path $work "updates.json") -Encoding UTF8

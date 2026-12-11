@@ -107,6 +107,18 @@ def azure_usage_refresh(s: Session = Depends(db)):
     return au.summary(s)
 
 
+@router.get("/api/llm/usage")
+def llm_usage_totals(days: int = 7, s: Session = Depends(db)):
+    """AI model calls and tokens per task (analysis, Ask, drafts…), and how many went on the cheaper Flex tier.
+    Counts only, kept 14 days."""
+    from saw import llm_usage as lu
+
+    saved = lu.save(s)
+    s.commit()
+    return {"flex": settings.llm_flex, "model": settings.llm_model, "days": max(1, min(days, lu.KEEP_DAYS)),
+            "tasks": lu.totals(saved, last=max(1, min(days, lu.KEEP_DAYS)))}
+
+
 @router.get("/api/setup/azure/subscriptions")
 def azure_subscriptions():
     """Listed in the background, every directory at once; call again until ``status`` is "done"."""
@@ -210,6 +222,17 @@ class AppIn(BaseModel):
     email_drafts: bool | None = None
     teams_post: bool | None = None
     collect_interval_minutes: StrictInt | None = None
+    # Settings → Scheduling (saw/schedule.py)
+    schedule_suggested_dates: bool | None = None
+    schedule_time_estimates: bool | None = None
+    schedule_reminder_notifications: bool | None = None
+    schedule_reminder_time: str | None = None  # "09:00"
+    schedule_calendar_blocks: bool | None = None
+    schedule_other_availability: bool | None = None
+    schedule_block_title_detail: bool | None = None
+    schedule_block_details: bool | None = None
+    schedule_block_minutes: StrictInt | None = None
+    schedule_block_horizon_days: StrictInt | None = None
 
 
 @router.get("/api/settings/app")

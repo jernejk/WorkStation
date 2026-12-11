@@ -17,6 +17,7 @@ import { usePinned } from "../components/Pins";
 import HoverCard from "../components/HoverCard";
 import { TopicDetail } from "./TopicsPage";
 import { LOCALE } from "../lib/locale";
+import { DueNow, ScheduledList, useScheduleLists } from "../components/ScheduledLists";
 
 type Selection = ReturnType<typeof useSelection>;
 
@@ -219,6 +220,7 @@ const SECTIONS = [
   { id: "waiting", label: "Waiting on others", zone: "left", start: true },
   { id: "recent", label: "Last 24 hours", zone: "left", start: true },
   { id: "timeline", label: "Day's timeline", zone: "right" },
+  { id: "scheduled", label: "Scheduled", zone: "right" },
 ] as const;
 type SectionId = (typeof SECTIONS)[number]["id"];
 type Zone = "top" | "left" | "right";
@@ -392,6 +394,7 @@ export default function TodayPage() {
   const { data: pinned } = usePinned(60000);
   const { version } = useDrawer();
   const { data, error, reload } = useApi<Today>("/api/today", 60000);
+  const { data: lists } = useScheduleLists();
   const all = data ? [...data.needs_me, ...data.waiting_on_others, ...data.recent] : [];
   const sel = useSelection([...new Set(all.map((t) => t.key))]);
   const layout = useLayout();
@@ -562,6 +565,7 @@ export default function TodayPage() {
         compact={layout.zone("recent") === "right"}
       />
     ),
+    scheduled: lists?.upcoming.length ? <ScheduledList items={lists.upcoming} /> : null,
   };
 
   const timeline = (
@@ -640,7 +644,7 @@ export default function TodayPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold">
+          <h1 id="today-h" tabIndex={-1} className="text-2xl font-bold outline-none">
             {greeting()}
             {status?.me?.given ? `, ${status.me.given}` : ""}
           </h1>
@@ -661,6 +665,8 @@ export default function TodayPage() {
       {customising && <Customise layout={layout} onClose={() => setCustomising(false)} />}
       <OrganisationCheck />
       {summary && <DaySummary key={summary} kind={summary} agenda={data.agenda} onClose={() => setSummary(null)} />}
+      {/* Reminders whose time has come go above everything else, until they're dealt with. */}
+      {lists && lists.due.length > 0 && <DueNow lists={lists} />}
 
       {col(top)}
       {/* Two columns when both have something; a short right column stays in view while scrolling. */}

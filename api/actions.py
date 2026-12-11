@@ -39,7 +39,8 @@ def entries_out(s: Session, entries: list[ActionLog]) -> list[dict]:
     ids = [e.id for e in entries]
     undone_by = {}
     if ids:
-        for u in (s.query(ActionLog).filter(ActionLog.about_id.in_(ids), ActionLog.action == "undone")
+        # A block taken off the calendar later (Delete block, "unbooked") is as done with as one undone.
+        for u in (s.query(ActionLog).filter(ActionLog.about_id.in_(ids), ActionLog.action.in_(("undone", "unbooked")))
                   .order_by(ActionLog.id)):
             undone_by[u.about_id] = u.id
     out = []

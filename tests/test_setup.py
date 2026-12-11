@@ -28,7 +28,12 @@ def c(monkeypatch):
                                            "work_start_hour": 8, "work_end_hour": 18, "work_days": [0, 1, 2, 3, 4],
                                            "english": "Australian English", "auto_update": True, "done_check": "balanced",
                                            "email_drafts": False, "teams_post": False, "telemetry": True,
-                                           "collect_interval_minutes": 15})
+                                           "collect_interval_minutes": 15, "schedule_suggested_dates": True,
+                                           "schedule_time_estimates": True, "schedule_reminder_notifications": True,
+                                           "schedule_reminder_time": "09:00", "schedule_calendar_blocks": False,
+                                           "schedule_other_availability": True, "schedule_block_title_detail": False,
+                                           "schedule_block_details": False, "schedule_block_minutes": 30,
+                                           "schedule_block_horizon_days": 14})
     for f in appconfig.FIELDS:
         monkeypatch.setattr(settings, f, appconfig.ENV[f])
     monkeypatch.setattr(az, "state", {"signin": "done", "account": {"oid": "me-oid", "tid": "t-id", "name": "Pat"},

@@ -9,8 +9,9 @@ goes, and the one thing it sends to its author. It applies to WorkStation as rel
 - Everything WorkStation collects is stored **on your PC**, in a database only your PC can reach.
 - It reads your Microsoft 365 work **as you**, through a Logic App in **your own** Azure subscription, and analyses it
   with an AI model in **your own** subscription. Neither keeps what passes through.
-- It can't change anything in Microsoft 365, apart from two things you turn on yourself and use by clicking: saving an
-  email draft, and posting a Teams reply you've read.
+- It can't change anything in Microsoft 365, apart from three things you turn on yourself and use by clicking: saving
+  an email draft, posting a Teams reply you've read, and booking a block of time on your own calendar with no one
+  invited (and taking it off again).
 - Once a day it sends its author **usage counts and a random installation ID**, never names or content. The ID links
   reports across days and survives updates. Reporting is on unless you turn it off in **Settings → Privacy**.
 
@@ -41,9 +42,14 @@ the data folder in place: delete it to remove everything.
   your own sign-in. It stores no content; its run history inputs and outputs are secured.
 - **Your AI model** (Azure AI Foundry, your subscription) receives text from your conversations, files and
   questions, to summarise them, find what's asked of you, answer Ask and write drafts.
-- **Microsoft 365** only receives what you ask for: an email draft saved to Outlook Drafts, or a Teams reply you
-  posted (and its Undo). Both are off until you turn them on in Settings, and only happen when you click. WorkStation
-  never sends email.
+- **Microsoft 365** only receives what you ask for: an email draft saved to Outlook Drafts, a Teams reply you
+  posted (and its Undo), or a block of time booked on your own calendar with no one invited (and its Undo or
+  deletion). Each is off until you turn it on in Settings, and only happens when you click. WorkStation never sends
+  email or invitations.
+- **Colleagues' free/busy:** while you choose a time for Block time, WorkStation reads whether the colleagues you've
+  picked are free, busy or away (Microsoft 365's free/busy, the status only). It's kept in memory for two minutes and
+  never stored or logged; people outside your organisation aren't looked up. Turn it off in Settings → Scheduling.
+- **Reminders** you set stay in WorkStation's database on this PC; nothing about them leaves it.
 - **GitHub** (github.com) serves the latest release's latest.json once a day, and a new version's files when you
   update: ordinary downloads that send nothing about you.
 - **GitHub** (api.github.com) gets one request for your Copilot quota per collection, only if you add a GitHub token

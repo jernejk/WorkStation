@@ -88,6 +88,15 @@ admin consent or IT involvement is needed. Analysis uses an Azure AI Foundry mod
 - **Teams replies:** **↩ Reply** on a Teams item in Asked of me (or **Reply in Teams** on a chat) has your AI model
   write your next message in that chat for you to edit. **Copy** it into Teams, or, with **Teams replies** turned on in
   Settings, **Post** it from WorkStation, to that chat only, with **Undo** for 10 minutes.
+- **Schedule:** **⏰ Schedule** on a conversation, or on an item in Asked of me, offers two things.
+  - **Remind me** brings it back on a day you pick, with a Windows notification and in **Due now** on Today. It
+    suggests when from the conversation's own words ("after the holidays" said in December is your first working
+    day of January, marked as assumed), found by the same analysis that finds what's asked of you: no extra AI call.
+    Until then the conversation leaves Today's lists, unless someone writes again. Nothing goes to Microsoft 365.
+  - **Block time** finds three free slots in your working hours from your calendar, sized by the analysis's rough
+    estimate (15 minutes to 2 hours), and can show whether the colleague involved is free in each. **Copy proposal**
+    copies a time to suggest; with **Book blocks on my Outlook calendar** turned on in Settings → Scheduling, **Book**
+    puts one Busy "Focus time" event on your own calendar, with no one invited, and **Undo** takes it off for 10 minutes.
 - **People:** who you deal with, which channel they actually use to reach you, and on what.
 - **Ask:** chat with WorkStation. It answers from your local conversations, clients, topics and
   calendar first, and searches Microsoft 365 live (Copilot, Teams, mail) when it needs to. Progress
@@ -138,6 +147,13 @@ admin consent or IT involvement is needed. Analysis uses an Azure AI Foundry mod
   `saw/data/station_facts.txt`. The version they had is the one the installer replaced (it leaves
   `upgraded-from.txt` in the data folder), then WorkStation's own record. Fresh installs see nothing.
 - Collection runs at your saved interval while the machine is on (15 minutes by default), and catches up after time away. **Settings → WorkStation → Collection → Refresh every** offers 15 minutes, 30 minutes, 1 hour, 2 hours or 4 hours, with **Save**. The saved value overrides `SAW_COLLECT_INTERVAL_MINUTES` without a restart; unsaved installations retain their environment default. The worker picks up changes within a minute when idle, finishes an active run normally and schedules from the last run's request time. **Run now** stays immediate. Individual source throttles, background history fetching and daily update checks are unchanged; a long collection interval can also delay a source whose own throttle has elapsed.
+- **AI model costs:** work nobody is waiting for (reading conversations, the follow-up check, learning about you and
+  topic suggestions, during a collection run) is sent on Azure's **Flex** tier, which costs half as much for the same
+  model and answers a little later when Azure is busy. If Flex is busy, takes over 10 minutes, or isn't offered for the
+  model, the same request goes again on the default tier. Anything you click (Ask, drafts, Prep me, Start my day, Check
+  what I've done, Find topics now, Learn now) stays on the default tier. `SAW_LLM_FLEX=false` turns Flex off.
+  Calls and tokens are counted per task and day (`saw/llm_usage.py`; counts only, kept 14 days in `sync_state`
+  `llm.usage`, never sent anywhere), shown by `GET /api/llm/usage` and `scripts/collect-diagnostics.ps1`.
 
 ## Does it run all the time?
 
@@ -145,6 +161,11 @@ No service is installed. WorkStation is an ordinary app in the tray: while it ru
 (it calls your Logic App, which relays to Microsoft 365). Closing its window leaves it running; **Quit** in the
 tray stops it. **Start when I sign in** (in the tray menu, or ticked in the installer) starts it quietly at
 sign-in. When it isn't running, nothing is collected and the Logic App does nothing; it has no schedule of its own.
+
+When collection stops working while it runs (most often because the Logic App's Microsoft 365 connections need signing
+in again, after a password change), a red banner at the top of every page says since when and how to fix it, with
+**Check again**, and the tray says so once (`saw/connection_health.py`: two sign-in failures in a row, or three other
+failures with nothing working for an hour).
 
 ## Upgrade, uninstall, where things are
 
@@ -186,7 +207,7 @@ in Settings within a minute.
   reset date, per-day credits, tenant ID) to WorkStation on this machine (`127.0.0.1`, port 8015). Its only calls to Microsoft are the
   two read-only usage requests Cowork's own Usage details makes, from inside the page; the request
   headers never leave the page and it reads no content.
-- WorkStation is read-only in Microsoft 365, with two exceptions you turn on yourself: the proxy client refuses any tool
+- WorkStation is read-only in Microsoft 365, with three exceptions you turn on yourself: the proxy client refuses any tool
   that sends, creates, changes or deletes (`saw/mcp.py`), whatever a connector offers, and REST connectors are always
   GET. The exceptions, each off by default in Settings and only on your click:
   - **Email drafts:** **Save to Outlook Drafts** on an email WorkStation wrote for you creates that draft through the
@@ -195,6 +216,12 @@ in Settings within a minute.
     as you, in the chat it answers, and nowhere else (`McpClient.post_chat`, which builds its own arguments: no
     mentions, cards or attachments). **Undo** deletes it again for 10 minutes (`unpost_chat`, only a message
     WorkStation posted). Nothing is ever posted by itself.
+  - **Calendar blocks:** **Book** on a free slot WorkStation found creates one event on your own calendar through the
+    Work IQ Calendar connector: no attendees, no online meeting, "Focus time" unless you ask for more
+    (`McpClient.block_event`, which builds its own arguments). **Undo** (10 minutes) and **Delete block** take it off
+    again (`unblock_event`), only while no one has been added and it hasn't been changed in Outlook. The connector
+    can't mark it private, so its title is plain by default. Tool names are read from the connector (`tools/list`);
+    if it has no calendar tools, booking says so.
 
   Each one is listed in Done for you.
 - Browser history is read only for the Edge profiles you tick (read in place), and stays in the

@@ -10,6 +10,7 @@ import { helpFor } from "../lib/help";
 import { useUsage } from "../lib/usage";
 import WhatsNew from "./WhatsNew";
 import { UpdateNote } from "./UpdateNow";
+import CollectionWarning from "./CollectionWarning";
 
 function navClass({ isActive }: { isActive: boolean }): string {
   return [
@@ -93,7 +94,7 @@ function Section({ children }: { children: ReactNode }) {
 }
 
 export default function Layout({ children }: { children: ReactNode }) {
-  const { data: status } = useApi<StatusInfo>("/api/status", 30000);
+  const { data: status, reload: reloadStatus } = useApi<StatusInfo>("/api/status", 30000);
   const { data: pinned } = usePinned(120000);
   const run = status?.active_run;
   const last = status?.last_run;
@@ -207,7 +208,7 @@ export default function Layout({ children }: { children: ReactNode }) {
                     last.status === "ok" ? "bg-emerald-500" : last.status === "partial" ? "bg-amber-500" : "bg-red-500"
                   }`}
                 />
-                Last run {ago(last.finished_at)}
+                Last run {last.status === "error" ? "failed" : ""} {ago(last.finished_at)}
               </span>
             ) : (
               "No runs yet"
@@ -216,6 +217,7 @@ export default function Layout({ children }: { children: ReactNode }) {
         </div>
       </aside>
       <main className="min-w-0 flex-1 overflow-auto">
+        {status?.collection && <CollectionWarning h={status.collection} onChecked={reloadStatus} />}
         <PageHelp />
         <div className="mx-auto w-full max-w-[1600px] px-8 py-8">{children}</div>
       </main>

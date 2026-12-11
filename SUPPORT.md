@@ -9,6 +9,7 @@ welcome.
 - **Something's broken:** [open a bug report](https://github.com/loryanstrant/WorkStation/issues/new/choose). Say
   which version (**About**) and what you saw.
 - **An idea:** [suggest a feature](https://github.com/loryanstrant/WorkStation/issues/new/choose).
+- **A change of your own:** see [CONTRIBUTING.md](CONTRIBUTING.md).
 - **A security problem:** don't open an issue; follow [SECURITY.md](SECURITY.md).
 
 ## Diagnostics

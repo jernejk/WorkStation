@@ -19,9 +19,11 @@ installer is built from the public source for that version.
 1. On Gitea, merge a PR that sets the version in `saw/__init__.py` and gives it a numbered section in
    `CHANGELOG.md` (with its highlights in `saw/data/whats_new.md`). In the same PR, for a release with something
    to see:
-   - **Pictures for the release page**: `docs/releases/<version>.md`, a short "In pictures" section of demo-data
-     screenshots under `docs/screenshots/`. The Release workflow adds it after the changelog notes and points its
-     images at the tag, so they show on GitHub. Leave it out and the page has the notes alone.
+   - **Pictures for the release page**: `docs/releases/<version>.md`. Each `### <title>` names a changelog item by
+     its bold title, and the demo-data screenshots under it (relative paths, usually in `docs/images/`) go straight
+     under that item on the GitHub release page, shown small and linked full size. Anything before the first heading,
+     such as the video's address, goes at the top. A title that isn't in the changelog stops the release. Leave the
+     file out and the page has the notes alone.
    - **A short video**: record the demo world with `scripts/demo/record.py <version>` (add a scenes function for the
      version first), which writes `frontend/public/whats-new/<version>.webm` (keep it under 4 MB). Add
      `Video: <version>.webm` under the version's heading in `saw/data/whats_new.md`: What's new plays it after the
@@ -45,7 +47,10 @@ installer is built from the public source for that version.
    ```
 
    After you confirm, it pushes the commit and the tag `v<version>` to GitHub together, and tags the same commit on
-   Gitea.
+   Gitea. It also settles GitHub's side of the release (`desktop/github_refs.py`), and `-WhatIf` lists all of it first:
+   - every `Closes GH#n` in a commit since the last release closes GitHub #n: an issue through the release commit's
+     own `Closes #n`, and a pull request (brought in by `import-github-pr.ps1`) closed with a thank-you after the push;
+   - the people behind imported pull requests are `Co-authored-by` on the release commit, which credits them.
 4. The tag starts the **Release** workflow (`.github/workflows/release.yml`). It builds the app on Windows, signs
    and verifies the app, regenerates the manifest, builds the installer from the signed app, and signs and verifies
    the installer. Only then it runs `desktop/release.py pack` against the last published release's `manifest.json` and
@@ -61,6 +66,25 @@ installer is built from the public source for that version.
 
 If the workflow fails, fix the cause and re-run it from the Actions tab: it replaces its own draft, never a
 published release. Fixing the source itself means a new version.
+
+## Issues and pull requests from other people
+
+They arrive on GitHub, which gets nothing but release commits, so nothing is ever merged there.
+
+- **Issues** are tracked on GitHub only. A commit that fixes one says `Closes GH#n`, and the release closes it.
+- **Pull requests** are brought into Gitea for review:
+
+  ```powershell
+  .\desktop\import-github-pr.ps1 30 -WhatIf   # apply and commit it locally, and list what it changes
+  .\desktop\import-github-pr.ps1 30          # push github/pr-30, open the Gitea PR, thank them on GitHub
+  ```
+
+  It applies the pull request's changes to Gitea's `main` as one commit authored by the contributor, with
+  `Closes GH#30` and an `Imported-from:` line, and warns about changes to workflows, scripts, the installer and
+  dependencies. If they don't apply cleanly, it leaves a worktree to finish by hand. Merge it on Gitea like any other
+  PR; the release closes GitHub #30 and credits them.
+- The **Tests** workflow (`.github/workflows/test.yml`) runs on every GitHub pull request and on each release commit.
+  Fork pull requests get a read-only token and no secrets.
 
 ## The bridge release
 
@@ -90,7 +114,7 @@ digests and `http://timestamp.acs.microsoft.com` (Microsoft's documented RFC 316
 
 1. Create a dedicated user-assigned Azure managed identity for release signing, without a client secret. In its
    federated credentials, use issuer `https://token.actions.githubusercontent.com`, audience `api://AzureADTokenExchange`,
-   and exact subject `repo:loryanstrant/WorkStation:environment:azure-signing`.
+   and exact subject `repo:loryanstrant@51473494/WorkStation@1479854284:environment:azure-signing`. GitHub sends this immutable form, with the owner's and repository's IDs (`GET /repos/loryanstrant/WorkStation/actions/oidc/customization/sub` shows the prefix); the older `repo:loryanstrant/WorkStation:…` form fails with AADSTS700213.
 2. Give that identity **Artifact Signing Certificate Profile Signer** on the **WorkStation certificate profile only**.
    Do not give subscription Contributor or account-wide signing access. Azure login uses `allow-no-subscriptions`
    because signing uses the profile data endpoint, not subscription management. No subscription ID is required in YAML.

@@ -173,7 +173,9 @@ function Picker({
       on: tagged.has(t.id),
     })),
     ...cls.map((c) => ({ key: `c${c.id}`, label: `${c.name} (client only)`, pick: { kind: "client", id: c.id } as TopicPick, on: !current.projectId && c.id === current.clientId })),
-    ...(hit("no client or topic none") ? [{ key: "none", label: "No client or topic", pick: { kind: "none" } as TopicPick }] : []),
+    ...(hit("no client or topic none")
+      ? [{ key: "none", label: "No client or topic", hint: themes?.length ? "and no themes" : undefined, pick: { kind: "none" } as TopicPick }]
+      : []),
     ...(locked ? [{ key: "auto", label: "↺ Let WorkStation decide", pick: { kind: "auto" } as TopicPick }] : []),
   ];
   // #112: a name that isn't a topic yet can be made one here, for this row's client if it has one.

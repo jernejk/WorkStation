@@ -278,3 +278,39 @@ def test_file_restoration_keeps_automatic_topic_and_client_consistent(c):
     with SessionLocal() as s:
         f = s.get(File, FID)
         assert (f.project_id, f.client_id, f.topic_locked) == (20, 2, False)
+
+
+def test_no_client_or_topic_takes_the_themes_off_too_and_they_stay_off(c):
+    """#6: choosing No client or topic clears themes as well, and matching doesn't put them back."""
+    r = c.patch(f"/api/threads/{KEY}", json={"clear_project": True, "clear_client": True, "clear_themes": True})
+    assert r.status_code == 200, r.text
+    assert (r.json()["project_id"], r.json()["client_id"], r.json()["themes"]) == (None, None, [])
+    with SessionLocal() as s:
+        reassign_all(s)
+        rebuild_threads(s, {KEY})
+        s.commit()
+        t = s.get(Thread, KEY)
+        assert (t.project_id, t.client_id, t.theme_ids) == (None, None, [])
+        assert t.meta["themes"]["remove"] == [30, 31]
+    # Ticking a theme again afterwards still works.
+    assert c.patch(f"/api/threads/{KEY}", json={"add_theme_id": 31}).json()["themes"] == [{"id": 31, "name": "Planning"}]
+
+
+def test_no_client_or_topic_clears_a_copilot_sessions_themes(c):
+    from saw import copilot_sessions
+    from saw.models import CopilotSession
+
+    with SessionLocal() as s:
+        r = CopilotSession(id="chat:fictional", kind="chat", title="Alpha insights planning", started_at=NOW,
+                           updated_at=NOW, meta={})
+        s.add(r)
+        copilot_sessions.tag(s, [r])
+        s.commit()
+        assert r.theme_ids == [30, 31]
+    out = c.patch("/api/copilot-sessions/chat:fictional", json={"clear_project": True, "clear_client": True,
+                                                               "clear_themes": True})
+    assert out.status_code == 200, out.text
+    with SessionLocal() as s:
+        r = s.get(CopilotSession, "chat:fictional")
+        copilot_sessions.tag(s, [r])
+        assert (r.project_id, r.client_id, r.theme_ids) == (None, None, [])

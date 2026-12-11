@@ -31,6 +31,7 @@ from datetime import datetime, timedelta, timezone
 
 from sqlalchemy.orm import Session
 
+from . import llm_usage
 from .actions import ActionError, ActionLog, record
 from .config import settings
 from .db import SessionLocal
@@ -390,7 +391,8 @@ def _run(s: Session, now: datetime | None = None) -> dict:
     else:
         rows = _touched(s, q.all(), since, now)
     set_state(s, RUN_KEY, now.isoformat())
-    out = check(s, rows, now)["stats"]
+    with llm_usage.task("followup_check", background=True):
+        out = check(s, rows, now)["stats"]
     if out["checked"] or out["waiting"]:
         log.info("follow-up check: %s", out)
     return {f"followup_check_{k}": v for k, v in out.items()}
@@ -487,8 +489,9 @@ def _check_now(now: datetime | None = None) -> None:
             s.commit()
             if settings.llm_enabled:
                 _job.update(step="checking")
-                res = check(s, listed.all(), now, after=timedelta(0),
-                            progress=lambda done, total: _job.update(done=done, total=total))
+                with llm_usage.task("followup_check"):
+                    res = check(s, listed.all(), now, after=timedelta(0),
+                                progress=lambda done, total: _job.update(done=done, total=total))
                 s.commit()
                 out.update({k: res["stats"][k] for k in ("checked", "proposed", "duplicates", "waiting", "failed")})
                 out["error"] = res["error"]

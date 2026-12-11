@@ -806,6 +806,8 @@ def _text(resp: dict) -> str:
 
 def call_model(input_items: list[dict]) -> dict:
     """One Responses API round. Monkeypatched in tests."""
+    from . import llm_usage
+
     body = {
         "model": settings.llm_model,
         "input": input_items,
@@ -814,8 +816,14 @@ def call_model(input_items: list[dict]) -> dict:
     }
     if settings.llm_reasoning_effort:
         body["reasoning"] = {"effort": settings.llm_reasoning_effort}
-    with httpx.Client(timeout=120) as http:
-        return _post(http, body)
+    try:
+        with httpx.Client(timeout=120) as http:
+            resp = _post(http, body)
+    except Exception:
+        llm_usage.record("ask", None, failed=True)
+        raise
+    llm_usage.record("ask", resp.get("usage"))
+    return resp
 
 
 def run_agent(
@@ -878,9 +886,11 @@ Respond with JSON only: {"title": "..."}"""
 
 
 def _name_model(system: str, user: str) -> dict:
+    from . import llm_usage
     from .analyse import complete_json
 
-    return complete_json(system, user)
+    with llm_usage.task("ask_title"):
+        return complete_json(system, user)
 
 
 def _clean_title(raw) -> str:

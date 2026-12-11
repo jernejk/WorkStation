@@ -13,6 +13,10 @@
        the images and other binary files that are new or changed, since neither check can read them.
     4. Asks, then pushes the commit and the tag v<version> together (the tag says "full: true" with -Full, for a
        version that needs the installer rather than Update now), and tags the same commit on Gitea.
+  It also settles GitHub's side of the release (desktop/github_refs.py): every "Closes GH#n" in a commit since the last
+  release closes GitHub #n (an issue through the commit's own "Closes #n"; a pull request brought in by
+  import-github-pr.ps1 is closed with a thank-you after the push), and the people behind imported pull requests are
+  credited as co-authors of the commit. -WhatIf lists all of it.
   The workflow then builds the installer and Update now's packs and leaves a draft release: publish it on GitHub and
   every WorkStation sees it within a day. Pushing a workflow file needs the "workflow" scope:
   gh auth refresh -h github.com -s workflow
@@ -34,9 +38,11 @@ param(
 $ErrorActionPreference = "Stop"
 $Repo = Split-Path -Parent $PSScriptRoot
 
-function Invoke-Git([string]$Dir) {
-    $out = & git -C $Dir -c core.autocrlf=false @args
-    if ($LASTEXITCODE) { throw "git $($args -join ' ') failed in $Dir" }
+# No named parameters, so git's own flags (-d, -D) can't be taken for one of this function's.
+function Invoke-Git {
+    $dir, $rest = $args[0], @($args | Select-Object -Skip 1)
+    $out = & git -C $dir -c core.autocrlf=false @rest
+    if ($LASTEXITCODE) { throw "git $($rest -join ' ') failed in $dir" }
     $out
 }
 
@@ -80,6 +86,40 @@ if (-not $Gitleaks) { throw "gitleaks isn't installed: winget install Gitleaks.G
 & $Gitleaks dir $snap --no-banner --redact
 if ($LASTEXITCODE) { throw "gitleaks found something that looks like a secret; nothing was published." }
 
+# What this release closes on GitHub, and who it credits: "Closes GH#n" in the commits since the last release, and
+# the people behind pull requests import-github-pr.ps1 brought in.
+if (-not (Get-Command gh -ErrorAction SilentlyContinue)) { throw "The GitHub CLI (gh) isn't installed: winget install GitHub.cli" }
+$slug = [regex]::Match($GitHub, 'github\.com[/:](.+?)(\.git)?$').Groups[1].Value
+$refsPy = Join-Path $PSScriptRoot "github_refs.py"
+$previous = & git -C $Repo describe --tags --abbrev=0 --match "v[0-9]*" "$commit^" 2>$null
+$global:LASTEXITCODE = 0
+$issues, $prs, $openPrs, $coauthors = @(), @(), @(), @()
+if ($previous) {
+    $refs = (& $py @pyArgs $refsPy scan $previous $commit --repo $Repo) | ConvertFrom-Json
+    if ($LASTEXITCODE) { throw "Couldn't read the commits since $previous." }
+    $coauthors = @($refs.coauthors)
+    foreach ($n in @($refs.closes)) {
+        $info = & gh api "repos/$slug/issues/$n" --jq '{pr: (.pull_request != null), state: .state, title: .title}' 2>$null
+        if ($LASTEXITCODE -or -not $info) {
+            $global:LASTEXITCODE = 0
+            Write-Warning "A commit closes GH#$n, but $slug has no #$n; left out."
+            continue
+        }
+        $i = $info | ConvertFrom-Json
+        if ($i.pr) { $prs += $n; if ($i.state -eq "open") { $openPrs += $n } } else { $issues += $n }
+        Write-Output ("Closes {0} #{1} ({2}): {3}" -f $(if ($i.pr) { "pull request" } else { "issue" }), $n, $i.state, $i.title)
+    }
+    $coauthors | ForEach-Object { Write-Output "Credits $_" }
+    if (-not $refs.closes.Count) { Write-Output "No commit since $previous says Closes GH#n, so nothing on GitHub is closed." }
+}
+$messageFile = Join-Path $Cache "commit-message.txt"
+$msgArgs = @("message", $version, "--out", $messageFile)
+if ($issues) { $msgArgs += @("--issues") + $issues }
+if ($prs) { $msgArgs += @("--prs") + $prs }
+if ($coauthors) { $msgArgs += @("--coauthors") + $coauthors }
+& $py @pyArgs $refsPy @msgArgs
+if ($LASTEXITCODE) { throw "Couldn't write the commit message." }
+
 # 3. Into the GitHub clone, as the next commit on main.
 $clone = Join-Path $Cache "github"
 if (-not (Test-Path (Join-Path $clone ".git"))) { & git clone -q $GitHub $clone; if ($LASTEXITCODE) { throw "Couldn't clone $GitHub" } }
@@ -111,7 +151,7 @@ if ($binaries) {
 # 4. Commit, tag and push together; then tag Gitea.
 $target = "$GitHub, main and $tag" + $(if ($Full) { " (needs the installer)" } else { "" })
 if (-not $PSCmdlet.ShouldProcess($target, "Push WorkStation $version")) { return }
-Invoke-Git $clone commit -q -m "WorkStation $version" | Out-Null
+Invoke-Git $clone commit -q -F $messageFile | Out-Null
 $tagNotes = @("-m", "WorkStation $version")
 if ($Full) { $tagNotes += @("-m", "full: true") }
 Invoke-Git $clone tag -a $tag @tagNotes | Out-Null
@@ -123,6 +163,10 @@ if ($LASTEXITCODE) {
 if (-not $giteaTag) {
     Invoke-Git $Repo tag -a $tag $commit -m "WorkStation $version" | Out-Null
     Invoke-Git $Repo push -q origin $tag | Out-Null
+}
+foreach ($n in $openPrs) {
+    & gh pr close $n -R $slug --comment "This is in WorkStation $version, which will be published shortly, and you're credited as a co-author of its release commit. Thank you!"
+    if ($LASTEXITCODE) { Write-Warning "Couldn't close pull request #$n; close it by hand."; $global:LASTEXITCODE = 0 }
 }
 Write-Output "Pushed $tag. The release workflow is building it: https://github.com/loryanstrant/WorkStation/actions"
 Write-Output "When it's done, publish the draft release: https://github.com/loryanstrant/WorkStation/releases"

@@ -1,7 +1,7 @@
 """Settings changed in the app (Settings, or the first-run setup) over .env: the proxy URL, the GitHub token, the
 Edge profiles, my working hours, the English the AI writes in, whether updates install by themselves, how keen the
-done-check is, whether email drafts are saved in Outlook, whether Teams replies can be posted and whether the daily
-usage summary is sent, and the automatic collection interval. Like
+done-check is, whether email drafts are saved in Outlook, whether Teams replies can be posted, whether the daily
+usage summary is sent, the automatic collection interval, and Scheduling (reminders and calendar blocks). Like
 ``llmconfig``: .env gives the defaults, saved values win, ``load`` puts the effective values on
 ``settings``. The proxy URL and token are secrets (``saw.secret``) and never go back to the browser.
 """
@@ -22,11 +22,17 @@ log = logging.getLogger(__name__)
 KEY = "app.config"
 SECRETS = ("proxy_url", "github_token")
 HOURS = ("work_start_hour", "work_end_hour", "work_days")
-FIELDS = (*SECRETS, "browser_profiles", *HOURS, "english", "auto_update", "done_check", "email_drafts", "teams_post", "telemetry", "collect_interval_minutes")
+SCHEDULE_SWITCHES = ("schedule_suggested_dates", "schedule_time_estimates", "schedule_reminder_notifications",
+                     "schedule_calendar_blocks", "schedule_other_availability", "schedule_block_title_detail",
+                     "schedule_block_details")
+SCHEDULE = (*SCHEDULE_SWITCHES, "schedule_reminder_time", "schedule_block_minutes", "schedule_block_horizon_days")
+FIELDS = (*SECRETS, "browser_profiles", *HOURS, "english", "auto_update", "done_check", "email_drafts", "teams_post", "telemetry", "collect_interval_minutes", *SCHEDULE)
 ENV = {f: getattr(settings, f) for f in FIELDS}
 ENGLISHES = sorted({*ENGLISH.values(), "British English"})
 DONE_CHECKS = ("cautious", "balanced", "keen")  # saw/followup_check.py LEVELS
 COLLECT_INTERVALS = (15, 30, 60, 120, 240)
+BLOCK_MINUTES = (15, 30, 45, 60, 90, 120)  # saw/schedule.py LENGTHS
+HORIZONS = (3, 5, 7, 10, 14)  # days ahead to look for a slot
 
 
 def _installer_off() -> bool:
@@ -98,6 +104,11 @@ def view(s: Session) -> dict:
         "telemetry": bool(values["telemetry"]),
         "collect_interval_minutes": values["collect_interval_minutes"],
         "collect_interval_options": list(COLLECT_INTERVALS),
+        "schedule": {**{f.removeprefix("schedule_"): bool(values[f]) for f in SCHEDULE_SWITCHES},
+                     "reminder_time": values["schedule_reminder_time"], "block_minutes": values["schedule_block_minutes"],
+                     "block_horizon_days": values["schedule_block_horizon_days"],
+                     "block_minutes_options": list(BLOCK_MINUTES), "horizon_options": list(HORIZONS),
+                     "calendar_days": settings.calendar_future_days},
         "sources": sources,
         "encrypted": secret.encrypted(),
     }
@@ -153,8 +164,26 @@ def save(s: Session, **changes) -> dict:
             v = [p for p in dict.fromkeys(str(x).strip() for x in v) if p and "/" not in p and "\\" not in p and ".." not in p][:10]
             saved[f] = v
             continue
-        if f in ("auto_update", "email_drafts", "teams_post", "telemetry"):
+        if f in ("auto_update", "email_drafts", "teams_post", "telemetry", *SCHEDULE_SWITCHES):
             saved[f] = bool(v)
+            if f == "schedule_calendar_blocks" and v:
+                # Turning booking on again is asking to try again, after the connector refused a block (saw/schedule.py).
+                set_state(s, "schedule.block_unsupported", None)
+            continue
+        if f == "schedule_reminder_time":
+            if not isinstance(v, str) or not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", v.strip()):
+                raise ValueError("Give the reminder time as hours and minutes, like 09:00.")
+            saved[f] = v.strip()
+            continue
+        if f == "schedule_block_minutes":
+            if type(v) is not int or v not in BLOCK_MINUTES:
+                raise ValueError(f"A block can be {', '.join(map(str, BLOCK_MINUTES))} minutes.")
+            saved[f] = v
+            continue
+        if f == "schedule_block_horizon_days":
+            if type(v) is not int or v not in HORIZONS:
+                raise ValueError(f"Look ahead {', '.join(map(str, HORIZONS))} days.")
+            saved[f] = v
             continue
         if f == "done_check":
             if v not in DONE_CHECKS:

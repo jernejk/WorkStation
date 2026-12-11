@@ -116,6 +116,24 @@ and posting are off until you turn them on, and nothing is ever sent by itself.
 </details>
 
 <details>
+<summary><b>Schedule: remind me later, or block the time to do it</b></summary>
+
+**⏰ Schedule** on a conversation, or on an item in Asked of me. **Remind me** brings it back on the day you choose,
+with a Windows notification and in **Due now** on Today; it suggests the day from the conversation's own words ("let's
+grab a coffee after the holidays" becomes your first working day of January), and nothing goes to Microsoft 365.
+**Block time** finds free slots in your working hours, sized by a rough estimate, and shows whether the colleague
+involved is free. **Copy proposal** copies a time to suggest; with booking turned on in Settings → Scheduling, **Book**
+puts one Busy "Focus time" event on your own calendar, with no one invited, and Undo for 10 minutes.
+
+*The problem it solves:* "let's catch up after the holidays" and "can you look at this before Friday" are easy to agree
+to and easy to lose: there's no date to remind you, and no time set aside to do it.
+
+<img src="docs/images/features/schedule-remind.png" alt="Remind me, with a date suggested from the conversation" width="600">
+
+<img src="docs/images/features/schedule-block.png" alt="Block time, with free slots and a colleague's availability" width="900">
+</details>
+
+<details>
 <summary><b>Clients and topics, not inboxes</b></summary>
 
 Work is organised by client (who it's for) and topic (what it's about): engagements, opportunities, events, internal
@@ -320,6 +338,7 @@ links reports across days and survives updates. You can turn reporting off in Se
 | [Privacy](PRIVACY.md) | What's stored, what leaves your PC, and the usage summary |
 | [Building and developing](docs/development.md) | Building the app and installer, and the demo data |
 | [Releasing](docs/releasing.md) | How a version gets from source to a release |
+| [Contributing](CONTRIBUTING.md) | Issues, pull requests and how they reach a release |
 | [Changelog](CHANGELOG.md) and [Roadmap](ROADMAP.md) | What's changed, and what's next |
 
 ## Help and feedback
@@ -328,8 +347,8 @@ WorkStation is a personal project, shared as is and not covered by any support a
 ideas are welcome as [issues](https://github.com/loryanstrant/WorkStation/issues/new/choose); see
 [SUPPORT.md](SUPPORT.md). For security problems, follow [SECURITY.md](SECURITY.md).
 
-The code here is a snapshot of each release, so pull requests can't be merged as they are. If you'd like to change
-something, describe it in an issue.
+Pull requests are welcome too. The code here is a snapshot of each release, so they aren't merged on GitHub: accepted
+ones go into the next release, and you're credited as a co-author. [CONTRIBUTING.md](CONTRIBUTING.md) explains how.
 
 ## The name
 

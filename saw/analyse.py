@@ -26,7 +26,9 @@ log = logging.getLogger(__name__)
 STATUSES = {"waiting_on_me", "waiting_on_others", "fyi", "done"}
 
 # Bump when the prompt or post-processing changes so older LLM reads get refreshed.
-ANALYSIS_VERSION = 2
+# 3: time estimates on asks and commitments, and the follow-up cue (Schedule, #11).
+ANALYSIS_VERSION = 3
+MINUTES = (15, 30, 45, 60, 90, 120)  # the buckets a time estimate can take
 
 BOILERPLATE = re.compile(
     r"sent to you in error|do not reply|don't reply|unsubscribe|contact (us|the helpdesk)|this is an automated",
@@ -66,6 +68,13 @@ Rules:
 - "copilot" on each ask and commitment: "cowork" if Microsoft 365 Copilot Cowork could do most of it (producing a
   deck, report, document or plan from several sources), "chat" if Copilot Chat could (summarising, drafting a
   reply, reviewing or checking something), or null if it needs {given} (a call, a decision, an approval, a meeting).
+- "minutes" on each ask and my_commitment: roughly how long it would take {given}, one of 15, 30, 45, 60, 90, 120, or
+  null if unclear. "focus": true only if it needs uninterrupted work time (writing, analysis, a deck, a review), false
+  for a quick reply, a call or a nudge.
+- "follow_up": only when the conversation puts something off to a later time without fixing a date ("let's catch up
+  after the holidays", "circle back next month", "ping me Thursday"); otherwise null. "action": what {given} should do
+  then, in a few words. "msg": the ref of the message that says it (m1, m2...). "when": the words that say when, copied
+  exactly. "quote": up to 12 words copied exactly from that message, including "when". Never work out a date yourself.
 - "status": waiting_on_me (someone needs something from {given}), waiting_on_others
   ({given} is waiting on someone), fyi (no action), done (resolved).
 - "importance": 1 (noise) to 5 (urgent / client-critical / blocking others).
@@ -73,9 +82,10 @@ Rules:
 Respond with JSON only:
 {{"summary": "1-3 sentences: what this is about and where it stands",
   "status": "waiting_on_me|waiting_on_others|fyi|done",
-  "asks_of_me": [{{"text": "...", "from": "name", "due": "date or null", "copilot": "chat|cowork|null"}}],
-  "my_commitments": [{{"text": "...", "due": "date or null", "copilot": "chat|cowork|null"}}],
+  "asks_of_me": [{{"text": "...", "from": "name", "due": "date or null", "copilot": "chat|cowork|null", "minutes": 30, "focus": false}}],
+  "my_commitments": [{{"text": "...", "due": "date or null", "copilot": "chat|cowork|null", "minutes": 60, "focus": true}}],
   "their_commitments": [{{"text": "...", "who": "name", "due": "date or null"}}],
+  "follow_up": {{"action": "...", "msg": "m3", "when": "after the holidays", "quote": "..."}},
   "decisions": ["..."],
   "importance": 1}}"""
 
@@ -95,7 +105,10 @@ def analyse_threads(s: Session, me: Me, now: datetime | None = None) -> dict:
             and (t.analysis_source != "llm" or t.analysis_version != ANALYSIS_VERSION)
         )
     ]
-    stats = {"analysed_llm": 0, "analysed_heuristic": 0, "analysis_errors": 0, "analysis_backlog": 0}
+    # Conversations with new messages first; ones that only need reading again for a newer prompt wait their turn, so a
+    # version bump's refresh of the whole window (60 a run) never holds up fresh mail. The sort keeps importance order.
+    pending.sort(key=lambda t: t.analysed_count == t.item_count)
+    stats ={"analysed_llm": 0, "analysed_heuristic": 0, "analysis_errors": 0, "analysis_backlog": 0}
     budget = settings.analyse_per_run
     projects = {p.id: p for p in s.query(Project).all()}
     clients = {c.id: c.name for c in s.query(Client).all()}
@@ -137,7 +150,7 @@ def analyse_threads(s: Session, me: Me, now: datetime | None = None) -> dict:
                 _heuristic(t, items, me)
                 stats["analysis_errors"] += 1
             else:
-                _apply(t, data)
+                _apply(t, data, items)
                 stats["analysed_llm"] += 1
             t.analysed_count, t.analysed_at = len(items), now
             analysed.append(t)
@@ -147,8 +160,12 @@ def analyse_threads(s: Session, me: Me, now: datetime | None = None) -> dict:
 
 
 def _safe_complete(system: str, user: str):
+    from . import llm_usage
+
     try:
-        return complete_json(system, user), None
+        # Runs in a thread pool, which doesn't carry the caller's context: say what this is here.
+        with llm_usage.task("analysis", background=True):
+            return complete_json(system, user), None
     except Exception as e:  # keep going; heuristics as a fallback
         return None, str(e)[:300]
 
@@ -171,16 +188,25 @@ def _heuristic(t: Thread, items: list[Item], me: Me) -> None:
     latest_other = next((i for i in reversed(items) if not i.from_me and i.body), None)
     t.summary = (latest_other.body if latest_other else last.body or "")[:280] or None
     t.asks, t.my_commitments, t.their_commitments, t.decisions = [], [], [], []
+    t.follow_up = None
     t.analysis_source = "heuristic"
 
 
-def _transcript(items: list[Item], me: Me, limit_items: int = 25, per_item: int = 1500) -> str:
+TRANSCRIPT_ITEMS = 25
+
+
+def _refs(items: list[Item], limit_items: int = TRANSCRIPT_ITEMS) -> dict[str, Item]:
+    """m1, m2...: the messages the transcript shows, by the ref the model cites them with."""
+    return {f"m{i}": it for i, it in enumerate(items[-limit_items:], 1)}
+
+
+def _transcript(items: list[Item], me: Me, limit_items: int = TRANSCRIPT_ITEMS, per_item: int = 1500) -> str:
     out = []
-    for it in items[-limit_items:]:
+    for ref, it in _refs(items, limit_items).items():
         who = f"{me.given or 'Me'} (me)" if it.from_me else (it.sender_name or it.sender_email or "Unknown")
         ts = it.ts.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
         body = (it.body or "(no body stored)").strip()[:per_item]
-        out.append(f"[{ts}] {who} via {it.source}:\n{body}")
+        out.append(f"[{ref} · {ts}] {who} via {it.source}:\n{body}")
     return "\n\n".join(out)
 
 
@@ -204,15 +230,18 @@ def _prompt(t: Thread, items: list[Item], me: Me, context: str | None) -> str:
     )
 
 
-def _apply(t: Thread, data: dict) -> None:
+def _apply(t: Thread, data: dict, items: list[Item] | None = None) -> None:
+    """Store the model's read of a conversation. ``items``: the messages it was given, to check its follow-up cue
+    against; without them no cue is kept."""
     status = data.get("status")
     if not t.status_locked and status in STATUSES:
         t.status = status
     t.summary = (data.get("summary") or "")[:1200] or None
-    t.asks = _specific(_list(data.get("asks_of_me")))
-    t.my_commitments = _specific(_list(data.get("my_commitments")))
+    t.asks = _estimated(_specific(_list(data.get("asks_of_me"))))
+    t.my_commitments = _estimated(_specific(_list(data.get("my_commitments"))))
     t.their_commitments = _specific(_list(data.get("their_commitments")))
     t.decisions = _list(data.get("decisions"))
+    t.follow_up = _follow_up(data.get("follow_up"), _refs(items) if items else {})
     try:
         t.importance = max(1, min(5, int(data.get("importance") or 2)))
     except (TypeError, ValueError):
@@ -225,7 +254,59 @@ def _list(v) -> list:
     return v[:12] if isinstance(v, list) else []
 
 
+def _estimated(items: list) -> list:
+    """Keep a time estimate only as one of the buckets, and focus only as true or false."""
+    out = []
+    for a in items:
+        if isinstance(a, dict):
+            a = dict(a)
+            m = a.pop("minutes", None)
+            if isinstance(m, (int, float, str)) and not isinstance(m, bool):
+                try:
+                    m = float(m)
+                except (ValueError, OverflowError):  # OverflowError: an integer too big for a float (10**309)
+                    m = None
+                # Exactly a bucket: not 59.5, not infinity or NaN (which int() can't take).
+                if m is not None and m.is_integer() and int(m) in MINUTES:
+                    a["minutes"] = int(m)
+            if not isinstance(a.get("focus"), bool):
+                a.pop("focus", None)
+        out.append(a)
+    return out
+
+
+def _plain(text: str) -> str:
+    """Lower case, letters and digits only, single spaces: how a quote is matched against its message."""
+    text = (text or "").lower().replace("’", "'").replace("‘", "'")
+    return " ".join(re.findall(r"[\w']+", text))
+
+
+def _follow_up(raw, refs: dict[str, Item]) -> dict | None:
+    """The follow-up cue, if it's grounded: the message it cites exists, the quote is in that message, and the words
+    saying when are in the quote. Anything else is dropped rather than trusted. ``said_at`` comes from the message,
+    never from the model."""
+    if not isinstance(raw, dict):
+        return None
+    item = refs.get(str(raw.get("msg") or "").strip().lower())
+    action, when, quote = (str(raw.get(k) or "").strip() for k in ("action", "when", "quote"))
+    if item is None or not (action and when and quote) or len(quote.split()) > 30:
+        return None
+    # Whole words only: "ee in Bris" isn't a quote of "coffee in Brisbane".
+    q, w = _plain(quote), _plain(when)
+    if not q or not w or f" {q} " not in f" {_plain(item.body or '')} " or f" {w} " not in f" {q} ":
+        return None
+    ts = item.ts if item.ts.tzinfo else item.ts.replace(tzinfo=timezone.utc)
+    return {"action": action[:200], "when": when[:80], "quote": quote[:300], "said_at": ts.isoformat(),
+            "who": None if item.from_me else (item.sender_name or item.sender_email), "from_me": bool(item.from_me),
+            "item_id": item.id}
+
+
 def complete_json(system: str, user: str) -> dict:
+    """One model call that answers JSON. Work nobody is waiting for (``llm_usage.task(..., background=True)``) goes on
+    Azure's Flex tier at half the price, and again on the default tier if Flex is busy, slow or not offered."""
+    from . import llm_usage
+
+    job = llm_usage.current()
     url = settings.llm_base_url.rstrip("/") + "/responses"
     body = {
         "model": settings.llm_model,
@@ -235,19 +316,42 @@ def complete_json(system: str, user: str) -> dict:
     }
     if settings.llm_reasoning_effort:
         body["reasoning"] = {"effort": settings.llm_reasoning_effort}
+    flex = job.background and settings.llm_flex and settings.llm_model not in _NO_FLEX
+    if flex:
+        body["service_tier"] = "flex"
+    fell_back = False
     headers = {"api-key": settings.llm_api_key, "Content-Type": "application/json"}
-    with httpx.Client(timeout=120) as http:
-        for attempt in range(4):
-            r = http.post(url, headers=headers, json=body)
-            if r.status_code == 400 and "reasoning" in r.text and "reasoning" in body:
-                body.pop("reasoning")
-                continue
-            if r.status_code in (429, 500, 502, 503) and attempt < 3:
-                time.sleep(float(r.headers.get("retry-after", 2 ** (attempt + 1))))
-                continue
-            break
-        r.raise_for_status()
-        resp = r.json()
+    try:
+        # Flex can queue a request for minutes when Azure is busy; the default tier answers or fails quickly.
+        with httpx.Client(timeout=FLEX_TIMEOUT if flex else 120) as http:
+            for attempt in range(4):
+                try:
+                    r = http.post(url, headers=headers, json=body)
+                except httpx.TimeoutException:
+                    if not body.pop("service_tier", None):
+                        raise
+                    fell_back = True
+                    continue
+                if r.status_code == 400 and "reasoning" in r.text and "reasoning" in body:
+                    body.pop("reasoning")
+                    continue
+                if body.get("service_tier") and (r.status_code == 429 or (r.status_code == 400 and "service_tier" in r.text)):
+                    if r.status_code == 400:
+                        _NO_FLEX.add(settings.llm_model)  # this model has no Flex: don't ask again
+                    log.info("Flex unavailable for %s (HTTP %s); using the default tier", job.name, r.status_code)
+                    body.pop("service_tier")
+                    fell_back = True
+                    continue
+                if r.status_code in (429, 500, 502, 503) and attempt < 3:
+                    time.sleep(float(r.headers.get("retry-after", 2 ** (attempt + 1))))
+                    continue
+                break
+            r.raise_for_status()
+            resp = r.json()
+    except Exception:
+        llm_usage.record(job.name, None, fell_back=fell_back, failed=True)
+        raise
+    llm_usage.record(job.name, resp.get("usage"), flex=resp.get("service_tier") == "flex", fell_back=fell_back)
     text = resp.get("output_text") or "".join(
         c.get("text", "")
         for o in resp.get("output", [])
@@ -256,3 +360,7 @@ def complete_json(system: str, user: str) -> dict:
         if c.get("type") in ("output_text", "text")
     )
     return json.loads(text)
+
+
+FLEX_TIMEOUT = 600  # seconds; Microsoft suggests allowing up to 15 minutes for a Flex request
+_NO_FLEX: set[str] = set()  # models that said they don't offer Flex, for this process

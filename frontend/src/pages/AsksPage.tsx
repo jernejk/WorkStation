@@ -2,7 +2,7 @@ import { CopilotChip, StartInCopilot, type CopilotTask } from "../components/Cop
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { api, threadPath, topicPatch } from "../api/client";
-import type { AskRef, AsksResponse, FollowupCheckJob, HiddenCounts, ItemState, TaskItem, TidiedRef } from "../api/types";
+import type { AskRef, AsksResponse, FollowupCheckJob, HiddenCounts, ItemState, ScheduleSettings, TaskItem, TidiedRef } from "../api/types";
 import BulkBar, { useSelection } from "../components/BulkBar";
 import EmptyState from "../components/EmptyState";
 import SelectAll from "../components/SelectAll";
@@ -19,6 +19,8 @@ import { LOCALE } from "../lib/locale";
 import { useToast } from "../components/Toast";
 import ReviewProposals, { PROPOSAL_TAG, SUGGESTED, bucket as reviewBucket } from "../components/ReviewProposals";
 import { ReplyChip, TeamsReply } from "../components/TeamsReply";
+import Schedule, { type ScheduleMode } from "../components/Schedule";
+import { minutesLabel } from "../lib/schedule";
 
 type Kind = "asks" | "mine" | "theirs";
 type Selection = ReturnType<typeof useSelection>;
@@ -247,11 +249,26 @@ function Tidied({ rows, onUndone }: { rows: TidiedRef[]; onUndone: () => void })
   );
 }
 
-function AskRow({ a, kind, onClose, onItem, onReview, sel, onChanged }: { a: AskRef; kind: Kind; onClose: (key: string, status: string) => void; onItem: (a: AskRef, state: ItemState) => void; onReview: (a: AskRef) => void; sel: Selection; onChanged: () => void }) {
+/** "~1h focus": the analysis's rough time for an item, muted so it never competes with the item itself. */
+function Estimate({ minutes, focus }: { minutes: number; focus?: boolean | null }) {
+  return (
+    <span
+      className="shrink-0 whitespace-nowrap rounded border border-slate-300 px-1.5 text-[11px] font-medium text-slate-500 dark:border-slate-600 dark:text-slate-400"
+      title={`About ${minutesLabel(minutes, false)}${focus ? " of focused work" : ""}, estimated from the conversation`}
+    >
+      {minutesLabel(minutes)}
+      {focus && <span className="ml-1 text-violet-600 dark:text-violet-300">focus</span>}
+    </span>
+  );
+}
+
+function AskRow({ a, kind, onClose, onItem, onReview, sel, onChanged, estimates }: { a: AskRef; kind: Kind; onClose: (key: string, status: string) => void; onItem: (a: AskRef, state: ItemState) => void; onReview: (a: AskRef) => void; sel: Selection; onChanged: () => void; estimates: boolean }) {
   const { open } = useDrawer();
   const [expanded, setExpanded] = useState(false);
   const [copilot, setCopilot] = useState(false);
   const [replying, setReplying] = useState(false);
+  // Schedule… for just this item; `mode` "block" when opened with b.
+  const [scheduling, setScheduling] = useState<{ mode?: ScheduleMode } | null>(null);
   const task: CopilotTask | null = kind === "theirs" ? null : { thread: a.thread, text: a.text, kind, due: a.due, from: a.from };
   const who = SECTIONS.find((s) => s.kind === kind)?.who;
   const person = who ? a[who] : null;
@@ -280,6 +297,8 @@ function AskRow({ a, kind, onClose, onItem, onReview, sel, onChanged }: { a: Ask
       a: () => onClose(a.thread, "acknowledged"),
       d: () => onClose(a.thread, "dismissed"),
       x: () => sel.toggle(a.thread, !sel.has(a.thread)),
+      // s is already Still needed here, so Schedule… (Block time) is b.
+      b: () => setScheduling({ mode: "block" }),
       t: () => row.querySelector<HTMLButtonElement>("[data-topic-chip]")?.click(),
     };
     if (act[e.key]) {
@@ -297,6 +316,7 @@ function AskRow({ a, kind, onClose, onItem, onReview, sel, onChanged }: { a: Ask
           <button type="button" tabIndex={-1} className="min-w-0 flex-1 truncate text-left text-sm font-medium text-slate-900 group-hover:text-brand-700 dark:text-slate-100 dark:group-hover:text-brand-300" onClick={() => setExpanded((v) => !v)}>
             {a.text}
           </button>
+          {estimates && !!a.minutes && <Estimate minutes={a.minutes} focus={a.focus} />}
           {a.proposal && PROPOSAL_TAG[a.proposal.verdict] && (
             <button
               type="button"
@@ -329,6 +349,16 @@ function AskRow({ a, kind, onClose, onItem, onReview, sel, onChanged }: { a: Ask
               ))}
             </span>
             {task && a.copilot && <CopilotChip tool={a.copilot} onClick={() => setCopilot(true)} />}
+            <button
+              type="button"
+              tabIndex={-1}
+              onClick={(e) => (e.stopPropagation(), setScheduling({}))}
+              title="Schedule: remind me, or block time to do it (b opens Block time)"
+              aria-label={`Schedule: ${a.text}`}
+              className={`hidden shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700 hover:bg-slate-200 dark:bg-slate-700 dark:text-slate-200 ${expanded ? "!inline-flex" : "group-focus-within:inline-flex group-hover:inline-flex"}`}
+            >
+              ⏰
+            </button>
             {(a.source === "chat" || a.source === "mail") && (
               <span className={`hidden ${expanded ? "!inline-flex" : "group-focus-within:inline-flex group-hover:inline-flex"}`}>
                 <ReplyChip
@@ -370,6 +400,9 @@ function AskRow({ a, kind, onClose, onItem, onReview, sel, onChanged }: { a: Ask
             · {ago(a.ts)}
           </span>
           <span className="flex-1" />
+          <button className="btn-secondary px-2.5 py-0.5 text-xs" onClick={() => setScheduling({})} title="Remind me about this item, or block time on my calendar to do it (b)">
+            ⏰ Schedule…
+          </button>
           {task && (
             <button className="btn-secondary px-2.5 py-0.5 text-xs" onClick={() => setCopilot(true)} title="A ready-made prompt for Copilot Chat or Cowork">
               ✨ Start in Copilot
@@ -412,6 +445,7 @@ function AskRow({ a, kind, onClose, onItem, onReview, sel, onChanged }: { a: Ask
       )}
       {copilot && task && <StartInCopilot task={task} onClose={() => setCopilot(false)} />}
       {replying && <TeamsReply thread={a.thread} title={a.title || "Chat"} about={a.text} onClose={() => setReplying(false)} />}
+      {scheduling && <Schedule thread={a.thread} followup={a.id} mode={scheduling.mode} onClose={() => setScheduling(null)} />}
     </li>
   );
 }
@@ -468,6 +502,8 @@ export default function AsksPage() {
   const { topics, clients } = useTopics();
   const taskPath = `/api/tasks${client ? `?client_id=${client}` : project !== "" ? `?project_id=${project}` : ""}`;
   const { data: tasks } = useApi<TaskItem[]>(taskPath);
+  const { data: app } = useApi<{ schedule?: ScheduleSettings }>("/api/settings/app");
+  const estimates = !!app?.schedule?.time_estimates;
   const sel = useSelection(data ? [...new Set(SECTIONS.flatMap((s) => data[s.kind].map((a) => a.thread)))] : []);
   const [view, setView] = useState<View>(() => (localStorage.getItem("saw_asks_view") as View) || "asks");
   const [groupBy, setGroupBy0] = useState<Group>(() => (localStorage.getItem("saw_asks_group") as Group) || "due");
@@ -694,7 +730,7 @@ export default function AsksPage() {
                   {!shut && (
                     <ul className="divide-y divide-slate-100 dark:divide-slate-700/40">
                       {g.rows.map((a) => (
-                        <AskRow key={a.id} a={a} kind={view as Kind} onClose={close} onItem={markItem} onReview={(x) => setReviewing(x.id)} sel={sel} onChanged={() => (refresh(), reload())} />
+                        <AskRow key={a.id} a={a} kind={view as Kind} onClose={close} onItem={markItem} onReview={(x) => setReviewing(x.id)} sel={sel} onChanged={() => (refresh(), reload())} estimates={estimates} />
                       ))}
                     </ul>
                   )}

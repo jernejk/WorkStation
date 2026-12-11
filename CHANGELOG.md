@@ -2,6 +2,30 @@
 
 Key changes in each version, newest first. Shown on WorkStation's **About** page and shared as a PDF beside the installer.
 
+## 0.9.4 – 11 December 2026
+
+### Everyday use
+
+- **Schedule a conversation for later**: **⏰ Schedule** sets a reminder, suggesting a date from what was said, or finds free time on your calendar to do it.
+
+  Reminders stay on your PC and show on Today when they're due, with a Windows notification. Block time finds up to three free slots in your working hours, shows whether a colleague is free in each, and copies a proposal to send them. With **Settings → Scheduling → Book blocks on my Outlook calendar** on, **Book** puts a private Focus time block on your own calendar, with nobody invited; Undo takes it off again. Contributed by Jernej Kavka.
+
+- **Lower Azure AI costs**: reading conversations, follow-up checks, learning and topic suggestions in the background now use Azure's Flex tier, which costs half as much for the same AI model.
+
+  Background results can arrive a little later when Azure is busy. Anything you click, like Ask, drafts and Prep me, answers as quickly as before.
+
+- **Told when collection stops working**: if your Microsoft 365 connections need signing in again, or collecting keeps failing, a banner on every page and a tray notification say so.
+
+  The banner says how long it's been and how to fix it, with a link to your WorkStation resources in the Azure portal, and **Check again** tries straight away. Before, the only sign was a red dot beside Last run.
+
+- **Tidier clients and topics in Settings**: inactive ones are hidden until you ask for them, and you can make several active or inactive with one Save.
+
+  **Show inactive** lists them again, greyed out. **Choose active topics…** (or clients) ticks several on or off, and conversations are matched again once.
+
+### Fixes
+
+- **No client or topic clears themes too**: choosing it on a conversation or Copilot session now takes its themes off as well, and they stay off.
+
 ## 0.9.3 – 7 December 2026
 
 ### Everyday use

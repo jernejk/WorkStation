@@ -10,6 +10,14 @@ A version's feature video (#204) goes under its heading as "Video: <version>.web
 frontend/public/whats-new, recorded with scripts/demo/record.py. It plays at the top of What's new, and About plays the
 newest one again.
 
+## 0.9.4
+
+Video: 0.9.4.webm
+
+- **Schedule things for later.** ⏰ Schedule sets a reminder, suggesting when from what was said, or finds free time on your calendar and checks whether a colleague is free (their free/busy only, never stored). Booking a block on your calendar is off until you turn it on. Thanks to Jernej Kavka.
+- **Told when collecting stops.** If Microsoft 365 needs signing in again, every page says so, and how to fix it.
+- **Lower Azure AI costs.** Background reading now uses Azure's half-price Flex tier; anything you click answers as quickly as before.
+
 ## 0.9.3
 
 - **Choose how often it refreshes.** Every 15 minutes to every 4 hours, in Settings → Collection, and Settings now has tabs.

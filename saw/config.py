@@ -104,6 +104,24 @@ class Settings(BaseSettings):
     # Post Teams replies WorkStation drafted, after I've edited them and clicked Post (saw/drafts.py ``post``), in the
     # chat they answer. Off until turned on in Settings → Teams replies; until then a reply can only be copied.
     teams_post: bool = False
+    # Schedule (saw/schedule.py, #11), Settings → Scheduling. Suggested dates and time estimates come from the analysis
+    # either way; these only say whether they're shown.
+    schedule_suggested_dates: bool = True
+    schedule_time_estimates: bool = True
+    # A Windows notification when a reminder falls due (it's in the app's Due now list either way).
+    schedule_reminder_notifications: bool = True
+    schedule_reminder_time: str = "09:00"  # the time a reminder on a day, with no time of its own, is for (local)
+    # Book Focus time blocks on my own Outlook calendar through the Work IQ Calendar connector: no attendees, on my
+    # click, logged in Done for you, with Undo. Off until turned on; until then Block time can find slots but not book.
+    schedule_calendar_blocks: bool = False
+    # While choosing a slot, read colleagues' free/busy (status only, in memory for two minutes, never stored).
+    schedule_other_availability: bool = True
+    schedule_block_title_detail: bool = False  # "Focus: <the item>" as a block's title, instead of "Focus time"
+    # The item, who asked, links to the conversation and its files, and a Copilot prompt in the block's body (#11). Off by
+    # default: the connector can't mark the event private, so people who can see my calendar's details could read it.
+    schedule_block_details: bool = False
+    schedule_block_minutes: int = 30  # a block's length when the item has no estimate
+    schedule_block_horizon_days: int = 14  # how far ahead to look for a slot (no further than calendar_future_days)
     # The anonymous daily usage summary (saw/telemetry.py, PRIVACY.md): on unless turned off in Settings → Privacy.
     # SAW_TELEMETRY=false turns it off from the start; so does "off" in telemetry_file, which the installer
     # leaves in the data folder with /TELEMETRY=off. Turning it on or off in Settings wins over both.
@@ -127,6 +145,9 @@ class Settings(BaseSettings):
     llm_api_key: str = ""
     llm_model: str = ""
     llm_reasoning_effort: str = "low"
+    # Background AI work (analysis, follow-up checks, learning, topic suggestions) on Azure's Flex tier: half price,
+    # falling back to the default tier when Flex is busy or not offered (saw/llm_usage.py).
+    llm_flex: bool = True
 
     projects_file: str = "config/projects.yaml"
     exclusions_file: str = "config/exclusions.yaml"

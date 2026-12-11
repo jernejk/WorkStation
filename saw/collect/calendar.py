@@ -6,6 +6,7 @@ from datetime import timedelta
 
 from ..config import settings
 from ..models import Event
+from ..schedule import awaiting_link
 from ..state import get_state, set_state
 from ..text import aware, iso_z, parse_dt
 from .base import Ctx
@@ -16,10 +17,17 @@ SELECT = (
     "id,iCalUId,subject,bodyPreview,start,end,isAllDay,isCancelled,isOnlineMeeting,onlineMeeting,"
     "location,organizer,attendees,showAs,sensitivity,webLink,responseStatus,type"
 )
+# Each event's transactionId too, with Book blocks on or while a block Outlook didn't confirm may yet turn up: it's
+# linked by it (Schedule's reconcile, saw/schedule.py).
+SELECT_TX = SELECT + ",transactionId"
 
 
 HISTORY_STEP = timedelta(days=21)
+WINDOW_KEY = "calendar.window"  # the rolling window last read: {"at", "start", "end"}
+MISSING_KEY = "calendar.missing"  # events a read in parts didn't find: {id: when first missed}
 HISTORY_STEPS_PER_RUN = 3
+SPLIT_MIN = timedelta(hours=6)  # a paged answer is read again in halves no shorter than this
+MAX_READS = 32  # calendar reads for one window in one run
 
 
 def collect_calendar(ctx: Ctx) -> None:
@@ -38,20 +46,103 @@ def _history(ctx: Ctx, recent_start) -> None:
         if until <= floor:
             break
         lo = max(floor, until - HISTORY_STEP)
-        _window(ctx, lo, until, history=True)
+        if not _window(ctx, lo, until, history=True):
+            break  # no list of events came back: this stretch is read again next time, not skipped
         until = lo
         set_state(ctx.s, "calendar.history", {"until": iso_z(until)})
         ctx.bump("calendar_history_windows")
 
 
-def _window(ctx: Ctx, start, end, history: bool = False) -> None:
+def _readable(e) -> bool:
+    """An event row with what the cache needs: an id and both times."""
+    try:
+        return (isinstance(e, dict) and bool(e.get("id")) and parse_dt((e.get("start") or {}).get("dateTime")) is not None
+                and parse_dt((e.get("end") or {}).get("dateTime")) is not None)
+    except (AttributeError, TypeError, ValueError):
+        return False
+
+
+def _read(ctx: Ctx, start, end, select: str) -> tuple[list | None, bool]:
+    """One read of the calendar view: (its events, whether more pages follow). The events are None when the answer
+    isn't a list of them: an error (an "error" key with any value but null), or text."""
     res = ctx.client.call(
         "calendar",
         "ListCalendarView",
-        {"startDateTime": iso_z(start), "endDateTime": iso_z(end), "timeZone": "UTC", "select": SELECT, "top": 500},
+        {"startDateTime": iso_z(start), "endDateTime": iso_z(end), "timeZone": "UTC", "select": select, "top": 500},
     )
-    seen = set()
-    for e in res.get("value", []):
+    if not isinstance(res, dict) or res.get("error") is not None or not isinstance(res.get("value"), list):
+        return None, False
+    return res["value"], bool(res.get("@odata.nextLink"))
+
+
+def _window(ctx: Ctx, start, end, history: bool = False) -> bool:
+    """Read one stretch of the calendar into the cache. True if every read was answered with a list of events
+    WorkStation could read; False for anything else, so that stretch is read again rather than skipped.
+
+    An answer with more pages to come is read again in halves, down to SPLIT_MIN and at most MAX_READS reads, so each
+    part is read in full. Only a part read in full can say an event has gone: cached events overlapping it that no read
+    returned (overlapping, so leave that began before the window goes too). One read is one snapshot of the calendar,
+    so what it doesn't have is deleted. Parts are read moments apart, though, and an event moved between two of them
+    is in neither: what a read in parts misses is deleted only when the next read of the window misses it too
+    (MISSING_KEY); a stretch of history, read once, deletes nothing that way. What the window covered (WINDOW_KEY) is
+    recorded only when every part of it was read in full."""
+    select = SELECT_TX if settings.schedule_calendar_blocks or awaiting_link(ctx.s) else SELECT
+    seen: set[str] = set()
+    whole: list[tuple] = []  # parts read in full
+    todo = [(start, end)]
+    reads, readable, complete = 0, True, True
+    while todo:
+        if reads >= MAX_READS:
+            log.warning("calendar: %d reads didn't cover the window in full; the rest is read next time", reads)
+            complete = False
+            break
+        lo, hi = todo.pop()
+        rows, more = _read(ctx, lo, hi, select)
+        reads += 1
+        if rows is None:
+            log.warning("calendar: the connector's answer had no list of events; nothing was deleted")
+            readable = complete = False
+            break
+        ok = all(_readable(e) for e in rows)
+        readable = readable and ok
+        _store(ctx, rows, seen, history)
+        if more and ok and rows and hi - lo >= 2 * SPLIT_MIN:
+            mid = lo + (hi - lo) / 2
+            todo += [(mid, hi), (lo, mid)]  # the earlier half first
+        elif more or not ok:
+            complete = False  # what's missing may be on a later page, or in a row that couldn't be read
+        else:
+            whole.append((lo, hi))
+    stale = {}
+    for lo, hi in whole:
+        for row in ctx.s.query(Event).filter(Event.start < hi, Event.end > lo):
+            if row.id not in seen:
+                stale[row.id] = row
+    if reads == 1:  # one snapshot
+        gone = list(stale.values())
+        if not history:
+            set_state(ctx.s, MISSING_KEY, {})
+    elif history:
+        gone = []
+    else:
+        before = get_state(ctx.s, MISSING_KEY) or {}
+        gone = [row for i, row in stale.items() if i in before]
+        set_state(ctx.s, MISSING_KEY, {i: iso_z(ctx.now) for i in stale if i not in before})
+    for row in gone:
+        ctx.s.delete(row)
+    ctx.stats["events_removed"] = ctx.stats.get("events_removed", 0) + len(gone)
+    if not history and complete:
+        # When the calendar was last read in full, and over which window: even an empty read says "nothing there"
+        # (Schedule's reconcile, saw/schedule.py, settles unconfirmed bookings with it).
+        set_state(ctx.s, WINDOW_KEY, {"at": iso_z(ctx.now), "start": iso_z(start), "end": iso_z(end)})
+    return readable
+
+
+def _store(ctx: Ctx, rows: list, seen: set[str], history: bool) -> None:
+    """Merge the readable events of one read into the cache, each once a window (halves overlap at their edges)."""
+    for e in rows:
+        if not _readable(e) or e.get("id") in seen:
+            continue
         ev_id = e.get("id")
         st = parse_dt((e.get("start") or {}).get("dateTime"))
         en = parse_dt((e.get("end") or {}).get("dateTime"))
@@ -80,7 +171,7 @@ def _window(ctx: Ctx, start, end, history: bool = False) -> None:
         row.subject = "Private appointment" if personal else subject
         row.start, row.end = st, en
         row.all_day = bool(e.get("isAllDay"))
-        row.cancelled = bool(e.get("isCancelled"))
+        row.cancelled = e.get("isCancelled") is True or str(e.get("isCancelled")).strip().lower() == "true"
         row.join_url = (e.get("onlineMeeting") or {}).get("joinUrl")
         row.organizer_name = org.get("name")
         row.organizer_email = (org.get("address") or "").lower()
@@ -91,15 +182,8 @@ def _window(ctx: Ctx, start, end, history: bool = False) -> None:
         row.web_link = e.get("webLink")
         row.body_preview = None if (personal or drop) else (e.get("bodyPreview") or "")[:1000]
         row.personal = personal or bool(drop)
+        tx = e.get("transactionId")
+        row.transaction_id = tx if isinstance(tx, str) and 0 < len(tx) <= 128 else None
         row.seen_at = ctx.now
         ctx.s.merge(row)
         ctx.bump("events_personal" if row.personal else ("events_history" if history else "events_stored"))
-    # Anything in the window we didn't see has been deleted or moved out.
-    stale = (
-        ctx.s.query(Event)
-        .filter(Event.start >= start, Event.start <= end, Event.id.notin_(seen) if seen else True)
-        .all()
-    )
-    for row in stale:
-        ctx.s.delete(row)
-    ctx.stats["events_removed"] = ctx.stats.get("events_removed", 0) + len(stale)

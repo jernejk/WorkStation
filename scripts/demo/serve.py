@@ -143,7 +143,8 @@ def main() -> None:
 
         counts = world.seed()
         with SessionLocal() as s:
-            appconfig.save(s, proxy_url=PROXY_URL, github_token="demo-token-not-real", email_drafts=True, teams_post=True)
+            appconfig.save(s, proxy_url=PROXY_URL, github_token="demo-token-not-real", email_drafts=True, teams_post=True,
+                           schedule_calendar_blocks=True)  # Block time books (in world.FakeMcp, nothing leaves the PC)
             s.commit()
         print(f"demo world: {sum(counts.values())} rows in {folder}", flush=True)
 

@@ -1,9 +1,11 @@
-"""One collection run: identity -> mail -> Teams -> Viva Engage -> calendar -> recaps -> projects -> name crimes -> analysis."""
+"""One collection run: identity -> mail -> Teams -> Viva Engage -> calendar -> scheduled blocks -> recaps -> projects ->
+name crimes -> analysis."""
 
 import logging
 import time
 from datetime import datetime, timezone
 
+from . import llm_usage
 from .analyse import analyse_threads
 from .assign import active_projects, assign_events, assign_items, reassign_all, rebuild_threads
 from .collect.base import Ctx, load_identity
@@ -29,6 +31,7 @@ from .mcp import McpClient
 from .models import KINDS, Client, File, Item, Project, Run, Thread, TopicItem
 from .state import get_state, set_state
 from .rules import load_exclusions_for, load_seed_clients, load_seed_projects
+from .schedule import collect_blocks
 from .knowledge import reflect
 from .topics import suggest_topics
 from .updates import refresh as refresh_updates
@@ -41,6 +44,7 @@ STEPS = [
     ("teams", collect_teams),
     ("Viva Engage", collect_engage),
     ("calendar", collect_calendar),
+    ("scheduled blocks", collect_blocks),  # Schedule (#11): blocks moved or deleted in Outlook
     ("recaps", collect_recaps),
     ("files", collect_files),
     ("client folders", collect_client_folders),
@@ -202,4 +206,10 @@ def run_once(run_id: int) -> None:
         run.error = "\n".join(errors) or None
         run.finished_at = datetime.now(timezone.utc)
         s.commit()
+        try:
+            llm_usage.save(s)
+            s.commit()
+        except Exception:
+            s.rollback()
+            log.exception("saving AI usage failed")
         s.close()

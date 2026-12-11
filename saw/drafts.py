@@ -24,7 +24,7 @@ from datetime import datetime, timedelta, timezone
 
 from sqlalchemy.orm import Session
 
-from . import org
+from . import llm_usage, org
 from .actions import ActionLog, record
 from .config import settings
 from .models import Client, Item, Project, Thread
@@ -154,7 +154,8 @@ def write(s: Session, thread_key: str, mode: str = "reply", ask: str = "", compl
     system = (TEAMS_SYSTEM if mode == "teams" else SYSTEM).format(
         given=given, name=me.get("name") or given, role=org.role(me.get("title")), english=settings.english)
     try:
-        data = (complete or complete_json)(system, _context(s, thread, mode, ask[:1000], about))
+        with llm_usage.task("drafts"):
+            data = (complete or complete_json)(system, _context(s, thread, mode, ask[:1000], about))
     except Exception as e:  # noqa: BLE001 - said in the dialog
         log.warning("%s draft failed: %s", mode, str(e)[:300])
         raise DraftError(f"The AI model didn't answer: {str(e)[:200]}", 502) from e

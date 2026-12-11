@@ -5,14 +5,14 @@
     "description": "WorkStation is a personal work assistant for Microsoft 365 that runs on your own Windows PC. It brings your email,",
     "default_branch": "main",
     "languages": {
-      "Python": 143,
-      "TypeScript": 83,
-      "PowerShell": 6,
-      "JavaScript": 5
+      "Python": 152,
+      "TypeScript": 84,
+      "PowerShell": 9,
+      "JavaScript": 8
     },
     "topics": [],
     "licence": "MIT License",
-    "file_count": 352
+    "file_count": 381
   },
   "start_here": {
     "readme": "README.md",
@@ -24,7 +24,10 @@
       "worker/main.py"
     ],
     "decision_records": [
-      "docs/adr/2026-12-04-installation-identity.md"
+      "docs/adr/2026-12-04-installation-identity.md",
+      "docs/adr/2026-12-07-azure-release-signing.md",
+      "docs/adr/2026-12-07-refresh-frequency.md",
+      "docs/adr/2026-12-07-topic-exclusions-and-settings-tabs.md"
     ],
     "build_config": [
       "api/setup.py",
@@ -47,14 +50,51 @@
   },
   "documentation": [
     {
-      "path": "CHANGELOG.md",
-      "title": "WorkStation changelog",
-      "lines": 318,
+      "path": ".github/pull_request_template.md",
+      "title": "Pull Request Template",
+      "lines": 13,
       "headings": [
         {
           "level": 2,
-          "text": "Unreleased",
-          "anchor": "unreleased"
+          "text": "What and why",
+          "anchor": "what-and-why"
+        },
+        {
+          "level": 2,
+          "text": "How I checked it",
+          "anchor": "how-i-checked-it"
+        }
+      ]
+    },
+    {
+      "path": "CHANGELOG.md",
+      "title": "WorkStation changelog",
+      "lines": 355,
+      "headings": [
+        {
+          "level": 2,
+          "text": "Next version",
+          "anchor": "next-version"
+        },
+        {
+          "level": 3,
+          "text": "Everyday use",
+          "anchor": "everyday-use"
+        },
+        {
+          "level": 2,
+          "text": "0.9.3 – 7 December 2026",
+          "anchor": "093--7-december-2026"
+        },
+        {
+          "level": 3,
+          "text": "Everyday use",
+          "anchor": "everyday-use-1"
+        },
+        {
+          "level": 3,
+          "text": "Releases",
+          "anchor": "releases"
         },
         {
           "level": 3,
@@ -271,7 +311,7 @@
     {
       "path": "CODE_SIGNING_POLICY.md",
       "title": "Code signing policy",
-      "lines": 34,
+      "lines": 42,
       "headings": [
         {
           "level": 2,
@@ -287,6 +327,28 @@
           "level": 2,
           "text": "Privacy",
           "anchor": "privacy"
+        }
+      ]
+    },
+    {
+      "path": "CONTRIBUTING.md",
+      "title": "Contributing to WorkStation",
+      "lines": 38,
+      "headings": [
+        {
+          "level": 2,
+          "text": "Issues",
+          "anchor": "issues"
+        },
+        {
+          "level": 2,
+          "text": "Pull requests",
+          "anchor": "pull-requests"
+        },
+        {
+          "level": 2,
+          "text": "What a good pull request has",
+          "anchor": "what-a-good-pull-request-has"
         }
       ]
     },
@@ -330,7 +392,7 @@
     {
       "path": "README.md",
       "title": "Readme",
-      "lines": 345,
+      "lines": 346,
       "headings": [
         {
           "level": 2,
@@ -377,7 +439,7 @@
     {
       "path": "ROADMAP.md",
       "title": "WorkStation roadmap",
-      "lines": 161,
+      "lines": 167,
       "headings": [
         {
           "level": 2,
@@ -436,7 +498,7 @@
     {
       "path": "SUPPORT.md",
       "title": "Getting help",
-      "lines": 21,
+      "lines": 22,
       "headings": [
         {
           "level": 2,
@@ -468,9 +530,65 @@
       ]
     },
     {
+      "path": "docs/adr/2026-12-07-azure-release-signing.md",
+      "title": "7 December 2026: Azure signing in the Windows release workflow",
+      "lines": 21,
+      "headings": [
+        {
+          "level": 2,
+          "text": "Decision",
+          "anchor": "decision"
+        },
+        {
+          "level": 2,
+          "text": "Trade-offs and boundary",
+          "anchor": "trade-offs-and-boundary"
+        }
+      ]
+    },
+    {
+      "path": "docs/adr/2026-12-07-refresh-frequency.md",
+      "title": "7 December 2026: save the normal collection interval in Settings",
+      "lines": 15,
+      "headings": [
+        {
+          "level": 2,
+          "text": "Decision",
+          "anchor": "decision"
+        },
+        {
+          "level": 2,
+          "text": "Trade-off and lesson",
+          "anchor": "trade-off-and-lesson"
+        }
+      ]
+    },
+    {
+      "path": "docs/adr/2026-12-07-topic-exclusions-and-settings-tabs.md",
+      "title": "7 December 2026: exclude one topic relationship and retain Settings panels",
+      "lines": 21,
+      "headings": [
+        {
+          "level": 2,
+          "text": "Decision",
+          "anchor": "decision"
+        },
+        {
+          "level": 2,
+          "text": "Trade-offs",
+          "anchor": "trade-offs"
+        },
+        {
+          "level": 2,
+          "text": "Lesson",
+          "anchor": "lesson"
+        }
+      ]
+    },
+    {
       "path": "docs/development.md",
       "title": "Building and developing WorkStation",
-      "lines": 69,
+      "lines": 74,
       "headings": [
         {
           "level": 2,
@@ -497,7 +615,7 @@
     {
       "path": "docs/getting-started.md",
       "title": "Getting started with WorkStation",
-      "lines": 247,
+      "lines": 251,
       "headings": [
         {
           "level": 2,
@@ -624,7 +742,7 @@
     {
       "path": "docs/how-it-works.md",
       "title": "How WorkStation works",
-      "lines": 227,
+      "lines": 234,
       "headings": [
         {
           "level": 2,
@@ -666,7 +784,7 @@
     {
       "path": "docs/install.md",
       "title": "Installing WorkStation",
-      "lines": 276,
+      "lines": 277,
       "headings": [
         {
           "level": 2,
@@ -827,9 +945,26 @@
       ]
     },
     {
+      "path": "docs/releases/0.9.3.md",
+      "title": "0.9.3",
+      "lines": 10,
+      "headings": [
+        {
+          "level": 3,
+          "text": "Remove an item from a topic",
+          "anchor": "remove-an-item-from-a-topic"
+        },
+        {
+          "level": 3,
+          "text": "Choose how often WorkStation refreshes",
+          "anchor": "choose-how-often-workstation-refreshes"
+        }
+      ]
+    },
+    {
       "path": "docs/releasing.md",
       "title": "Releasing WorkStation",
-      "lines": 85,
+      "lines": 170,
       "headings": [
         {
           "level": 2,
@@ -843,6 +978,11 @@
         },
         {
           "level": 2,
+          "text": "Issues and pull requests from other people",
+          "anchor": "issues-and-pull-requests-from-other-people"
+        },
+        {
+          "level": 2,
           "text": "The bridge release",
           "anchor": "the-bridge-release"
         },
@@ -850,6 +990,130 @@
           "level": 2,
           "text": "Code signing",
           "anchor": "code-signing"
+        },
+        {
+          "level": 3,
+          "text": "One-time password-free connection",
+          "anchor": "one-time-password-free-connection"
+        },
+        {
+          "level": 3,
+          "text": "Current setup status",
+          "anchor": "current-setup-status"
+        },
+        {
+          "level": 3,
+          "text": "Ordering and failure checks",
+          "anchor": "ordering-and-failure-checks"
+        }
+      ]
+    },
+    {
+      "path": "docs/specs/0.9.3-usability.md",
+      "title": "WorkStation 0.9.3 usability changes",
+      "lines": 113,
+      "headings": [
+        {
+          "level": 2,
+          "text": "Problem",
+          "anchor": "problem"
+        },
+        {
+          "level": 2,
+          "text": "Users and scope",
+          "anchor": "users-and-scope"
+        },
+        {
+          "level": 2,
+          "text": "Proposed flow",
+          "anchor": "proposed-flow"
+        },
+        {
+          "level": 3,
+          "text": "Settings",
+          "anchor": "settings"
+        },
+        {
+          "level": 3,
+          "text": "Topic removal",
+          "anchor": "topic-removal"
+        },
+        {
+          "level": 3,
+          "text": "Profile",
+          "anchor": "profile"
+        },
+        {
+          "level": 3,
+          "text": "About",
+          "anchor": "about"
+        },
+        {
+          "level": 3,
+          "text": "Topic-update notice",
+          "anchor": "topic-update-notice"
+        },
+        {
+          "level": 2,
+          "text": "Acceptance criteria",
+          "anchor": "acceptance-criteria"
+        },
+        {
+          "level": 2,
+          "text": "Design preview and decisions",
+          "anchor": "design-preview-and-decisions"
+        },
+        {
+          "level": 2,
+          "text": "Test plan",
+          "anchor": "test-plan"
+        },
+        {
+          "level": 2,
+          "text": "Release boundary and non-goals",
+          "anchor": "release-boundary-and-non-goals"
+        },
+        {
+          "level": 2,
+          "text": "Verification",
+          "anchor": "verification"
+        }
+      ]
+    },
+    {
+      "path": "docs/specs/azure-release-signing.md",
+      "title": "Azure release signing",
+      "lines": 57,
+      "headings": [
+        {
+          "level": 2,
+          "text": "Problem and users",
+          "anchor": "problem-and-users"
+        },
+        {
+          "level": 2,
+          "text": "Flow",
+          "anchor": "flow"
+        },
+        {
+          "level": 2,
+          "text": "Acceptance criteria",
+          "anchor": "acceptance-criteria"
+        },
+        {
+          "level": 2,
+          "text": "Integration and non-goals",
+          "anchor": "integration-and-non-goals"
+        },
+        {
+          "level": 2,
+          "text": "Decision and test plan",
+          "anchor": "decision-and-test-plan"
+        },
+        {
+          "level": 2,
+          "text": "Verification status",
+          "anchor": "verification-status"
         }
       ]
     },
@@ -906,10 +1170,62 @@
       ]
     },
     {
+      "path": "docs/specs/refresh-frequency.md",
+      "title": "Refresh frequency for WorkStation 0.9.3",
+      "lines": 63,
+      "headings": [
+        {
+          "level": 2,
+          "text": "Problem and users",
+          "anchor": "problem-and-users"
+        },
+        {
+          "level": 2,
+          "text": "Design and flow",
+          "anchor": "design-and-flow"
+        },
+        {
+          "level": 2,
+          "text": "Options",
+          "anchor": "options"
+        },
+        {
+          "level": 2,
+          "text": "Acceptance criteria",
+          "anchor": "acceptance-criteria"
+        },
+        {
+          "level": 2,
+          "text": "Integration and verification",
+          "anchor": "integration-and-verification"
+        },
+        {
+          "level": 2,
+          "text": "Design preview",
+          "anchor": "design-preview"
+        },
+        {
+          "level": 2,
+          "text": "Boundaries",
+          "anchor": "boundaries"
+        },
+        {
+          "level": 2,
+          "text": "Verification",
+          "anchor": "verification"
+        }
+      ]
+    },
+    {
       "path": "saw/data/whats_new.md",
       "title": "What's new: the highlights WorkStation shows after an update",
-      "lines": 122,
+      "lines": 128,
       "headings": [
+        {
+          "level": 2,
+          "text": "0.9.3",
+          "anchor": "093"
+        },
         {
           "level": 2,
           "text": "0.9.2",
@@ -1046,6 +1362,7 @@
       "api/main.py",
       "api/model.py",
       "api/setup.py",
+      "api/topic_exclusions.py",
       "frontend/src/api/askTypes.ts",
       "frontend/src/api/client.ts",
       "frontend/src/api/crimeTypes.ts",
@@ -2261,6 +2578,12 @@
           },
           {
             "kind": "route",
+            "name": "llm_usage_totals",
+            "parent": "",
+            "signature": "@router.get(\"/api/llm/usage\") -> llm_usage_totals(days: int = 7, s: Session = Depends(db))"
+          },
+          {
+            "kind": "route",
             "name": "azure_subscriptions",
             "parent": "",
             "signature": "@router.get(\"/api/setup/azure/subscriptions\") -> azure_subscriptions()"
@@ -2364,6 +2687,41 @@
         ]
       },
       {
+        "path": "api/topic_exclusions.py",
+        "symbols": [
+          {
+            "kind": "function",
+            "name": "db",
+            "parent": "",
+            "signature": "db()"
+          },
+          {
+            "kind": "function",
+            "name": "topic",
+            "parent": "",
+            "signature": "topic(s, pid)"
+          },
+          {
+            "kind": "class",
+            "name": "Removal",
+            "parent": "",
+            "signature": "class Removal(BaseModel)"
+          },
+          {
+            "kind": "route",
+            "name": "removed_items",
+            "parent": "",
+            "signature": "@router.get(\"/{pid}/removed\") -> removed_items(pid: int, s=Depends(db))"
+          },
+          {
+            "kind": "route",
+            "name": "remove_item",
+            "parent": "",
+            "signature": "@router.post(\"/{pid}/removed\") -> remove_item(pid: int, body: Removal, s=Depends(db))"
+          }
+        ]
+      },
+      {
         "path": "desktop/changelog_pdf.py",
         "symbols": [
           {
@@ -2401,6 +2759,83 @@
             "name": "main",
             "parent": "",
             "signature": "main(out_pdf: str) -> None"
+          }
+        ]
+      },
+      {
+        "path": "desktop/github_refs.py",
+        "symbols": [
+          {
+            "kind": "const",
+            "name": "CLOSES",
+            "parent": "",
+            "signature": "CLOSES = re.compile(r\"(?i)\\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\\b[:\\s]+(GH#\\d+(?:(?:\\s*,\\s*|\\s+)(?:and\\s+)?GH#\\d+)*)\")"
+          },
+          {
+            "kind": "const",
+            "name": "IMPORTED",
+            "parent": "",
+            "signature": "IMPORTED = re.compile(r\"(?im)^Imported-from:\\s*\\S+\")"
+          },
+          {
+            "kind": "const",
+            "name": "COAUTHOR",
+            "parent": "",
+            "signature": "COAUTHOR = re.compile(r\"(?im)^Co-authored-by:\\s*(.+?<[^>]+>)\\s*$\")"
+          },
+          {
+            "kind": "const",
+            "name": "BOT",
+            "parent": "",
+            "signature": "BOT = re.compile(r\"\\[bot\\]|^Copilot <|<noreply@github\\.com>\", re.I)"
+          },
+          {
+            "kind": "const",
+            "name": "BARE",
+            "parent": "",
+            "signature": "BARE = re.compile(r\"(?<![\\w/#])#(\\d+)\\b\")"
+          },
+          {
+            "kind": "const",
+            "name": "COMMENT",
+            "parent": "",
+            "signature": "COMMENT = re.compile(r\"<!--.*?-->\", re.S)"
+          },
+          {
+            "kind": "function",
+            "name": "closes",
+            "parent": "",
+            "signature": "closes(message: str) -> list[int]"
+          },
+          {
+            "kind": "function",
+            "name": "scan",
+            "parent": "",
+            "signature": "scan(commits: list[dict]) -> dict"
+          },
+          {
+            "kind": "function",
+            "name": "log",
+            "parent": "",
+            "signature": "log(repo: Path, start: str, end: str) -> list[dict]"
+          },
+          {
+            "kind": "function",
+            "name": "message",
+            "parent": "",
+            "signature": "message(version: str, issues: list[int], prs: list[int], coauthors: list[str]) -> str"
+          },
+          {
+            "kind": "function",
+            "name": "import_message",
+            "parent": "",
+            "signature": "import_message(number: int, title: str, url: str, body: str, coauthors: list[str]) -> str"
+          },
+          {
+            "kind": "function",
+            "name": "main",
+            "parent": "",
+            "signature": "main(argv: list[str] | None = None) -> None"
           }
         ]
       },
@@ -3910,7 +4345,7 @@
             "kind": "function",
             "name": "setAllSections",
             "parent": "",
-            "signature": "export function setAllSections(open: boolean)"
+            "signature": "export function setAllSections(open: boolean, ids?: string[])"
           },
           {
             "kind": "function",
@@ -3946,7 +4381,7 @@
             "kind": "const",
             "name": "onAll",
             "parent": "",
-            "signature": "const onAll = (e: Event)"
+            "signature": "const onAll = (e: Event) =>"
           }
         ]
       },
@@ -4820,6 +5255,29 @@
         ]
       },
       {
+        "path": "frontend/src/components/TopicRemoval.tsx",
+        "symbols": [
+          {
+            "kind": "function",
+            "name": "TopicRemovalProvider",
+            "parent": "",
+            "signature": "export function TopicRemovalProvider("
+          },
+          {
+            "kind": "const",
+            "name": "current",
+            "parent": "",
+            "signature": "const current = ()"
+          },
+          {
+            "kind": "const",
+            "name": "change",
+            "parent": "",
+            "signature": "const change = async (row: Removed, restore = false) =>"
+          }
+        ]
+      },
+      {
         "path": "frontend/src/components/UpdateNow.tsx",
         "symbols": [
           {
@@ -5251,6 +5709,18 @@
             "name": "useApi",
             "parent": "",
             "signature": "export function useApi<T>(path: string | null, refreshMs = 0)"
+          },
+          {
+            "kind": "const",
+            "name": "current",
+            "parent": "",
+            "signature": "const current = ()"
+          },
+          {
+            "kind": "const",
+            "name": "poll",
+            "parent": "",
+            "signature": "const poll = async () =>"
           }
         ]
       },
@@ -5779,22 +6249,22 @@
             "signature": "const split = (s: string)"
           },
           {
-            "kind": "const",
-            "name": "linked",
+            "kind": "function",
+            "name": "Group",
             "parent": "",
-            "signature": "const linked = () => cards.some((c) => window.location.hash === `#$"
+            "signature": "function Group({ id, description, children }"
           },
           {
-            "kind": "const",
-            "name": "setOpen",
+            "kind": "function",
+            "name": "useSave",
             "parent": "",
-            "signature": "const setOpen = (v: boolean) =>"
+            "signature": "function useSave(onSaved: () => void)"
           },
           {
-            "kind": "const",
-            "name": "onHash",
+            "kind": "function",
+            "name": "run",
             "parent": "",
-            "signature": "const onHash = ()"
+            "signature": "async function run(fn: () => Promise<unknown>, after?: () => void)"
           },
           {
             "kind": "const",
@@ -5843,6 +6313,12 @@
             "name": "set",
             "parent": "",
             "signature": "async function set(on: boolean)"
+          },
+          {
+            "kind": "const",
+            "name": "choose",
+            "parent": "",
+            "signature": "const choose = (id: string) =>"
           },
           {
             "kind": "function",
@@ -6052,7 +6528,7 @@
             "kind": "const",
             "name": "APP_VERSION",
             "parent": "",
-            "signature": "APP_VERSION = \"0.9.2\""
+            "signature": "APP_VERSION = \"0.9.3\""
           }
         ]
       },
@@ -6153,6 +6629,12 @@
             "name": "complete_json",
             "parent": "",
             "signature": "complete_json(system: str, user: str) -> dict"
+          },
+          {
+            "kind": "const",
+            "name": "FLEX_TIMEOUT",
+            "parent": "",
+            "signature": "FLEX_TIMEOUT = 600  # seconds; Microsoft suggests allowing up to 15 minutes for a Flex request"
           }
         ]
       },
@@ -6181,7 +6663,7 @@
             "kind": "const",
             "name": "FIELDS",
             "parent": "",
-            "signature": "FIELDS = (*SECRETS, \"browser_profiles\", *HOURS, \"english\", \"auto_update\", \"done_check\", \"email_drafts\", \"teams_post\", \"telemetry\")"
+            "signature": "FIELDS = (*SECRETS, \"browser_profiles\", *HOURS, \"english\", \"auto_update\", \"done_check\", \"email_drafts\", \"teams_post\", \"telemetry\", \"collect_interval_minutes\")"
           },
           {
             "kind": "const",
@@ -6200,6 +6682,12 @@
             "name": "DONE_CHECKS",
             "parent": "",
             "signature": "DONE_CHECKS = (\"cautious\", \"balanced\", \"keen\")  # saw/followup_check.py LEVELS"
+          },
+          {
+            "kind": "const",
+            "name": "COLLECT_INTERVALS",
+            "parent": "",
+            "signature": "COLLECT_INTERVALS = (15, 30, 60, 120, 240)"
           },
           {
             "kind": "function",
@@ -8008,7 +8496,7 @@
             "kind": "function",
             "name": "tag_files",
             "parent": "",
-            "signature": "tag_files(s: Session, files: list[File] | None = None) -> dict"
+            "signature": "tag_files(s: Session, files: list[File] | None = None, *, prune: bool = True) -> dict"
           },
           {
             "kind": "function",
@@ -8918,6 +9406,59 @@
         ]
       },
       {
+        "path": "saw/llm_usage.py",
+        "symbols": [
+          {
+            "kind": "const",
+            "name": "KEY",
+            "parent": "",
+            "signature": "KEY = \"llm.usage\""
+          },
+          {
+            "kind": "const",
+            "name": "KEEP_DAYS",
+            "parent": "",
+            "signature": "KEEP_DAYS = 14"
+          },
+          {
+            "kind": "const",
+            "name": "FIELDS",
+            "parent": "",
+            "signature": "FIELDS = (\"calls\", \"input\", \"cached\", \"output\", \"flex\", \"fell_back\", \"failed\")"
+          },
+          {
+            "kind": "class",
+            "name": "Task",
+            "parent": "",
+            "signature": "class Task"
+          },
+          {
+            "kind": "function",
+            "name": "task",
+            "parent": "",
+            "signature": "task(name: str, background: bool = False)"
+          },
+          {
+            "kind": "function",
+            "name": "current",
+            "parent": "",
+            "signature": "current() -> Task"
+          },
+          {
+            "kind": "function",
+            "name": "save",
+            "parent": "",
+            "signature": "save(s: Session, now: datetime | None = None) -> dict"
+          },
+          {
+            "kind": "function",
+            "name": "totals",
+            "parent": "",
+            "signature": "totals(days: dict, last: int = 7, now: datetime | None = None) -> dict[str, dict[str, int]]"
+          }
+        ]
+      },
+      {
         "path": "saw/llmconfig.py",
         "symbols": [
           {
@@ -9353,6 +9894,12 @@
             "name": "TopicItem",
             "parent": "",
             "signature": "class TopicItem(Base)"
+          },
+          {
+            "kind": "class",
+            "name": "TopicExclusion",
+            "parent": "",
+            "signature": "class TopicExclusion(Base)"
           },
           {
             "kind": "class",
@@ -9903,6 +10450,12 @@
             "name": "request",
             "parent": "",
             "signature": "request() -> None"
+          },
+          {
+            "kind": "function",
+            "name": "status",
+            "parent": "",
+            "signature": "status() -> dict"
           },
           {
             "kind": "function",
@@ -10745,6 +11298,59 @@
         ]
       },
       {
+        "path": "saw/topic_exclusions.py",
+        "symbols": [
+          {
+            "kind": "function",
+            "name": "allowed",
+            "parent": "",
+            "signature": "allowed(q, column, project_id: int, kind: str)"
+          },
+          {
+            "kind": "function",
+            "name": "exclusions",
+            "parent": "",
+            "signature": "exclusions(s, kind: str) -> dict[str, set[int]]"
+          },
+          {
+            "kind": "function",
+            "name": "clear",
+            "parent": "",
+            "signature": "clear(s, kind: str, key: str, project_id: int) -> None"
+          },
+          {
+            "kind": "function",
+            "name": "excluded_urls",
+            "parent": "",
+            "signature": "excluded_urls(s, project_id: int) -> set[str]"
+          },
+          {
+            "kind": "const",
+            "name": "CLIENT_LOCK",
+            "parent": "",
+            "signature": "CLIENT_LOCK = \"topic_exclusion_client_lock\""
+          },
+          {
+            "kind": "function",
+            "name": "keep_client",
+            "parent": "",
+            "signature": "keep_client(row) -> None"
+          },
+          {
+            "kind": "function",
+            "name": "clear_owned_client_lock",
+            "parent": "",
+            "signature": "clear_owned_client_lock(row) -> None"
+          },
+          {
+            "kind": "function",
+            "name": "release_client_lock",
+            "parent": "",
+            "signature": "release_client_lock(s, row) -> None"
+          }
+        ]
+      },
+      {
         "path": "saw/topics.py",
         "symbols": [
           {
@@ -11206,6 +11812,75 @@
             "name": "acknowledge",
             "parent": "",
             "signature": "acknowledge(s: Session, objected: bool = False) -> dict"
+          }
+        ]
+      },
+      {
+        "path": "scripts/demo/check-polling.js",
+        "symbols": [
+          {
+            "kind": "function",
+            "name": "checkPolling",
+            "parent": "",
+            "signature": "export default async function checkPolling(page, base = \"http://127.0.0.1:8765\")"
+          }
+        ]
+      },
+      {
+        "path": "scripts/demo/check-refresh-frequency.js",
+        "symbols": [
+          {
+            "kind": "function",
+            "name": "checkRefreshFrequency",
+            "parent": "",
+            "signature": "export default async function checkRefreshFrequency(page, base = \"http://127.0.0.1:8765\")"
+          },
+          {
+            "kind": "const",
+            "name": "check",
+            "parent": "",
+            "signature": "const check = (value, message) =>"
+          },
+          {
+            "kind": "const",
+            "name": "config",
+            "parent": "",
+            "signature": "const config = async () => (await page.request.get(`$"
+          }
+        ]
+      },
+      {
+        "path": "scripts/demo/check-usability.js",
+        "symbols": [
+          {
+            "kind": "function",
+            "name": "checkUsability",
+            "parent": "",
+            "signature": "export default async function checkUsability(page, base = \"http://127.0.0.1:8765\")"
+          },
+          {
+            "kind": "const",
+            "name": "check",
+            "parent": "",
+            "signature": "const check = (condition, message) =>"
+          },
+          {
+            "kind": "const",
+            "name": "removed",
+            "parent": "",
+            "signature": "const removed = async ()"
+          },
+          {
+            "kind": "const",
+            "name": "track",
+            "parent": "",
+            "signature": "const track = (request) =>"
+          },
+          {
+            "kind": "const",
+            "name": "save",
+            "parent": "",
+            "signature": "const save = () => topicName.locator(\"..\").locator(\"..\").getByRole(\"button\","
           }
         ]
       },
@@ -12048,11 +12723,13 @@
     "tests/test_followup_check.py",
     "tests/test_followup_everywhere.py",
     "tests/test_followup_rules.py",
+    "tests/test_github_refs.py",
     "tests/test_history.py",
     "tests/test_intros.py",
     "tests/test_knowledge.py",
     "tests/test_launcher_move.py",
     "tests/test_launcher_port.py",
+    "tests/test_llm_usage.py",
     "tests/test_manager.py",
     "tests/test_model_keeper.py",
     "tests/test_model_settings.py",
@@ -12063,7 +12740,9 @@
     "tests/test_people_photos.py",
     "tests/test_personal.py",
     "tests/test_public_check.py",
+    "tests/test_refresh_frequency.py",
     "tests/test_release_notes.py",
+    "tests/test_release_signing.py",
     "tests/test_rematch.py",
     "tests/test_search.py",
     "tests/test_setup.py",
@@ -12075,6 +12754,7 @@
     "tests/test_telemetry.py",
     "tests/test_timezone.py",
     "tests/test_today.py",
+    "tests/test_topic_exclusions.py",
     "tests/test_topic_items.py",
     "tests/test_topics.py",
     "tests/test_update_now.py",
@@ -12083,7 +12763,8 @@
   ],
   "operations": [
     ".env.example",
-    ".github/workflows/release.yml"
+    ".github/workflows/release.yml",
+    ".github/workflows/test.yml"
   ],
   "limitations": {
     "unparsed_languages": [
@@ -12095,8 +12776,8 @@
     "tracked_files_only": true
   },
   "generated": {
-    "source_commit": "d43a7f178481c054c80d388c126872b08085fa43",
-    "content_hash": "8bd9d3cfc74f7cec",
+    "source_commit": "a4f844975ab09aab7a74b548e72e2bbebb5ef52c",
+    "content_hash": "1e2fac03d0a196ea",
     "generator": "navgen"
   }
 }

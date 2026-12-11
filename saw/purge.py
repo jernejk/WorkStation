@@ -30,6 +30,8 @@ def other_participants(s: Session, thread_key: str, me_email: str) -> list[str]:
 
 
 def delete_threads(s: Session, keys: set[str]) -> int:
+    from .schedule import ScheduledItem
+
     if not keys:
         return 0
     keys_l = list(keys)
@@ -37,6 +39,8 @@ def delete_threads(s: Session, keys: set[str]) -> int:
         chunk = keys_l[i : i + 500]
         s.query(Item).filter(Item.thread_key.in_(chunk)).delete(synchronize_session=False)
         s.query(FileShare).filter(FileShare.thread_key.in_(chunk)).delete(synchronize_session=False)
+        # Reminders keep the conversation's title and my note: they go with it (a block stays on the calendar).
+        s.query(ScheduledItem).filter(ScheduledItem.thread_key.in_(chunk)).delete(synchronize_session=False)
         s.query(Thread).filter(Thread.key.in_(chunk)).delete(synchronize_session=False)
     return len(keys)
 

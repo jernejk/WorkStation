@@ -15,6 +15,9 @@ export interface Ask {
   due?: string | null;
   /** Set when I've put the item aside (done, no longer needed, on hold); absent while it's open. */
   state?: ItemState | "merged" | "tidied";
+  /** The analysis's rough time for it (15–120 minutes), and whether it needs focus (Schedule). */
+  minutes?: number | null;
+  focus?: boolean | null;
 }
 
 export interface Thread {
@@ -49,6 +52,8 @@ export interface Thread {
   decisions: string[];
   importance: number;
   analysis_source: "llm" | "heuristic" | null;
+  /** Its next reminder or block, for the pill on the card. */
+  scheduled?: ScheduledPill | null;
 }
 
 export interface ThreadItem {
@@ -198,6 +203,9 @@ export interface AskRef extends LoopRef {
   proposal?: Proposal | null;
   /** The same piece of work, said elsewhere and merged into this one. */
   similar?: { id: number; text: string; thread: string; title: string | null }[];
+  /** The analysis's rough time for it (15–120 minutes), and whether it needs focus (Schedule). */
+  minutes?: number | null;
+  focus?: boolean | null;
 }
 
 /** An item WorkStation took off the lists (tidied, or merged into another), with the log entry to undo. */
@@ -216,10 +224,12 @@ export interface ActionEntry {
   id: number;
   at: string;
   actor: "workstation" | "me";
-  action: "tidied" | "merged" | "proposed" | "confirmed" | "undone" | "changed" | "explained" | "switched" | "drafted" | "posted";
+  action: "tidied" | "merged" | "proposed" | "confirmed" | "undone" | "changed" | "explained" | "switched" | "drafted" | "posted" | "booked" | "unbooked";
   /** What it's about: an item ("followup"), or WorkStation switching the AI model ("ai_model", with `subject`). */
   kind: string;
-  subject: { kind: string; from?: string | null; to?: string | string[]; account?: string; mode?: string; subject?: string; thread_key?: string | null; title?: string | null; web_url?: string | null; text?: string; about?: string | null; message_id?: string | null } | null;
+  subject: { kind: string; from?: string | null; to?: string | string[]; account?: string; mode?: string; subject?: string; thread_key?: string | null; title?: string | null; web_url?: string | null; text?: string; about?: string | null; message_id?: string | null;
+    /** A block of time on my calendar (kind "calendar_block"). */
+    event_id?: string; item_id?: number; start?: string; end?: string; event_title?: string | null } | null;
   /** For a suggestion: how keen the done-check was, and how sure the AI model was. */
   check?: { level: DoneCheckLevel; confidence: "high" | "medium" | "low" | null } | null;
   from_state: string | null;
@@ -454,6 +464,17 @@ export interface StatusInfo {
   update: UpdateInfo;
   /** The daily AI model check, only when it needs the person (an expired Azure sign-in). */
   ai_check?: { reason: "signin"; note: string | null } | null;
+  /** Only when collection has stopped working (GH#27): signed out of Microsoft 365, or failing another way. */
+  collection?: CollectionHealth | null;
+}
+
+export interface CollectionHealth {
+  kind: "signin" | "failing";
+  failed_runs: number;
+  since: string | null;
+  last_success: string | null;
+  error: string;
+  portal: string | null;
 }
 
 export interface ProjectConfig {
@@ -870,4 +891,154 @@ export interface AzureUsage extends CreditPace {
   credit?: number | null;
   total?: number;
   remaining?: number;
+}
+/** A reminder (kept in WorkStation only) or a block of time booked on my own calendar (Schedule). */
+export interface ScheduledItem {
+  id: number;
+  kind: "remind" | "block";
+  thread: string;
+  followup_id: number | null;
+  title: string | null;
+  note: string | null;
+  person: string | null;
+  start: string;
+  end: string | null;
+  tz: string | null;
+  state: "booking" | "pending" | "done" | "cancelled";
+  source: string | null;
+  /** A reminder whose time has come. */
+  due: boolean;
+  /** A block that's over. */
+  past: boolean;
+  notified: boolean;
+  event_link: string | null;
+  event_title: string | null;
+  /** Until when a fresh booking can be undone. */
+  undo_until: string | null;
+  /** In GET /api/schedule: the conversation's own link and channel, for Open in Teams or Outlook. */
+  web_url?: string | null;
+  channel?: Source | null;
+}
+
+/** The pill on a conversation's card: its next reminder or block. */
+export interface ScheduledPill {
+  id: number;
+  kind: "remind" | "block";
+  start: string;
+  end: string | null;
+  due: boolean;
+}
+
+export interface SchedulePerson {
+  name: string;
+  email: string;
+  org: "internal" | "partner" | "external" | "unknown";
+  org_name: string | null;
+  /** Their free/busy can be read: someone in my organisation. */
+  checkable: boolean;
+  /** The person the item is with: chosen to start with. */
+  default: boolean;
+}
+
+/** A date the conversation points to ("after the holidays"), with the words it came from. */
+export interface ScheduleSuggestion {
+  basis: "cue" | "due";
+  at: string;
+  day: string;
+  assumed: boolean;
+  why: string | null;
+  words: string | null;
+  quote?: string | null;
+  who?: string | null;
+  from_me?: boolean | null;
+  said_at?: string | null;
+  action?: string | null;
+  item?: string | null;
+}
+
+/** GET /api/schedule/options: everything the Schedule panel needs, without asking anyone anything. */
+export interface ScheduleOptions {
+  thread: string;
+  followup_id: number | null;
+  title: string | null;
+  note: string | null;
+  person: string | null;
+  tz: string;
+  /** "09:00" */
+  reminder_time: string;
+  now: string;
+  suggestion: ScheduleSuggestion | null;
+  presets: { key: "tomorrow" | "next_week"; label: string; at: string }[];
+  /** A reminder already set for it. */
+  pending: ScheduledItem | null;
+  block: {
+    can_book: boolean;
+    /** Why Book is off: the setting, the connector refused a block with no one invited, or not connected yet. */
+    off_reason: null | "setting" | "unsupported" | "not_connected";
+    unsupported: string | null;
+    minutes: number;
+    focus: boolean;
+    estimated: boolean;
+    lengths: number[];
+    title: string;
+    details: boolean;
+    /** Colleagues' availability can be checked. */
+    availability: boolean;
+    people: SchedulePerson[];
+    max_people: number;
+    due: string | null;
+  };
+  show: { suggestions: boolean; estimates: boolean };
+}
+
+export type PersonAvailability = "free" | "tentative" | "busy" | "away" | "outside_hours" | "unknown";
+
+export interface ScheduleSlot {
+  start: string;
+  end: string;
+  reason: { kind: "before" | "after" | "first_thing" | "longest" | "free"; at: string | null };
+  people: Record<string, PersonAvailability>;
+  everyone_free: boolean;
+}
+
+export interface ScheduleSlots {
+  slots: ScheduleSlot[];
+  availability: "none" | "ok" | "off" | "unavailable";
+  checked: string[];
+  not_shared: string[];
+  due: string | null;
+  minutes: number;
+}
+
+export interface BlockBooked {
+  item: ScheduledItem;
+  action_id: number;
+  undo_until: string | null;
+  warnings: string[];
+}
+
+/** GET /api/schedule: reminders due now, and what's still to come. */
+export interface ScheduleLists {
+  due: ScheduledItem[];
+  upcoming: ScheduledItem[];
+  later: { key: string; label: string; at: string }[];
+  notifications: boolean;
+}
+
+/** Settings → Scheduling (part of GET /api/settings/app). */
+export interface ScheduleSettings {
+  suggested_dates: boolean;
+  time_estimates: boolean;
+  reminder_notifications: boolean;
+  calendar_blocks: boolean;
+  other_availability: boolean;
+  block_title_detail: boolean;
+  block_details: boolean;
+  reminder_time: string;
+  block_minutes: number;
+  block_horizon_days: number;
+  block_minutes_options: number[];
+  horizon_options: number[];
+  /** How far ahead WorkStation reads my calendar: Look ahead can't go further. */
+  calendar_days: number;
 }

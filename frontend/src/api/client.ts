@@ -31,6 +31,6 @@ export function topicPatch(p: { kind: "topic" | "client" | "none" | "auto" | "th
   if (p.kind === "theme") return p.on ? { add_theme_id: p.id } : { remove_theme_id: p.id };
   if (p.kind === "topic") return { project_id: p.id };
   if (p.kind === "client") return { clear_project: true, client_id: p.id };
-  if (p.kind === "none") return { clear_project: true, clear_client: true };
+  if (p.kind === "none") return { clear_project: true, clear_client: true, clear_themes: true };
   return { unlock_project: true, unlock_client: true };
 }

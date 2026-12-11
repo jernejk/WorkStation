@@ -25,7 +25,7 @@ from sqlalchemy import JSON, DateTime, Float, Integer, String, Text, func
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
 from .calendar_kind import is_background
-from . import org
+from . import llm_usage, org
 from .config import settings
 from .db import Base
 from .models import BrowseDay, BrowsePage, Client, Event, Item, Note, Project, Thread
@@ -287,7 +287,8 @@ def reflect(s: Session, now: datetime | None = None, force: bool = False, comple
         if note := org.prompt_note(given):
             system += "\n\n" + note
         try:
-            data = complete(system, payload)
+            with llm_usage.task("learning", background=not manual):
+                data = complete(system, payload)
         except Exception as e:
             log.warning("knowledge reflection failed: %s", str(e)[:300])
             result["error"] = str(e)[:300]

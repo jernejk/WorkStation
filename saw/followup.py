@@ -14,7 +14,7 @@ import logging
 import re
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import JSON, DateTime, ForeignKey, Integer, String, Text, func, or_
+from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Integer, String, Text, func, or_
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
 from .actions import BY, ActionLog, record
@@ -51,6 +51,8 @@ class Followup(Base):
     person: Mapped[str | None] = mapped_column(String(320))  # who asked (asks) or who said they would (theirs)
     due: Mapped[str | None] = mapped_column(Text)
     copilot: Mapped[str | None] = mapped_column(String(8))  # chat | cowork
+    minutes: Mapped[int | None] = mapped_column(Integer)  # the analysis's rough estimate (asks and mine)
+    focus: Mapped[bool | None] = mapped_column(Boolean)  # needs uninterrupted time
     fingerprint: Mapped[str] = mapped_column(Text)
     position: Mapped[int] = mapped_column(Integer, default=0)  # order in the latest list
     first_seen: Mapped[datetime] = mapped_column(DateTime(timezone=True))
@@ -83,6 +85,8 @@ def _items(t: Thread, lst: str) -> list[dict]:
                 "person": (str(a.get(who) or "").strip()[:320] or None) if who else None,
                 "due": str(due).strip() if due not in (None, "") else None,
                 "copilot": kind_of(a) if lst != "theirs" else None,
+                "minutes": a.get("minutes") if lst != "theirs" and isinstance(a.get("minutes"), int) else None,
+                "focus": a.get("focus") if lst != "theirs" and isinstance(a.get("focus"), bool) else None,
             })
     return out
 
@@ -122,12 +126,12 @@ def _sync_list(s: Session, t: Thread, lst: str, rows: list[Followup], seen: date
         taken_rows.add(id(r))
         a = items[i]
         changes += _set(r, text=a["text"], fingerprint=fps[i], person=a["person"], due=a["due"], copilot=a["copilot"],
-                        position=i, last_seen=seen, gone_at=None)
+                        minutes=a["minutes"], focus=a["focus"], position=i, last_seen=seen, gone_at=None)
     for i, a in enumerate(items):
         if i not in taken_items:
             s.add(Followup(list=lst, thread_key=t.key, text=a["text"], fingerprint=fps[i], person=a["person"],
-                           due=a["due"], copilot=a["copilot"], position=i, first_seen=seen, last_seen=seen,
-                           state="open"))
+                           due=a["due"], copilot=a["copilot"], minutes=a["minutes"], focus=a["focus"], position=i,
+                           first_seen=seen, last_seen=seen, state="open"))
             changes += 1
     for r in rows:
         if id(r) not in taken_rows and r.gone_at is None:

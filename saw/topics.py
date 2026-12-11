@@ -16,7 +16,7 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy.orm import Session
 
 from .analyse import complete_json
-from . import org
+from . import llm_usage, org
 from .config import settings
 from .db import SessionLocal
 from .models import KINDS, Client, Project, Thread
@@ -92,7 +92,8 @@ def suggest_topics(s: Session, now: datetime | None = None, force: bool = False)
     if not _running.acquire(blocking=False):
         return {}
     try:
-        out = suggest(s, now)
+        with llm_usage.task("topics", background=True):
+            out = suggest(s, now)
     finally:
         _running.release()
     stats = {"topics_suggested": out["suggested"]}
@@ -194,7 +195,8 @@ def _find_run(window_days: int) -> None:
     global _asked_at
     try:
         with SessionLocal() as s:
-            out = suggest(s, window_days=window_days)
+            with llm_usage.task("topics"):
+                out = suggest(s, window_days=window_days)
             s.commit()
         if out["result"] in ("suggested", "nothing_new", "failed"):  # the AI model was asked
             _asked_at = time.monotonic()

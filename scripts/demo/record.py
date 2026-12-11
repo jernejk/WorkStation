@@ -94,6 +94,11 @@ class Film:
                 c.classList.add('on'); }, 250); }""", [title, sub])
         self.page.wait_for_timeout(600)
 
+    def hide(self) -> None:
+        """Take the caption down, before a page changes under it."""
+        self.page.evaluate("() => document.getElementById('ws-rec-caption')?.classList.remove('on')")
+        self.page.wait_for_timeout(350)
+
     def hold(self, seconds: float) -> None:
         self.page.wait_for_timeout(int(seconds * 1000))
 
@@ -195,6 +200,82 @@ def _updates(f: Film, current: str, nxt: str) -> None:
 
 
 SCENES = {"0.9.0": scenes_0_9_0}
+
+
+# ------------------------------------------------------------------ 0.9.4
+
+
+def scenes_0_9_4(f: Film) -> None:
+    f.go("/")
+    f.caption("What's new in WorkStation 0.9.4", "Schedule things for later, and know when collecting stops")
+    f.hold(3)
+
+    row = f.page.locator("[data-row]").filter(has_text="suggested coffee in Sydney").first
+    row.scroll_into_view_if_needed()
+    f.click(row.get_by_text("suggested coffee in Sydney").first)
+    f.hold(0.8)
+    f.click(row.get_by_role("button", name="⏰ Schedule…"))
+    dialog = f.page.locator("[role=dialog][aria-labelledby=schedule-h]")
+    dialog.get_by_text("Suggested").first.wait_for()
+    f.caption("Remind me later", "It suggests when, from what was said. Due reminders show on Today and in Windows.")
+    f.hold(4.5)
+    f.page.keyboard.press("Escape")
+    f.hold(0.6)
+
+    f.hide()
+    f.go("/asks")
+    row = f.row("Draft the wave 2 comms plan with Mei by Friday")
+    f.click(row.get_by_role("button", name="Draft the wave 2 comms plan with Mei by Friday", exact=True))
+    f.hold(0.8)
+    f.click(row.get_by_role("button", name="⏰ Schedule…"))
+    dialog = f.page.locator("[role=dialog][aria-labelledby=schedule-h]")
+    dialog.get_by_text("Free/busy only").wait_for()
+    f.caption("Block time to do it", "Free slots in your working hours, and whether a colleague is free in each")
+    f.hold(3.5)
+    f.caption("Book it on your own calendar", "A private focus block with nobody invited. Off until you turn it on.")
+    f.hold(3.5)
+    f.page.keyboard.press("Escape")
+    f.hold(0.6)
+
+    now = datetime.now(timezone.utc)
+
+    def signed_out(route: Route) -> None:
+        body = route.fetch().json()
+        body["collection"] = {"kind": "signin", "failed_runs": 104, "since": now.replace(hour=0).isoformat(),
+                              "last_success": now.replace(hour=0).isoformat(), "error": "me.tools/call: connector Failed 401",
+                              "portal": "https://portal.azure.com/#browse/Microsoft.Web%2Fconnections"}
+        route.fulfill(json=body)
+
+    f.page.route("**/api/status", signed_out)
+    f.hide()
+    f.go("/")
+    f.page.get_by_text("Microsoft 365 needs signing in again", exact=True).wait_for()
+    f.caption("Told when collecting stops", "If Microsoft 365 needs signing in again, every page says so, and how to fix it")
+    f.hold(4.5)
+    f.page.unroute("**/api/status")  # signed in again: Check again finds it working, and the banner goes
+    f.click(f.page.get_by_role("button", name="Check again"))
+    f.page.get_by_text("Microsoft 365 needs signing in again", exact=True).wait_for(state="detached")
+    f.hold(1.5)
+
+    f.hide()
+    f.go("/settings?tab=work#topics")
+    f.page.get_by_role("tab", name="Clients and topics").click()
+    button = f.page.get_by_role("button", name="Choose active topics…")
+    button.wait_for()
+    f.click(button)
+    f.hold(0.6)
+    for name in ("Guest access review", "Intranet proposal"):
+        f.click(f.page.locator("label", has_text=name).locator("input[type=checkbox]").first)
+        f.hold(0.4)
+    f.caption("Tidier topics", "Inactive ones are hidden, and several change with one Save")
+    f.hold(4)
+
+    f.hide()
+    f.caption("That's 0.9.4", "Thanks to Jernej Kavka for Schedule. Everything else is in the full list of changes.")
+    f.hold(3.5)
+
+
+SCENES = {"0.9.0": scenes_0_9_0, "0.9.4": scenes_0_9_4}
 
 
 # ------------------------------------------------------------------

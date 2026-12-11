@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 
 from .calendar_kind import is_background
 from .collect.people import lookup, profiles
+from . import llm_usage
 from .config import settings
 from .followup import open_lists
 from .knowledge import profile_text
@@ -223,7 +224,8 @@ def prepare(s: Session, event_id: str, client: McpClient | None = None, complete
     given = me.get("given") or "the user"
     known = profile_text(s, ("role", "work", "client", "person", "preference"), limit=30, chars=2000)
     system = SYSTEM.format(english=settings.english, given=given) + (f"\n\nWhat you know about {given}:\n{known}" if known else "")
-    data = (complete or complete_json)(system, material)
+    with llm_usage.task("prep"):
+        data = (complete or complete_json)(system, material)
     out = {
         "event_id": e.id,
         "subject": e.subject,

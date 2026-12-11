@@ -287,9 +287,32 @@ def teams_reply(x: Shots) -> None:
     x.snap(FEATURES, "teams-reply")
 
 
+def schedule_remind(x: Shots) -> None:
+    """Remind me on Dana's coffee chat: the date it suggests from her own words."""
+    x.go("/")
+    row = x.page.locator("[data-row]").filter(has_text="suggested coffee in Sydney").first
+    row.get_by_text("suggested coffee in Sydney").first.click()  # opens the row
+    row.get_by_role("button", name="⏰ Schedule…").click()
+    dialog = x.page.locator("[role=dialog][aria-labelledby=schedule-h]")
+    dialog.get_by_text("Suggested").first.wait_for()
+    x.settle()
+    x.snap(FEATURES, "schedule-remind", dialog)
+
+
+def schedule_block(x: Shots) -> None:
+    """Block time for Mei's ask: free slots, with Mei's free/busy (internal, so it can be read)."""
+    x.go("/asks")
+    row = x.expand("Draft the wave 2 comms plan with Mei by Friday")
+    row.get_by_role("button", name="⏰ Schedule…").click()
+    dialog = x.page.locator("[role=dialog][aria-labelledby=schedule-h]")
+    dialog.get_by_text("Free/busy only").wait_for()
+    x.settle()
+    x.snap(FEATURES, "schedule-block")
+
+
 FEATURE_SHOTS = [today, meeting_prep, asked_of_me, start_in_copilot, topic, files, conversations, viva_engage, search,
                  ask, copilot, profile, people, work_patterns, token_burn, name_crimes, about_updates, email_draft,
-                 teams_reply]
+                 teams_reply, schedule_remind, schedule_block]
 
 
 # ------------------------------------------------------------------ the first-run setup wizard

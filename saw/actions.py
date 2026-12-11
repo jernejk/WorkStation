@@ -20,8 +20,9 @@ from .models import Thread
 
 ACTORS = ("workstation", "me")
 ACTIONS = ("tidied", "merged", "proposed", "confirmed", "undone", "changed", "explained", "switched",
-           "drafted", "posted")  # switched: the AI model; drafted: an email draft saved in Outlook; posted: a Teams
-#                                  reply (saw/drafts.py)
+           "drafted", "posted", "booked", "unbooked")  # switched: the AI model; drafted: an email draft saved in
+#                                  Outlook; posted: a Teams reply (saw/drafts.py); booked / unbooked: a block of time on
+#                                  my calendar, and deleting it later (saw/schedule.py)
 BY = {"me": "me", "auto": "workstation"}  # followup.decided_by -> actor
 
 

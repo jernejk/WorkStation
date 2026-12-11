@@ -19,7 +19,7 @@ from sqlalchemy.orm import Session
 from saw import APP_VERSION
 from saw.assign import rebuild_threads
 from saw.calendar_kind import is_background
-from saw import appconfig, copilot_usage, cowork_usage, intros, llmconfig, manager, org, rematch, setup_model, telemetry, updates, whats_new
+from saw import appconfig, connection_health, copilot_usage, cowork_usage, intros, llmconfig, manager, org, rematch, setup_model, telemetry, updates, whats_new
 from saw.config import settings
 from saw.db import SessionLocal, init_db
 from saw.collect.engage import INTERESTS_KEY as ENGAGE_INTERESTS
@@ -54,6 +54,7 @@ from .files import router as files_router
 from .history import router as history_router
 from .knowledge import router as knowledge_router
 from .model import router as model_router
+from .schedule import router as schedule_router
 from .setup import router as setup_router
 from .topic_exclusions import router as topic_exclusions_router
 from saw.topic_exclusions import allowed, clear as clear_exclusion, clear_owned_client_lock
@@ -68,6 +69,7 @@ app.include_router(files_router)
 app.include_router(history_router)
 app.include_router(knowledge_router)
 app.include_router(model_router)
+app.include_router(schedule_router)
 app.include_router(setup_router)
 app.include_router(topic_exclusions_router)
 TZ = ZoneInfo(settings.timezone)
@@ -306,9 +308,19 @@ def _attendee_orgs(e: Event, names) -> tuple[list[dict], int]:
     return rows, sum(counts.values())
 
 
-def thread_out(t: Thread, names: dict[int, str], aside: dict | None = None) -> dict:
+def _scheduled_out(r) -> dict | None:
+    """The pill on a card: its next reminder or block (saw/schedule.py)."""
+    if r is None:
+        return None
+    start, end = _aware_dt(r.start_at), _aware_dt(r.end_at)
+    return {"id": r.id, "kind": r.kind, "start": _iso(start), "end": _iso(end),
+            "due": r.kind == "remind" and start <= datetime.now(timezone.utc)}
+
+
+def thread_out(t: Thread, names: dict[int, str], aside: dict | None = None, scheduled=None) -> dict:
     """A conversation for the page. Pass `aside` (hidden_items) to mark items I've put aside with their state;
-    the views of the conversation still show them, the lists and headlines don't."""
+    the views of the conversation still show them, the lists and headlines don't. `scheduled`: its next reminder or
+    block, if it has one."""
     lists = marked_lists(aside, t) if aside else {
         "asks": t.asks or [], "my_commitments": t.my_commitments or [], "their_commitments": t.their_commitments or []}
     return {
@@ -342,12 +354,17 @@ def thread_out(t: Thread, names: dict[int, str], aside: dict | None = None) -> d
         "analysis_source": t.analysis_source,
         "place": (t.meta or {}).get("place"),
         "why": (t.meta or {}).get("why") or [],
+        "scheduled": _scheduled_out(scheduled),
     }
 
 
 def threads_out(s: Session, threads: list[Thread], names: dict[int, str]) -> list[dict]:
-    aside = hidden_items(s, [t.key for t in threads])
-    return [thread_out(t, names, aside) for t in threads]
+    from saw.schedule import pending_for
+
+    keys = [t.key for t in threads]
+    aside = hidden_items(s, keys)
+    scheduled = pending_for(s, keys, datetime.now(timezone.utc))
+    return [thread_out(t, names, aside, scheduled.get(t.key)) for t in threads]
 
 
 def event_out(e: Event, names: dict[int, str]) -> dict:
@@ -551,6 +568,7 @@ def status(s: Session = Depends(db)):
         "latest_item": _iso(last_item[0]) if last_item else None,
         "update": updates.summary(s),
         "ai_check": _ai_check(s),
+        "collection": connection_health.health(s, _now()),
     }
 
 
@@ -908,6 +926,8 @@ def copilot_session_patch(sid: str, body: dict, s: Session = Depends(db)):
         elif body.get("clear_project"):
             r.project_id = None
             r.client_id = None if body.get("clear_client") else body.get("client_id", r.client_id)
+        if body.get("clear_themes"):
+            _clear_themes(r)
         r.topic_locked = True
     s.commit()
     return copilot_sessions.out(r, _project_names(s))
@@ -974,7 +994,11 @@ def today(s: Session = Depends(db)):
         )
         agenda.append(out)
 
+    from saw.schedule import parked
+
     base = s.query(Thread).filter(Thread.automated.is_(False))
+    if aside := parked(s, now):  # put aside until a reminder (Schedule, #11): back when it's due or someone writes
+        base = base.filter(Thread.key.notin_(list(aside)))
     needs_me = (
         base.filter(Thread.status == "waiting_on_me", Thread.last_ts >= now - timedelta(days=14))
         .order_by(Thread.importance.desc(), Thread.last_ts.desc())
@@ -1396,6 +1420,7 @@ def followup_out(f: Followup) -> dict:
     out = {"id": f.id, "state": f.state, "text": f.text, "due": f.due}
     if f.list != "theirs":
         out["copilot"] = f.copilot
+        out["minutes"], out["focus"] = f.minutes, f.focus  # the analysis's rough estimate (Schedule, #11)
     if f.person:
         out["who" if f.list == "theirs" else "from"] = f.person
     return out
@@ -1760,6 +1785,40 @@ def rematch_status():
     return rematch.status()
 
 
+class ActiveIn(BaseModel):
+    active: list[int] = []
+    inactive: list[int] = []
+
+
+def _set_active(s: Session, model, body: ActiveIn, what: str) -> dict:
+    """Make several topics (or clients) active or inactive at once, then match conversations again once (#9)."""
+    if set(body.active) & set(body.inactive):
+        raise HTTPException(422, f"A {what} can't be both active and inactive")
+    ids = set(body.active) | set(body.inactive)
+    rows = {r.id: r for r in s.query(model).filter(model.id.in_(ids)).all()} if ids else {}
+    if missing := sorted(ids - set(rows)):
+        raise HTTPException(404, f"{what.capitalize()} not found: {', '.join(map(str, missing))}")
+    changed = 0
+    for i, on in [*((i, True) for i in body.active), *((i, False) for i in body.inactive)]:
+        if rows[i].active != on:
+            rows[i].active = on
+            changed += 1
+    s.commit()
+    if changed:
+        rematch.request()  # once for all of them, in the background (#142)
+    return {"changed": changed}
+
+
+@app.post("/api/config/projects/active")
+def set_projects_active(body: ActiveIn, s: Session = Depends(db)):
+    return _set_active(s, Project, body, "topic")
+
+
+@app.post("/api/config/clients/active")
+def set_clients_active(body: ActiveIn, s: Session = Depends(db)):
+    return _set_active(s, Client, body, "client")
+
+
 @app.get("/api/config/clients")
 def list_clients(s: Session = Depends(db)):
     return [{"id": c.id, "name": c.name, "domains": c.domains or [], "keywords": c.keywords or [], "active": c.active}
@@ -1907,6 +1966,21 @@ class ThreadPatch(BaseModel):
     unlock_status: bool = False
     add_theme_id: int | None = None
     remove_theme_id: int | None = None
+    clear_themes: bool = False
+
+
+def _clear_themes(row) -> None:
+    """No client or topic takes every theme off too, and keeps them off when WorkStation matches again (#6)."""
+    ids = set(row.theme_ids or [])
+    if not ids:
+        return
+    meta = dict(row.meta or {})
+    mine = {k: list(v) for k, v in (meta.get("themes") or {}).items()}
+    mine["remove"] = sorted(set(mine.get("remove") or []) | ids)
+    mine["add"] = [x for x in mine.get("add") or [] if x not in ids]
+    meta["themes"] = mine
+    row.meta = meta
+    row.theme_ids = []
 
 
 def _toggle_theme(s: Session, row, add: int | None, remove: int | None) -> None:
@@ -2023,6 +2097,8 @@ def patch_thread(key: str, body: ThreadPatch, s: Session = Depends(db)):
         t.project_id, t.project_locked = None, True
     elif body.project_id is not None:
         _set_topic(s, t, body.project_id)
+    if body.clear_themes:
+        _clear_themes(t)
     if body.unlock_project or body.unlock_client:
         s.flush()
         rebuild_threads(s, {t.key})

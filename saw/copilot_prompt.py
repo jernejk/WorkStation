@@ -11,7 +11,7 @@ import re
 
 from sqlalchemy.orm import Session
 
-from . import org
+from . import llm_usage, org
 from .config import settings
 from .models import Client, File, FileShare, Project, Thread
 
@@ -136,8 +136,9 @@ def draft(s: Session, a: dict, complete=None) -> dict:
         return out
     me = get_state(s, "me") or {}
     try:
-        data = (complete or complete_json)(SYSTEM.format(english=settings.english, name=me.get("name") or "me", given=me.get("given") or "I",
-                                                         role=org.role(me.get("title"))), context)
+        with llm_usage.task("copilot_prompt"):
+            data = (complete or complete_json)(SYSTEM.format(english=settings.english, name=me.get("name") or "me", given=me.get("given") or "I",
+                                                             role=org.role(me.get("title"))), context)
     except Exception as e:  # noqa: BLE001 - the plain prompt is still useful
         log.warning("Copilot prompt failed: %s", e)
         return out

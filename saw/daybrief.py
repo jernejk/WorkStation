@@ -18,6 +18,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy.orm import Session
 
 from .calendar_kind import is_background
+from . import llm_usage
 from .config import settings
 from .crimes import internal_domains
 from .followup import Followup, open_lists
@@ -373,7 +374,8 @@ def make(s: Session, kind: str, now: datetime | None = None, complete=None) -> d
         system = (START_SYSTEM if kind == "start" else WRAP_SYSTEM).format(english=settings.english, given=given)
         system += f"\n\nWhat you know about {given}:\n{known}" if known else ""
         try:
-            data = (complete or complete_json)(system, _start_material(f) if kind == "start" else _wrap_material(f))
+            with llm_usage.task("daybrief"):
+                data = (complete or complete_json)(system, _start_material(f) if kind == "start" else _wrap_material(f))
             used_model = True
         except Exception as e:  # noqa: BLE001 - the plain summary still stands
             log.warning("day %s: the model didn't answer (%s); using the plain summary", kind, e)
