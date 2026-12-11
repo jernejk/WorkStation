@@ -214,8 +214,13 @@ def prepare(s: Session, rows: list[Followup], now: datetime, force: bool = False
         out.append({"row": f, "thread": t, "evidence": ev, "same": same, "hash": h, "not_yet": decided,
                     "said": tg["said"], "said_as": tg.get("said_as")})
     out.sort(key=lambda x: _aware(x["row"].last_seen) or now, reverse=True)
-    if retry_invalid:  # Avoid starving new work when several replies keep failing.
-        out.sort(key=lambda x: bool(((x["row"].proposal or {}).get("check") or {}).get("invalid")))
+    if retry_invalid:
+        # New work first, then oldest failed attempt first so repeated failures cannot monopolise the limit.
+        def retry_order(x):
+            previous = (x["row"].proposal or {}).get("check") or {}
+            return previous.get("at", "") if previous.get("invalid") else ""
+
+        out.sort(key=retry_order)
     return out
 
 
@@ -278,7 +283,7 @@ def _answers(data) -> dict[int, dict | None]:
     return answers
 
 
-def _cancellation(x: dict, res: dict) -> dict | None:
+def _cancellation(x: dict, res: dict) -> tuple[dict, bool] | None:
     """Show the actual message, only for work tied to this meeting in the original conversation.
     A bare cancellation on its own cannot support a suggestion to close the work.
     """
@@ -295,15 +300,14 @@ def _cancellation(x: dict, res: dict) -> dict | None:
                          r"(?: at short notice)?[.!]?", re.I)
     closing = res["verdict"] in LOOKS_DONE
     records = res.get("evidence") if closing else x["evidence"]
-    if closing and (not records or len(records) != 1):
-        return None
-    for e in records:
+    for e in records or []:
         if e.get("thread_key") != f.thread_key:
             continue
         quote = (e.get("quote") or "").strip()
-        # Extra sentences might expressly release the task. Never suppress that suggestion here.
-        if message.fullmatch(quote if closing else re.split(r"(?<=[.!])\s+", quote)[0]):
-            return {k: e.get(k) for k in EVIDENCE_KEYS}
+        # Extra sentences or sources might expressly release the task. Ask the person to review those.
+        if any(message.fullmatch(line) for line in re.split(r"(?<=[.!])\s+", quote)):
+            bare = len(records) == 1 and bool(message.fullmatch(quote))
+            return {k: e.get(k) for k in EVIDENCE_KEYS}, bare
     return None
 
 
@@ -378,7 +382,7 @@ def _apply(s: Session, x: dict, res: dict, now: datetime, lv: str | None = None)
     if not res.get("propose"):
         f.proposal = {**p, "check": check}
         return False
-    res = {k: v for k, v in res.items() if k != "propose"}
+    res = {k: v for k, v in res.items() if k not in ("propose", "cancellation")}
     evidence = res.get("evidence") or []
     if res["verdict"] == "duplicate_of":
         o = s.get(Followup, res["duplicate_of"])
@@ -442,7 +446,11 @@ def check(s: Session, rows: list[Followup], now: datetime | None = None, dry_run
             res = interpret(x, answers.get(x["row"].id), lv)
             cancellation = _cancellation(x, res)
             if cancellation:
-                res = {"verdict": "unclear", "confidence": None, "cancellation": cancellation}
+                source_record, bare = cancellation
+                if res.get("propose") and not bare:
+                    res["cancellation"] = source_record
+                else:
+                    res = {"verdict": "unclear", "confidence": None, "cancellation": source_record}
             stats["invalid" if res.get("invalid") else "checked"] += 1
             results.append({"id": x["row"].id, "list": x["row"].list, "text": x["row"].text,
                             "gathered": x["evidence"], "maybe_same": [o.id for o in x["same"]], **res})
@@ -539,7 +547,8 @@ def done_all(s: Session, ids: list[int], now: datetime | None = None) -> list[Ac
     out = []
     for f in s.query(Followup).filter(Followup.id.in_(ids or [-1])).order_by(Followup.id):
         p = f.proposal or {}
-        if f.state == "proposed" and f.gone_at is None and p.get("verdict") == "done" and p.get("confidence") in sure:
+        if (f.state == "proposed" and f.gone_at is None and p.get("verdict") == "done"
+                and p.get("confidence") in sure and not check_notice(f)):
             e = review(s, f, "done", now)
             if e:
                 out.append(e)

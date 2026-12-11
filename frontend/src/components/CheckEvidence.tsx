@@ -42,6 +42,9 @@ export function CheckEvidence({ item }: { item: AskRef }) {
           <strong className="text-brand-800 dark:text-brand-200">{done ? "Looks done" : "May no longer be needed"}</strong>
           <span className="text-xs muted">AI suggestion</span>
         </div>
+        {item.check_notice?.kind === "meeting_cancelled" && (
+          <p className="mb-2 font-medium text-amber-800 dark:text-amber-200">Meeting cancelled. Check the work separately before you decide.</p>
+        )}
         {actor ? <p><strong>{actor[1]}</strong> {actor[2]}</p> : <p>{p.reason}</p>}
       </div>
       {first ? (

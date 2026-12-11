@@ -789,12 +789,50 @@ def test_bare_meeting_cancellation_keeps_promised_work_open(s, model_on, verdict
 
 
 @pytest.mark.parametrize("quote,thread", [
-    ("The planning meeting was cancelled. No need for the figures.", "a"),
     ("The planning meeting was not cancelled.", "a"), ("Planning meeting cancelled?", "a"),
     ("The planning meeting was cancelled.", "b"), ("The other meeting was cancelled.", "a"),
     ("If the planning meeting is cancelled, send it anyway.", "a"),
 ])
-def test_cancellation_does_not_override_release_or_unrelated_evidence(quote, thread):
+def test_cancellation_does_not_override_unrelated_evidence(quote, thread):
     f = Followup(text="Send the figures for the planning meeting", thread_key="a")
     evidence = [{"quote": quote, "thread_key": thread}]
     assert fc._cancellation({"row": f}, {"verdict": "not_needed", "evidence": evidence}) is None
+
+
+@pytest.mark.parametrize("verdict,detail", [
+    ("done", "The budget belongs to a different team."),
+    ("not_needed", "No need for the figures."),
+])
+def test_other_text_alongside_a_cancellation_needs_individual_review(s, model_on, verdict, detail):
+    task = "Share the figures before the planning meeting"
+    people = ["Sam Vale"]
+    listed(s, "planning", NOW - timedelta(days=2), people, mine=[task])
+    quote = "The planning meeting was cancelled. " + detail
+    msg(s, "planning", NOW - timedelta(days=1), quote, sender=people[0], people=people)
+    s.commit()
+    f = row(s, task)
+
+    def reply(system, user):
+        cite = json.loads(user)["items"][0]["evidence"][0]["id"]
+        return {"items": [{**DONE, "id": f.id, "evidence": [cite], "verdict": verdict}]}
+
+    fc.check(s, [f], NOW, complete=reply)
+    s.commit()
+    assert f.state == "proposed" and fc.check_notice(f)["source"]["quote"] == quote
+    assert f.proposal["verdict"] == verdict and not fc.done_all(s, [f.id], NOW)
+    assert fc.review(s, f, "not_yet", NOW) and f.state == "open"
+    assert not fc.check_notice(f)
+
+
+def test_manual_retry_rotates_when_replies_keep_failing(s, model_on):
+    seed_ground_truth(s)
+    rows = [row(s, MAX), row(s, LEO)]
+    attempts = []
+
+    def missing(system, user):
+        attempts.append(json.loads(user)["items"][0]["id"])
+        return {"items": []}
+
+    for n in range(3):
+        fc.check(s, rows, NOW + timedelta(minutes=n), retry_invalid=True, limit=1, complete=missing)
+    assert attempts[0] != attempts[1] and attempts[2] == attempts[0]

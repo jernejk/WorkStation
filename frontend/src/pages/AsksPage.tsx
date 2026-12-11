@@ -421,7 +421,7 @@ function AskRow({ a, kind, onClose, onItem, onReview, onChanged, estimates }: { 
           )}
         </div>
       )}
-      {a.check_notice && (
+      {a.check_notice && !(expanded && reviewBucket(a.proposal?.verdict) === "done") && (
         <div className="px-3 pb-2 sm:pl-8"><CheckNotice notice={a.check_notice} /></div>
       )}
       {expanded && a.proposal && (

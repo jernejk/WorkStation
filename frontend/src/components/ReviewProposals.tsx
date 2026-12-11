@@ -109,7 +109,7 @@ export default function ReviewProposals({ items, start, onClose, onChanged, sure
     }
   }
 
-  const sure = left.filter((x) => x.proposal?.verdict === "done" && confident.includes(x.proposal.confidence ?? ""));
+  const sure = left.filter((x) => !x.check_notice && x.proposal?.verdict === "done" && confident.includes(x.proposal.confidence ?? ""));
   async function doneAll() {
     if (!sure.length || !window.confirm(`Mark ${sure.length} item${sure.length === 1 ? "" : "s"} as done? These are the ones the evidence shows most clearly. You can undo them here or in Done for you.`)) return;
     try {
@@ -191,7 +191,7 @@ export default function ReviewProposals({ items, start, onClose, onChanged, sure
               </button>
             </div>
           </div>
-          {a.check_notice && <CheckNotice notice={a.check_notice} />}
+          {a.check_notice && bucket(a.proposal?.verdict) !== "done" && <CheckNotice notice={a.check_notice} />}
           {a.proposal?.verdict === "done" || a.proposal?.verdict === "not_needed" ? (
             <CheckEvidence item={a} />
           ) : (

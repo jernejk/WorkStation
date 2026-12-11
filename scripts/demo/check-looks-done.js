@@ -102,5 +102,26 @@ export default async function checkLooksDone(page, base = "http://127.0.0.1:8765
   await summary.locator("summary").click();
   check(await summary.getByText("“" + quote + "”", { exact: true }).isVisible(), "Additional sources remain accessible");
   await page.unroute(asks);
+
+  // A second statement may actually release the task. Keep it reviewable, outside Done all.
+  await page.route(asks, async (r) => {
+    const response = await r.fetch();
+    const data = await response.json();
+    const item = data.asks.find(a => a.text === request);
+    const source = { who: "Sam", quote: "The renewal meeting was cancelled. The rates can wait." };
+    item.text = "Send the rates for the renewal meeting";
+    item.check_notice = { kind: "meeting_cancelled", source };
+    item.proposal.evidence = [source];
+    item.proposal.reason = "The meeting was cancelled.";
+    await r.fulfill({ response, json: data });
+  });
+  await page.reload();
+  await summary.waitFor();
+  check(await textIn(summary, "Check the work separately"), "Mixed evidence warns before review");
+  await button("Review").click();
+  await review.waitFor();
+  check(await textIn(review, "Check the work separately") && !(await textIn(review, "Done all")),
+    "Cancellation needs individual review");
+  await page.unroute(asks);
   return { passed: passed.length, checks: passed };
 }
