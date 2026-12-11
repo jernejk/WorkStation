@@ -120,8 +120,9 @@ export function PageHelp() {
         <div
           role="dialog"
           aria-label={`About ${h.title}`}
-          style={{ top: pos.top, left: pos.left }}
-          className="fixed z-50 w-96 whitespace-normal rounded-xl border border-slate-200 bg-white p-4 text-left text-base font-normal text-slate-700 shadow-xl dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200"
+          tabIndex={0}
+          style={{ top: pos.top, left: pos.left, maxHeight: `calc(100vh - ${pos.top + 8}px)` }}
+          className="fixed z-50 w-[calc(100vw-1rem)] max-w-96 overflow-y-auto whitespace-normal rounded-xl border border-slate-200 bg-white p-4 text-left text-base font-normal text-slate-700 shadow-xl dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200"
         >
           {tell && !tell.intro ? (
             <>

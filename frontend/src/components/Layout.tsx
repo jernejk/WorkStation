@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { NavLink, useNavigate } from "react-router-dom";
 import { useApi } from "../lib/useApi";
 import { usePinned } from "./Pins";
@@ -100,43 +100,94 @@ export default function Layout({ children }: { children: ReactNode }) {
   const last = status?.last_run;
   const navigate = useNavigate();
   const [navQ, setNavQ] = useState("");
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuButton = useRef<HTMLButtonElement>(null);
+  const main = useRef<HTMLElement>(null);
+  const navSearch = useRef<HTMLInputElement>(null);
+  const focusSearch = useRef(false);
   useUsage();
+
+  useEffect(() => {
+    if (!menuOpen || !focusSearch.current) return;
+    focusSearch.current = false;
+    navSearch.current?.focus();
+    navSearch.current?.select();
+  }, [menuOpen]);
 
   // "/" or Ctrl/Cmd+K jumps to search from anywhere (except while typing in a field).
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape" && menuOpen && menuButton.current?.getClientRects().length) {
+        setMenuOpen(false);
+        menuButton.current.focus();
+        return;
+      }
       const el = e.target as HTMLElement | null;
       const typing = !!el && (el.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName));
       const combo = (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k";
       if (!combo && (e.key !== "/" || typing)) return;
       e.preventDefault();
-      const target = (document.getElementById("search-q") ?? document.getElementById("nav-search")) as HTMLInputElement | null;
-      target?.focus();
-      target?.select();
+      const target = document.querySelector<HTMLInputElement>("#search-q") ?? navSearch.current;
+      if (target?.getClientRects().length) {
+        target.focus();
+        target.select();
+      } else {
+        focusSearch.current = true;
+        setMenuOpen(true);
+      }
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [menuOpen]);
+
+  function closeMenu() {
+    if (!menuButton.current?.getClientRects().length) return false;
+    setMenuOpen(false);
+    main.current?.scrollTo(0, 0);
+    main.current?.focus({ preventScroll: true });
+    return true;
+  }
+
+  function followMenuLink(e: MouseEvent<HTMLAnchorElement>) {
+    if (!e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && e.button === 0) closeMenu();
+  }
+
+  const brand = (
+    <div className="flex items-center gap-3">
+      <img src="/app-logo.svg" alt="" className="h-8 w-8 shrink-0" />
+      <div className="text-lg font-bold leading-tight">
+        <span className="text-slate-900 dark:text-white">Work</span>
+        <span className="text-brand-600 dark:text-brand-500">Station</span>
+      </div>
+    </div>
+  );
 
   return (
-    <div className="flex h-full">
-      <aside className="flex w-60 shrink-0 flex-col border-r border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-800">
-        <div className="flex items-center gap-3 px-5 py-5">
-          <img src="/app-logo.svg" alt="" className="h-8 w-8 shrink-0" />
-          <div className="text-lg font-bold leading-tight">
-            <span className="text-slate-900 dark:text-white">Work</span>
-            <span className="text-brand-600 dark:text-brand-500">Station</span>
-          </div>
-        </div>
+    <div className="flex h-full flex-col lg:flex-row">
+      <div className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 py-2 dark:border-slate-700 dark:bg-slate-800 lg:hidden">
+        {brand}
+        <button
+          ref={menuButton}
+          type="button"
+          className="btn-secondary px-3 py-1.5"
+          aria-expanded={menuOpen}
+          aria-controls="workstation-sidebar"
+          onClick={() => setMenuOpen((open) => !open)}
+        >
+          Menu
+        </button>
+      </div>
+      <aside id="workstation-sidebar" className={`${menuOpen ? "flex" : "hidden"} max-h-[50vh] shrink-0 flex-col overflow-y-auto border-b border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-800 lg:flex lg:max-h-none lg:w-60 lg:overflow-hidden lg:border-b-0 lg:border-r`}>
+        <div className="hidden px-5 py-5 lg:block">{brand}</div>
         <form
           role="search"
-          className="px-3 pb-2"
+          className="shrink-0 px-3 py-2 lg:pt-0"
           onSubmit={(e) => {
             e.preventDefault();
             const q = navQ.trim();
             navigate(q ? `/search?q=${encodeURIComponent(q)}` : "/search");
             setNavQ("");
-            (document.activeElement as HTMLElement | null)?.blur();
+            if (!closeMenu()) navSearch.current?.blur();
           }}
         >
           <label htmlFor="nav-search" className="sr-only">
@@ -144,6 +195,7 @@ export default function Layout({ children }: { children: ReactNode }) {
           </label>
           <div className="relative">
             <input
+              ref={navSearch}
               id="nav-search"
               type="search"
               value={navQ}
@@ -159,12 +211,12 @@ export default function Layout({ children }: { children: ReactNode }) {
             </kbd>
           </div>
         </form>
-        <nav className="flex-1 space-y-1 overflow-y-auto px-3">
+        <nav aria-label="WorkStation" className="flex-1 space-y-1 px-3 pb-2 lg:min-h-0 lg:overflow-y-auto">
           {pinned?.menu.length ? (
             <>
               <Section>Pinned</Section>
               {pinned.menu.map((p) => (
-                <NavLink key={p.id} to={`/topics/${p.id}`} className={navClass} title={p.name}>
+                <NavLink key={p.id} to={`/topics/${p.id}`} className={navClass} title={p.name} onClick={followMenuLink}>
                   <span className="block truncate">📌 {p.name}</span>
                 </NavLink>
               ))}
@@ -174,7 +226,7 @@ export default function Layout({ children }: { children: ReactNode }) {
             <div key={g.title}>
               <Section>{g.title}</Section>
               {g.items.map((i) => (
-                <NavLink key={i.to} to={i.to} end={i.to === "/"} className={navClass} title={helpFor(i.to)?.what}>
+                <NavLink key={i.to} to={i.to} end={i.to === "/"} className={navClass} title={helpFor(i.to)?.what} onClick={followMenuLink}>
                   <span className="flex items-center gap-2.5">
                     <NavIcon d={i.icon} />
                     {i.label}
@@ -216,10 +268,10 @@ export default function Layout({ children }: { children: ReactNode }) {
           </div>
         </div>
       </aside>
-      <main className="min-w-0 flex-1 overflow-auto">
+      <main ref={main} tabIndex={-1} className="min-h-0 min-w-0 flex-1 overflow-auto focus:outline-none">
         {status?.collection && <CollectionWarning h={status.collection} onChecked={reloadStatus} />}
         <PageHelp />
-        <div className="mx-auto w-full max-w-[1600px] px-8 py-8">{children}</div>
+        <div className="mx-auto w-full max-w-[1600px] px-4 py-5 sm:px-6 lg:px-8 lg:py-8">{children}</div>
       </main>
       <WhatsNew />
     </div>
