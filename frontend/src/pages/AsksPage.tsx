@@ -1,11 +1,9 @@
 import { CopilotChip, StartInCopilot, type CopilotTask } from "../components/CopilotStart";
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { createRef, useEffect, useRef, useState, type KeyboardEvent, type RefObject } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { api, threadPath, topicPatch } from "../api/client";
 import type { AskRef, AsksResponse, FollowupCheckJob, HiddenCounts, ItemState, ScheduleSettings, TaskItem, TidiedRef } from "../api/types";
-import BulkBar, { useSelection } from "../components/BulkBar";
 import EmptyState from "../components/EmptyState";
-import SelectAll from "../components/SelectAll";
 import SourceIcon from "../components/SourceIcon";
 import TaskList from "../components/TaskList";
 import { useDrawer } from "../components/ThreadDrawer";
@@ -23,7 +21,6 @@ import Schedule, { type ScheduleMode } from "../components/Schedule";
 import { minutesLabel } from "../lib/schedule";
 
 type Kind = "asks" | "mine" | "theirs";
-type Selection = ReturnType<typeof useSelection>;
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
@@ -181,14 +178,13 @@ function AskDetail({ a, who }: { a: AskRef; who?: "from" | "who" }) {
   );
 }
 
-const ITEM_ACTIONS: { state: ItemState; label: string; key: string; tip: string; said: string }[] = [
-  { state: "done", label: "✓ Done", key: "c", tip: "I've done this one (c). Takes just this item off the list; the rest of the conversation stays.", said: "Done" },
-  { state: "not_needed", label: "No longer needed", key: "n", tip: "This one doesn't need doing any more (n). Just this item; the rest of the conversation stays.", said: "No longer needed" },
-  { state: "on_hold", label: "On hold", key: "h", tip: "Put this one aside for now (h). Bring it back any time from Done for you.", said: "On hold" },
+const DONE_ITEM = { state: "done" as const, label: "Mark item done", tip: "Mark this item done (c)", said: "Item marked done" };
+const ITEM_ACTIONS: { state: ItemState; label: string; tip: string; said: string }[] = [
+  { state: "not_needed", label: "No longer needed", tip: "Mark this item no longer needed (n)", said: "Item marked no longer needed" },
+  { state: "on_hold", label: "On hold", tip: "Put this item on hold (h)", said: "Item put on hold" },
 ];
-const STILL_NEEDED = { state: "open" as ItemState, label: "Still needed", key: "s", tip: "Keep it on the list and stop asking (s).", said: "Still needed" };
+const STILL_NEEDED = { state: "open" as const, label: "Still needed", tip: "Keep this item on the list and stop asking (s)", said: "Item kept on the list" };
 const itemActions = (a: AskRef) => (a.proposal ? [STILL_NEEDED, ...ITEM_ACTIONS] : ITEM_ACTIONS);
-
 
 /** "3 done · 1 on hold (hidden)", or nothing. */
 function hiddenLine(h?: HiddenCounts): string {
@@ -262,8 +258,9 @@ function Estimate({ minutes, focus }: { minutes: number; focus?: boolean | null 
   );
 }
 
-function AskRow({ a, kind, onClose, onItem, onReview, sel, onChanged, estimates }: { a: AskRef; kind: Kind; onClose: (key: string, status: string) => void; onItem: (a: AskRef, state: ItemState) => void; onReview: (a: AskRef) => void; sel: Selection; onChanged: () => void; estimates: boolean }) {
+function AskRow({ a, kind, onClose, onItem, onReview, onChanged, estimates }: { a: AskRef; kind: Kind; onClose: (key: string, status: string) => void; onItem: (a: AskRef, state: ItemState) => void; onReview: (a: AskRef) => void; onChanged: () => void; estimates: boolean }) {
   const { open } = useDrawer();
+  const row = useRef<HTMLLIElement>(null);
   const [expanded, setExpanded] = useState(false);
   const [copilot, setCopilot] = useState(false);
   const [replying, setReplying] = useState(false);
@@ -274,13 +271,29 @@ function AskRow({ a, kind, onClose, onItem, onReview, sel, onChanged, estimates 
   const person = who ? a[who] : null;
   const [bucket] = dueBucket(a.due);
   const edge = bucket === 0 ? "bg-red-500" : kind === "asks" ? "bg-amber-500" : kind === "mine" ? "bg-brand-500" : "bg-transparent";
+  function focusAfterRemoval(wholeConversation: boolean) {
+    const el = row.current;
+    const list = el?.closest("section");
+    if (!el || !list || !el.contains(document.activeElement)) return;
+    // There may be several asks from this conversation, even in different groups.
+    const rows = Array.from(list.querySelectorAll<HTMLElement>("[data-row]"));
+    const i = rows.indexOf(el);
+    const stays = (other: HTMLElement) => !wholeConversation || other.dataset.thread !== a.thread;
+    const next = rows.slice(i + 1).find(stays) ?? rows.slice(0, i).reverse().find(stays);
+    (next ?? list).focus({ preventScroll: !next });
+  }
+  function changeItem(state: ItemState) {
+    if (state !== "open") focusAfterRemoval(false);
+    onItem(a, state);
+  }
+  function closeConversation(status: string) {
+    focusAfterRemoval(true);
+    onClose(a.thread, status);
+  }
   const onKey = (e: KeyboardEvent<HTMLLIElement>) => {
     if (e.target !== e.currentTarget || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.repeat && ["c", "n", "h", "s"].includes(e.key)) return;
     const row = e.currentTarget;
-    const item = (state: ItemState) => () => {
-      moveFocus(row, 1); // this row is about to go
-      onItem(a, state);
-    };
     const act: Record<string, () => void> = {
       j: () => moveFocus(row, 1),
       ArrowDown: () => moveFocus(row, 1),
@@ -288,15 +301,11 @@ function AskRow({ a, kind, onClose, onItem, onReview, sel, onChanged, estimates 
       ArrowUp: () => moveFocus(row, -1),
       Enter: () => setExpanded((v) => !v),
       o: () => open(a.thread),
-      c: item("done"),
-      n: item("not_needed"),
-      h: item("on_hold"),
-      s: () => a.proposal && onItem(a, "open"),
+      c: () => changeItem("done"),
+      n: () => changeItem("not_needed"),
+      h: () => changeItem("on_hold"),
+      s: () => a.proposal && changeItem("open"),
       r: () => a.proposal && onReview(a),
-      e: () => onClose(a.thread, "done"),
-      a: () => onClose(a.thread, "acknowledged"),
-      d: () => onClose(a.thread, "dismissed"),
-      x: () => sel.toggle(a.thread, !sel.has(a.thread)),
       // s is already Still needed here, so Schedule… (Block time) is b.
       b: () => setScheduling({ mode: "block" }),
       t: () => row.querySelector<HTMLButtonElement>("[data-topic-chip]")?.click(),
@@ -307,47 +316,36 @@ function AskRow({ a, kind, onClose, onItem, onReview, sel, onChanged, estimates 
     }
   };
   return (
-    <li data-row tabIndex={0} onKeyDown={onKey} className={`group rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-brand-400 ${expanded ? "bg-slate-50 dark:bg-slate-700/40" : "hover:bg-slate-50 dark:hover:bg-slate-700/40"}`}>
+    <li ref={row} data-row data-thread={a.thread} tabIndex={0} onKeyDown={onKey} className={`group rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-brand-400 ${expanded ? "bg-slate-50 dark:bg-slate-700/40" : "hover:bg-slate-50 dark:hover:bg-slate-700/40"}`}>
       <HoverCard content={() => <AskDetail a={a} who={who} />}>
-        <div className="flex min-h-[2.4rem] items-center gap-2.5 py-1.5 pl-1 pr-2">
-          <span className={`w-[3px] shrink-0 self-stretch rounded ${edge}`} aria-hidden />
-          <input type="checkbox" className="shrink-0" tabIndex={-1} checked={sel.has(a.thread)} onChange={(e) => sel.toggle(a.thread, e.target.checked)} aria-label={`Select: ${a.text}`} title="Selects the whole conversation" />
-          <SourceIcon source={a.source} className="h-3.5 w-3.5" />
-          <button type="button" tabIndex={-1} className="min-w-0 flex-1 truncate text-left text-sm font-medium text-slate-900 group-hover:text-brand-700 dark:text-slate-100 dark:group-hover:text-brand-300" onClick={() => setExpanded((v) => !v)}>
-            {a.text}
-          </button>
-          {estimates && !!a.minutes && <Estimate minutes={a.minutes} focus={a.focus} />}
-          {a.proposal && PROPOSAL_TAG[a.proposal.verdict] && (
-            <button
-              type="button"
-              tabIndex={-1}
-              onClick={() => onReview(a)}
-              className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium hover:ring-1 hover:ring-amber-400 ${SUGGESTED.has(a.proposal.verdict) ? "bg-amber-50 text-amber-700/80 dark:bg-amber-900/20 dark:text-amber-200/70" : "bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200"}`}
-              title={`${a.proposal.verdict === "duplicate_of" && a.proposal.duplicate_text ? `Same as “${a.proposal.duplicate_text}”. ` : ""}${a.proposal.reason} Click to review (r).`}
-            >
-              {PROPOSAL_TAG[a.proposal.verdict]}
+        <div className="flex min-h-[2.4rem] flex-wrap items-center gap-x-3 gap-y-1 py-1.5 pl-1 pr-2">
+          <div className="flex min-w-0 flex-[1_1_18rem] items-center gap-2">
+            <span className={`w-[3px] shrink-0 self-stretch rounded ${edge}`} aria-hidden />
+            <SourceIcon source={a.source} className="h-3.5 w-3.5 shrink-0" />
+            <button type="button" aria-expanded={expanded} className="min-w-0 flex-1 break-words text-left text-sm font-medium text-slate-900 group-hover:text-brand-700 dark:text-slate-100 dark:group-hover:text-brand-300 sm:truncate" onClick={() => setExpanded((v) => !v)}>
+              {a.text}
             </button>
-          )}
-          {!!a.similar?.length && (
-            <button type="button" tabIndex={-1} className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] text-slate-600 hover:bg-slate-200 dark:bg-slate-700 dark:text-slate-300" title="The same thing was said elsewhere too. Click to see where." onClick={() => setExpanded(true)}>
-              +{a.similar.length} similar
+            <button type="button" className="btn-secondary shrink-0 px-2.5 py-1 text-xs" title={DONE_ITEM.tip} onClick={() => changeItem("done")}>
+              {DONE_ITEM.label}
             </button>
-          )}
-          <span className="flex shrink-0 items-center gap-2">
-            <span className={`hidden items-center gap-1 ${expanded ? "" : "group-focus-within:flex group-hover:flex"}`} aria-label="This item">
-              {itemActions(a).map((x) => (
-                <button
-                  key={x.state}
-                  type="button"
-                  tabIndex={-1}
-                  title={x.tip}
-                  className="rounded px-1.5 py-0.5 text-[11px] text-slate-500 hover:bg-slate-200 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-600 dark:hover:text-white"
-                  onClick={() => onItem(a, x.state)}
-                >
-                  {x.label}
-                </button>
-              ))}
-            </span>
+          </div>
+          <span className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5">
+            {estimates && !!a.minutes && <Estimate minutes={a.minutes} focus={a.focus} />}
+            {a.proposal && PROPOSAL_TAG[a.proposal.verdict] && (
+              <button
+                type="button"
+                onClick={() => onReview(a)}
+                className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium hover:ring-1 hover:ring-amber-400 ${SUGGESTED.has(a.proposal.verdict) ? "bg-amber-50 text-amber-700/80 dark:bg-amber-900/20 dark:text-amber-200/70" : "bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200"}`}
+                title={`${a.proposal.verdict === "duplicate_of" && a.proposal.duplicate_text ? `Same as “${a.proposal.duplicate_text}”. ` : ""}${a.proposal.reason} Click to review (r).`}
+              >
+                {PROPOSAL_TAG[a.proposal.verdict]}
+              </button>
+            )}
+            {!!a.similar?.length && (
+              <button type="button" className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] text-slate-600 hover:bg-slate-200 dark:bg-slate-700 dark:text-slate-300" title="The same thing was said elsewhere too. Click to see where." onClick={() => setExpanded(true)}>
+                +{a.similar.length} similar
+              </button>
+            )}
             {task && a.copilot && <CopilotChip tool={a.copilot} onClick={() => setCopilot(true)} />}
             <button
               type="button"
@@ -391,8 +389,8 @@ function AskRow({ a, kind, onClose, onItem, onReview, sel, onChanged, estimates 
         </div>
       </HoverCard>
       {expanded && (
-        <div className="flex flex-wrap items-center gap-1.5 pb-3 pl-12 pr-3 text-xs">
-          <span className="muted">
+        <div className="flex flex-wrap items-center gap-1.5 px-3 pb-3 text-xs sm:pl-8">
+          <span className="min-w-0 break-words muted">
             {person ? `${person} in ` : "In "}
             <button type="button" className="text-brand-700 hover:underline dark:text-brand-300" onClick={() => open(a.thread)}>
               {a.title || "the conversation"}
@@ -411,10 +409,10 @@ function AskRow({ a, kind, onClose, onItem, onReview, sel, onChanged, estimates 
         </div>
       )}
       {expanded && a.proposal?.reason && (
-        <div className="pb-2 pl-12 pr-3 text-xs text-amber-800 dark:text-amber-200">{a.proposal.reason}</div>
+        <div className="px-3 pb-2 text-xs text-amber-800 dark:text-amber-200 sm:pl-8">{a.proposal.reason}</div>
       )}
       {expanded && !!a.similar?.length && (
-        <div className="pb-2 pl-12 pr-3 text-xs muted">
+        <div className="px-3 pb-2 text-xs muted sm:pl-8">
           Also said in{" "}
           {a.similar.map((x, i) => (
             <span key={x.id}>
@@ -427,20 +425,23 @@ function AskRow({ a, kind, onClose, onItem, onReview, sel, onChanged, estimates 
         </div>
       )}
       {expanded && (
-        <div className="flex flex-wrap items-center gap-1.5 pb-3 pl-12 pr-3 text-xs">
-          <span className="muted">This item:</span>
-          {itemActions(a).map((x) => (
-            <button key={x.state} className="btn-secondary px-2.5 py-0.5 text-xs" title={x.tip} onClick={() => onItem(a, x.state)}>
-              {x.label}
-            </button>
-          ))}
-          <span className="flex-1" />
-          <span className="muted" title="These close the whole conversation, with everything listed from it. To clear just this item, use the buttons on the left.">
-            Close conversation:
-          </span>
-          <button className="btn-secondary px-2.5 py-0.5 text-xs" title={`${CLOSE_HINT.done} (e)`} onClick={() => onClose(a.thread, "done")}>✓ Done</button>
-          <button className="btn-secondary px-2.5 py-0.5 text-xs" title={`${CLOSE_HINT.acknowledged} (a)`} onClick={() => onClose(a.thread, "acknowledged")}>◎ Acknowledge</button>
-          <button className="btn-secondary px-2.5 py-0.5 text-xs" title={`${CLOSE_HINT.dismissed} (d)`} onClick={() => onClose(a.thread, "dismissed")}>✕ Dismiss</button>
+        <div className="space-y-2 px-3 pb-3 text-xs sm:pl-8">
+          <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="This item">
+            {itemActions(a).map((x) => (
+              <button key={x.state} className="btn-secondary px-2.5 py-0.5 text-xs" title={x.tip} onClick={() => changeItem(x.state)}>
+                {x.label}
+              </button>
+            ))}
+          </div>
+          <details>
+            <summary className="w-fit cursor-pointer font-medium muted hover:text-brand-700">Conversation actions</summary>
+            <p className="mb-1.5 mt-1 muted">These actions clear all this conversation’s items from your lists.</p>
+            <div className="flex flex-wrap gap-1.5">
+              <button className="btn-secondary px-2.5 py-0.5 text-xs" title={CLOSE_HINT.done} onClick={() => closeConversation("done")}>Mark conversation done</button>
+              <button className="btn-secondary px-2.5 py-0.5 text-xs" title={CLOSE_HINT.acknowledged} onClick={() => closeConversation("acknowledged")}>Acknowledge conversation</button>
+              <button className="btn-secondary px-2.5 py-0.5 text-xs" title={CLOSE_HINT.dismissed} onClick={() => closeConversation("dismissed")}>Dismiss conversation</button>
+            </div>
+          </details>
         </div>
       )}
       {copilot && task && <StartInCopilot task={task} onClose={() => setCopilot(false)} />}
@@ -465,7 +466,7 @@ function groupKey(a: AskRef, by: Group, kind: Kind): [number | string, string] {
 function Seg<T extends string>({ value, options, onChange, label, big = false }: { value: T; options: [T, string, number?, string?][]; onChange: (v: T) => void; label: string; big?: boolean }) {
   return (
     <span
-      className={`inline-flex overflow-hidden rounded-lg border dark:border-slate-600 ${big ? "border-slate-300 text-sm font-medium shadow-sm" : "border-slate-200 text-xs"}`}
+      className={`max-w-full overflow-hidden rounded-lg border dark:border-slate-600 ${big ? "grid grid-cols-2 border-slate-300 text-sm font-medium shadow-sm sm:inline-flex sm:flex-wrap" : "inline-flex flex-wrap border-slate-200 text-xs"}`}
       role="group"
       aria-label={label}
     >
@@ -476,7 +477,7 @@ function Seg<T extends string>({ value, options, onChange, label, big = false }:
           title={tip}
           aria-pressed={value === v}
           onClick={() => onChange(v)}
-          className={`inline-flex items-center gap-2 ${big ? "px-4 py-2" : "px-2.5 py-1"} ${value === v ? "bg-brand-600 text-white dark:bg-brand-500" : "text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-700"}`}
+          className={`inline-flex items-center gap-2 text-left focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-400 ${big ? "px-3 py-2 sm:px-4" : "px-2.5 py-1"} ${value === v ? "bg-brand-600 text-white dark:bg-brand-500" : "text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-700"}`}
         >
           {text}
           {count !== undefined && (
@@ -501,33 +502,47 @@ export default function AsksPage() {
   const { data, error, loading, reload } = useApi<AsksResponse>(path);
   const { topics, clients } = useTopics();
   const taskPath = `/api/tasks${client ? `?client_id=${client}` : project !== "" ? `?project_id=${project}` : ""}`;
-  const { data: tasks } = useApi<TaskItem[]>(taskPath);
+  const { data: tasks, loading: tasksLoading, error: tasksError, reload: reloadTasks } = useApi<TaskItem[]>(taskPath);
   const { data: app } = useApi<{ schedule?: ScheduleSettings }>("/api/settings/app");
   const estimates = !!app?.schedule?.time_estimates;
-  const sel = useSelection(data ? [...new Set(SECTIONS.flatMap((s) => data[s.kind].map((a) => a.thread)))] : []);
   const [view, setView] = useState<View>(() => (localStorage.getItem("saw_asks_view") as View) || "asks");
   const [groupBy, setGroupBy0] = useState<Group>(() => (localStorage.getItem("saw_asks_group") as Group) || "due");
   const setGroupBy = (g: Group) => (localStorage.setItem("saw_asks_group", g), setGroupBy0(g));
   useEffect(() => localStorage.setItem("saw_asks_view", view), [view]);
 
+  // useApi already loads on mount and filter changes.
+  const lastVersion = useRef(version);
   useEffect(() => {
-    reload();
+    if (version !== lastVersion.current) {
+      lastVersion.current = version;
+      reload();
+    }
   }, [version, reload]);
 
+  const notify = useToast();
   async function close(key: string, status: string) {
-    await api.patch(threadPath(key), { status });
-    refresh();
-    reload();
+    try {
+      await api.patch(threadPath(key), { status });
+      refresh();
+    } catch {
+      notify("Couldn't update the conversation. Try again.", { kind: "error" });
+    }
   }
 
   // Items I've just marked, hidden straight away rather than waiting for the reload.
-  const notify = useToast();
   const [marked, setMarked] = useState<Set<number>>(new Set());
   const unmark = (id: number) => setMarked((m) => {
     const n = new Set(m);
     n.delete(id);
     return n;
   });
+  // Use the notice's actual button so dismissal and expiry also retire the shortcut.
+  const latestUndo = useRef<RefObject<HTMLButtonElement> | null>(null);
+  function undoKey(e: KeyboardEvent<HTMLElement>) {
+    if (e.key !== "u" || e.repeat || e.ctrlKey || e.altKey || e.metaKey) return;
+    if (e.target !== e.currentTarget && !(e.target as HTMLElement).matches("[data-row]")) return;
+    latestUndo.current?.current?.click();
+  }
   async function markItem(a: AskRef, state: ItemState) {
     const keep = state === "open"; // "Still needed": stays on the list, just without the question
     if (!keep) setMarked((m) => new Set(m).add(a.id));
@@ -540,18 +555,22 @@ export default function AsksPage() {
       return;
     }
     reload();
-    const said = [STILL_NEEDED, ...ITEM_ACTIONS].find((x) => x.state === state)?.said;
+    const said = [DONE_ITEM, STILL_NEEDED, ...ITEM_ACTIONS].find((x) => x.state === state)?.said;
+    const undo = createRef<HTMLButtonElement>();
+    latestUndo.current = undo;
     notify(`${said}: ${a.text.length > 80 ? `${a.text.slice(0, 79)}…` : a.text}`, {
       id: `item-${a.id}`,
-      ms: 8000,
+      ms: 12000,
       action: action === null ? undefined : {
         label: "Undo",
+        buttonRef: undo,
         // Same undo as on Done for you, so the log shows it too.
         run: async () => {
           try {
             await api.post(`/api/actions/${action}/undo`);
             unmark(a.id);
-            reload();
+            refresh();
+            notify("Item restored", { id: `item-${a.id}` });
           } catch (e) {
             notify(`Couldn't undo that. ${(e as Error).message}`, { kind: "error" });
           }
@@ -561,7 +580,12 @@ export default function AsksPage() {
   }
 
   const shown = (rows: AskRef[] = []) => rows.filter((a) => !marked.has(a.id));
-  const counts = { asks: shown(data?.asks).length, mine: shown(data?.mine).length, theirs: shown(data?.theirs).length, tasks: tasks?.length ?? 0 };
+  const counts = {
+    asks: data ? shown(data.asks).length : undefined,
+    mine: data ? shown(data.mine).length : undefined,
+    theirs: data ? shown(data.theirs).length : undefined,
+    tasks: tasksLoading || tasksError ? undefined : tasks?.length,
+  };
   const overdue = data ? shown(data.asks).filter((a) => dueBucket(a.due)[0] === 0).length : 0;
   const items = view === "tasks" || !data ? [] : shown(data[view]);
   const hidden = view === "tasks" ? "" : hiddenLine(data?.hidden?.[view]);
@@ -609,13 +633,14 @@ export default function AsksPage() {
         <div>
           <h1 className="text-2xl font-semibold text-slate-900 dark:text-slate-100">Asked of me</h1>
           <p className="muted text-sm">
-            {counts.asks} open{overdue ? ` · ${overdue} overdue` : ""} · {counts.mine} I said I'd · {counts.tasks} task{counts.tasks === 1 ? "" : "s"} · last 30 days
+            {data && <>{counts.asks} open{overdue ? ` · ${overdue} overdue` : ""} · {counts.mine} I said I'd · </>}
+            {counts.tasks !== undefined && `${plural(counts.tasks, "task")} · `}last 30 days
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <CheckDone onFinished={(said) => (setChecked(said), said && (refresh(), reload()))} />
+        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
+          <CheckDone onFinished={(said) => (setChecked(said), said && refresh())} />
           <select
-            className="input h-8 w-auto py-0 text-sm"
+            className="input h-8 w-auto max-w-full py-0 text-sm"
             aria-label="Client or topic"
             value={client ? `c${client}` : project}
             onChange={(e) => {
@@ -683,7 +708,7 @@ export default function AsksPage() {
         )}
       </div>
       {review && data ? (
-        <ReviewProposals items={proposed} start={review.start} onClose={closeReview} onChanged={() => (refresh(), reload())} sure={data.done_check?.confirm_all} />
+        <ReviewProposals items={proposed} start={review.start} onClose={closeReview} onChanged={refresh} sure={data.done_check?.confirm_all} />
       ) : proposed.length > 0 && (
         <div className="card flex flex-wrap items-center justify-between gap-2 border-l-4 border-l-amber-400 px-4 py-2.5 text-sm">
           <span title="WorkStation looked at later messages and meetings for these items. Nothing changes until you say so.">{tallyLine}</span>
@@ -692,21 +717,35 @@ export default function AsksPage() {
           </button>
         </div>
       )}
-      {error && <p className="text-sm text-red-700 dark:text-red-300">Couldn't load: {error}</p>}
+      {view !== "tasks" && error && (
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          <p role="alert" className="text-red-700 dark:text-red-300">{data ? "Couldn't refresh your lists." : "Couldn't load your lists."}</p>
+          <button type="button" className="btn-secondary px-2.5 py-1 text-xs" onClick={reload}>Retry</button>
+        </div>
+      )}
       {view === "tasks" ? (
         <section className="card p-4" aria-label="Tasks">
           <p className="mb-1 text-sm muted">Planner tasks assigned to me and my To Do tasks, soonest due first.</p>
-          {tasks?.length ? <TaskList tasks={tasks} showWhere={!project && !client} /> : <EmptyState>No open tasks.</EmptyState>}
+          {tasksLoading ? (
+            <p role="status" className="py-3 text-sm muted">Loading tasks…</p>
+          ) : tasksError ? (
+            <div className="flex flex-wrap items-center gap-2 py-3 text-sm">
+              <p role="alert" className="text-red-700 dark:text-red-300">Couldn't load tasks.</p>
+              <button type="button" className="btn-secondary px-2.5 py-1 text-xs" onClick={reloadTasks}>Retry</button>
+            </div>
+          ) : tasks?.length ? (
+            <TaskList tasks={tasks} showWhere={!project && !client} />
+          ) : (
+            tasks && <EmptyState>No open tasks.</EmptyState>
+          )}
         </section>
-      ) : loading && !data ? (
-        <p className="muted text-sm">Loading…</p>
+      ) : !data ? (
+        loading && <p role="status" className="muted text-sm">Loading…</p>
       ) : (
-        <section className="card p-2" aria-label={SECTIONS.find((s) => s.kind === view)?.title}>
+        <section className="card p-2" tabIndex={-1} onKeyDown={undoKey} aria-label={SECTIONS.find((s) => s.kind === view)?.title}>
           {groups.length ? (
             groups.map((g) => {
               const shut = closedGroups.has(g.label);
-              const keys = [...new Set(g.rows.map((a) => a.thread))];
-              const picked = keys.filter((k) => sel.has(k)).length;
               return (
                 <div key={g.label}>
                   <div className="flex items-center justify-between px-3 pb-1 pt-3">
@@ -723,14 +762,11 @@ export default function AsksPage() {
                     >
                       {shut ? "▸" : "▾"} {g.label} · {g.rows.length}
                     </button>
-                    {!shut && keys.length > 1 && (
-                      <SelectAll all={picked === keys.length} some={picked > 0 && picked < keys.length} onChange={(on) => sel.setMany(keys, on)} label={`Select all in ${g.label}`} />
-                    )}
                   </div>
                   {!shut && (
                     <ul className="divide-y divide-slate-100 dark:divide-slate-700/40">
                       {g.rows.map((a) => (
-                        <AskRow key={a.id} a={a} kind={view as Kind} onClose={close} onItem={markItem} onReview={(x) => setReviewing(x.id)} sel={sel} onChanged={() => (refresh(), reload())} estimates={estimates} />
+                        <AskRow key={a.id} a={a} kind={view as Kind} onClose={close} onItem={markItem} onReview={(x) => setReviewing(x.id)} onChanged={refresh} estimates={estimates} />
                       ))}
                     </ul>
                   )}
@@ -752,7 +788,6 @@ export default function AsksPage() {
           )}
         </section>
       )}
-      <BulkBar keys={sel.keys} onClear={sel.clear} />
     </div>
   );
 }

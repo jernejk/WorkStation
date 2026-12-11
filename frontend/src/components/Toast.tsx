@@ -1,9 +1,9 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode, type Ref } from "react";
 import { api } from "../api/client";
 
 type Kind = "working" | "done" | "error";
 /** A button on the notice, e.g. Undo. Choosing it closes the notice. */
-type Action = { label: string; run: () => unknown };
+type Action = { label: string; buttonRef?: Ref<HTMLButtonElement>; run: () => unknown };
 type Toast = { id: string; text: string; kind: Kind; action?: Action };
 type Notify = (text: string, opts?: { id?: string; kind?: Kind; ms?: number; action?: Action }) => void;
 
@@ -50,10 +50,11 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                 "✅"
               )}
             </span>
-            <span className="flex-1">{t.text}</span>
+            <span className="min-w-0 flex-1 break-words">{t.text}</span>
             {t.action && (
               <button
                 type="button"
+                ref={t.action.buttonRef}
                 onClick={() => {
                   dismiss(t.id);
                   t.action?.run();

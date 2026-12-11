@@ -112,8 +112,12 @@ you last met, open questions and anything you promised. **Join** opens Teams.
 **Asked of me** collects the requests buried in long threads, the things you said you'd do, the things others owe
 you, and your To Do and Planner tasks, grouped by due date, client or person.
 
-Clear one item at a time with **✓ Done**, **No longer needed** or **On hold**. WorkStation also tidies promises whose
-moment has passed and asks about overdue ones. With an AI model, it spots items that look done: the card at the top
+Use **Mark item done** (c) to clear one item. Other asks and promises from the conversation stay on your lists.
+Open a row for **No longer needed**, **On hold** or **Conversation actions**. Closing the conversation clears
+all its items. To undo an item change, choose **Undo** in the notice, press **u** on a list row while the notice
+is visible, or open **Done for you** later.
+
+WorkStation also tidies promises whose moment has passed and asks about overdue ones. With an AI model, it spots items that look done: the card at the top
 says how many, and **Review** shows each with the messages it went on, for you to confirm. Nothing comes off a list
 until you say so, apart from the obvious tidying. Everything done on your behalf is on **Done for you**, with **Undo**.
 

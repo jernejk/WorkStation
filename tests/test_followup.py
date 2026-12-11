@@ -196,6 +196,20 @@ def test_patch_rejects_unknown_state_and_item(api):
     assert api.patch("/api/followups/99999", json={"state": "done"}).status_code == 404
 
 
+def test_item_done_and_undo_preserve_the_rest_of_the_conversation(api):
+    before = api.get("/api/asks").json()
+    ask = before["asks"][0]
+    action = api.patch(f"/api/followups/{ask['id']}", json={"state": "done"}).json()["action_id"]
+    after = api.get("/api/asks").json()
+    assert after["asks"] == []
+    for kind in ("mine", "theirs"):
+        assert after[kind] == before[kind] and after[kind]
+    assert api.post(f"/api/actions/{action}/undo").status_code == 200
+    restored = api.get("/api/asks").json()
+    for kind in ("asks", "mine", "theirs"):
+        assert restored[kind] == before[kind]
+
+
 def test_closing_the_conversation_still_hides_its_items(api):
     api.patch("/api/threads/t1", json={"status": "done"})
     out = api.get("/api/asks").json()

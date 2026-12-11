@@ -9,7 +9,6 @@ export function ReplyChip({ onClick, title = "Reply: WorkStation drafts it, you 
   return (
     <button
       type="button"
-      tabIndex={-1}
       onClick={(e) => {
         e.stopPropagation();
         onClick();
