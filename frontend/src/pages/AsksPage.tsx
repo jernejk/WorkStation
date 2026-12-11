@@ -15,6 +15,7 @@ import HoverCard from "../components/HoverCard";
 import TopicChip from "../components/TopicChip";
 import { LOCALE } from "../lib/locale";
 import { useToast } from "../components/Toast";
+import { CheckEvidence, CheckNotice } from "../components/CheckEvidence";
 import ReviewProposals, { PROPOSAL_TAG, SUGGESTED, bucket as reviewBucket } from "../components/ReviewProposals";
 import { ReplyChip, TeamsReply } from "../components/TeamsReply";
 import Schedule, { type ScheduleMode } from "../components/Schedule";
@@ -26,18 +27,16 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 
 /** What a Check what I've done run found, in a sentence or two. */
 function checkedText(o: NonNullable<FollowupCheckJob["outcome"]>): { text: string; bad: boolean } {
-  if (o.error && !o.checked && o.failed) return { text: `The AI model didn't answer: ${o.error}. Try again in a few minutes.`, bad: true };
+  if (o.error && !o.checked && !o.invalid && o.failed) return { text: `The AI model didn't answer: ${o.error}. Try again in a few minutes.`, bad: true };
   const r = o.rules ?? {};
-  const found = o.proposed + o.duplicates;
   const asked = (r.overdue ?? 0) + (r.did_it_happen ?? 0);
   const parts = [
     o.no_model
       ? "Without an AI model, WorkStation can only tidy by rule."
-      : found
-        ? `Found ${plural(found, "item")} that may be finished.`
-        : o.checked
-          ? `Checked ${plural(o.checked, "item")}: nothing looks finished yet.`
-          : "Nothing new to check: nothing has come in about your items since they were last looked at.",
+      : o.checked
+        ? `Checked ${plural(o.checked, "item")}. ${o.proposed + o.duplicates ? `${o.proposed + o.duplicates} to review.` : "No new suggestions."}`
+        : o.invalid || o.failed ? "" : "Nothing new to check.",
+    o.invalid ? `${plural(o.invalid, "incomplete check")}. The AI reply was missing or unusable. Try again with Check what I've done.` : "",
     asked ? `${plural(asked, "overdue item")} to answer.` : "",
     r.tidied ? `Tidied ${plural(r.tidied, "item")} whose moment had passed.` : "",
     r.merged ? `Merged ${plural(r.merged, "duplicate")}.` : "",
@@ -85,8 +84,9 @@ function CheckDone({ onFinished }: { onFinished: (said: { text: string; bad: boo
     finished.current(null);
     try {
       const j = await api.post<FollowupCheckJob>("/api/followups/check");
-      mine.current = true;
+      mine.current = j.status === "running";
       setJob(j);
+      if (!mine.current && j.outcome) finished.current(checkedText(j.outcome));
     } catch (e) {
       finished.current({ text: (e as Error).message, bad: false });
     }
@@ -326,7 +326,7 @@ function AskRow({ a, kind, onClose, onItem, onReview, onChanged, estimates }: { 
               id={`ask-${a.id}`}
               type="button"
               aria-expanded={expanded}
-              className={`min-w-0 flex-1 break-words text-left text-sm font-medium text-slate-900 group-hover:text-brand-700 dark:text-slate-100 dark:group-hover:text-brand-300 ${expanded ? "" : "sm:truncate"}`}
+              className={`min-w-0 flex-1 break-words text-left text-sm font-medium text-slate-900 group-hover:text-brand-700 dark:text-slate-100 dark:group-hover:text-brand-300 ${expanded || a.check_notice ? "" : "sm:truncate"}`}
               onClick={() => setExpanded((v) => !v)}
             >
               {a.text}
@@ -421,8 +421,15 @@ function AskRow({ a, kind, onClose, onItem, onReview, onChanged, estimates }: { 
           )}
         </div>
       )}
-      {expanded && a.proposal?.reason && (
-        <div className="px-3 pb-2 text-xs text-amber-800 dark:text-amber-200 sm:pl-8">{a.proposal.reason}</div>
+      {a.check_notice && (
+        <div className="px-3 pb-2 sm:pl-8"><CheckNotice notice={a.check_notice} /></div>
+      )}
+      {expanded && a.proposal && (
+        <div className="px-3 pb-2 sm:pl-8">
+          {a.proposal.verdict === "done" || a.proposal.verdict === "not_needed"
+            ? <CheckEvidence item={a} />
+            : <p className="text-xs text-amber-800 dark:text-amber-200">{a.proposal.reason}</p>}
+        </div>
       )}
       {expanded && !!a.similar?.length && (
         <div className="px-3 pb-2 text-xs muted sm:pl-8">
@@ -633,10 +640,16 @@ export default function AsksPage() {
         .filter((a, i, all) => a.state === "proposed" && reviewBucket(a.proposal?.verdict) && all.findIndex((x) => x.id === a.id) === i)
         .sort((x, y) => order[reviewBucket(x.proposal?.verdict)!] - order[reviewBucket(y.proposal?.verdict)!])
     : [];
-  const tally = { done: 0, overdue: 0, check: 0 };
-  for (const a of proposed) tally[reviewBucket(a.proposal?.verdict)!] += 1;
+  const tally = { done: 0, not_needed: 0, overdue: 0, check: 0 };
+  for (const a of proposed) {
+    const v = a.proposal!.verdict;
+    tally[v === "not_needed" ? v : reviewBucket(v)!] += 1;
+  }
+  const preview = proposed.find((a) => reviewBucket(a.proposal?.verdict) === "done");
+  const incomplete = data ? SECTIONS.flatMap((s) => shown(data[s.kind])).filter((a) => a.check_notice?.kind === "invalid") : [];
   const tallyLine = [
     tally.done ? `${tally.done} look${tally.done === 1 ? "s" : ""} done` : "",
+    tally.not_needed ? `${tally.not_needed} may no longer be needed` : "",
     tally.overdue ? `${tally.overdue} overdue` : "",
     tally.check ? `${tally.check} to check` : "",
   ].filter(Boolean).join(", ");
@@ -724,12 +737,31 @@ export default function AsksPage() {
       {review && data ? (
         <ReviewProposals items={proposed} start={review.start} onClose={closeReview} onChanged={refresh} sure={data.done_check?.confirm_all} />
       ) : proposed.length > 0 && (
-        <div className="card flex flex-wrap items-center justify-between gap-2 border-l-4 border-l-amber-400 px-4 py-2.5 text-sm">
-          <span title="WorkStation looked at later messages and meetings for these items. Nothing changes until you say so.">{tallyLine}</span>
-          <button className="btn-primary px-3 py-1 text-xs" onClick={() => setReview({ start: null })}>
-            Review
-          </button>
-        </div>
+        <section aria-label="Review suggestions" className="card space-y-3 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+              <h2 className="font-semibold">Ready for review</h2>
+              <span className="text-sm muted">{tallyLine}</span>
+            </div>
+            <button className="btn-primary px-4 py-1.5 text-sm" onClick={() => setReview({ start: preview?.id ?? null })}>
+              Review
+            </button>
+          </div>
+          {preview && (
+            <div className="space-y-2">
+              <div className="text-sm font-medium [overflow-wrap:anywhere]">{preview.text}</div>
+              <CheckEvidence item={preview} />
+            </div>
+          )}
+          <p className="text-xs muted">These items stay on your lists until you decide.</p>
+        </section>
+      )}
+      {incomplete.length > 0 && !review && (
+        <details className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-900/20 dark:text-amber-100">
+          <summary className="cursor-pointer font-medium">{plural(incomplete.length, "incomplete check")} · Still open</summary>
+          <p className="mt-2">The AI reply was missing or unusable. Use <strong>Check what I've done</strong> to try again.</p>
+          <ul className="mt-1 list-disc pl-5 [overflow-wrap:anywhere]">{incomplete.map((a) => <li key={a.id}>{a.text}</li>)}</ul>
+        </details>
       )}
       {view !== "tasks" && error && (
         <div className="flex flex-wrap items-center gap-2 text-sm">

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { api } from "../api/client";
-import type { AskRef, Evidence } from "../api/types";
-import { LOCALE } from "../lib/locale";
+import type { AskRef } from "../api/types";
+import { CheckEvidence, CheckNotice, SourceQuote } from "./CheckEvidence";
 import { useDrawer } from "./ThreadDrawer";
 import { useToast } from "./Toast";
 
@@ -12,7 +12,7 @@ export const PROPOSAL_TAG: Record<string, string> = {
   overdue: "Overdue: done or still needed?",
   did_it_happen: "Did this happen?",
   done: "Looks done",
-  not_needed: "Looks not needed",
+  not_needed: "May no longer be needed",
   on_hold: "On hold?",
   duplicate_of: "Same as …",
 };
@@ -31,10 +31,6 @@ const clip = (t: string, n = 80) => (t.length > n ? `${t.slice(0, n - 1)}…` : 
 function headline(a: AskRef): string {
   const p = a.proposal!;
   switch (p.verdict) {
-    case "done":
-      return "This looks done.";
-    case "not_needed":
-      return "This looks like it's no longer needed.";
     case "on_hold":
       return p.condition ? `This looks on hold ${p.condition.replace(/^(on hold\s*)/i, "")}.` : "This looks on hold.";
     case "duplicate_of":
@@ -46,13 +42,6 @@ function headline(a: AskRef): string {
     default:
       return "WorkStation has a question about this.";
   }
-}
-
-function when(e: Evidence): string {
-  const t = e.when ?? e.ts;
-  if (!t) return "";
-  const d = new Date(t);
-  return Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString(LOCALE, { weekday: "short", day: "numeric", month: "short" });
 }
 
 type Btn = { answer: Answer; label: string; key: string; tip: string; said: string };
@@ -145,9 +134,9 @@ export default function ReviewProposals({ items, start, onClose, onChanged, sure
   }
 
   const buttons = a?.proposal?.verdict === "duplicate_of" ? SAME : ANSWERS;
+  const move = (d: number) => setAt(left[Math.min(left.length - 1, Math.max(0, idx + d))]?.id ?? null);
   const onKey = (e: KeyboardEvent<HTMLElement>) => {
     if (e.ctrlKey || e.metaKey || e.altKey || (e.target as HTMLElement).tagName === "INPUT") return;
-    const move = (d: number) => setAt(left[Math.min(left.length - 1, Math.max(0, idx + d))]?.id ?? null);
     const b = buttons.find((x) => x.key === e.key);
     const act: Record<string, () => void> = {
       j: () => move(1),
@@ -159,7 +148,7 @@ export default function ReviewProposals({ items, start, onClose, onChanged, sure
     };
     if (b) {
       e.preventDefault();
-      answer(b);
+      if (!e.repeat) answer(b);
     } else if (act[e.key]) {
       e.preventDefault();
       act[e.key]();
@@ -168,11 +157,17 @@ export default function ReviewProposals({ items, start, onClose, onChanged, sure
 
   return (
     <section ref={ref} tabIndex={-1} onKeyDown={onKey} aria-label="Review" className="card space-y-3 p-4 outline-none">
-      <div className="flex items-center justify-between gap-3">
-        <h2 className="text-base font-semibold">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 aria-live="polite" className="text-base font-semibold">
           Review {left.length ? <span className="text-sm font-normal muted">· {idx + 1} of {left.length}</span> : null}
         </h2>
-        <span className="flex items-center gap-2">
+        <span className="flex flex-wrap items-center gap-2">
+          {left.length > 1 && (
+            <>
+              <button type="button" className="btn-secondary px-2 py-0.5 text-xs" disabled={busy || !idx} onClick={() => move(-1)} aria-label="Previous suggestion">←</button>
+              <button type="button" className="btn-secondary px-2 py-0.5 text-xs" disabled={busy || idx === left.length - 1} onClick={() => move(1)} aria-label="Next suggestion">→</button>
+            </>
+          )}
           {sure.length > 1 && (
             <button className="btn-secondary px-2.5 py-0.5 text-xs" title="Mark every item that clearly looks done as done, after you confirm" onClick={doneAll}>
               Done all ({sure.length})
@@ -187,38 +182,26 @@ export default function ReviewProposals({ items, start, onClose, onChanged, sure
         <p className="text-sm muted">Nothing left to review.</p>
       ) : (
         <>
-          <div>
+          <div className="[overflow-wrap:anywhere]">
             <div className="font-medium text-slate-900 dark:text-white">{a.text}</div>
             <div className="text-xs muted">
-              {a.from || a.who ? `${a.from || a.who} in ` : "In "}
+              {(a.from || a.who) && (a.from || a.who) !== a.title ? `${a.from || a.who} in ` : "In "}
               <button type="button" className="text-brand-700 hover:underline dark:text-brand-300" onClick={() => open(a.thread)} title="Open the conversation (o)">
                 {a.title || "the conversation"}
               </button>
             </div>
           </div>
-          <div className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-900/30 dark:text-amber-100">
-            <div className="font-medium">{headline(a)}</div>
-            {a.proposal?.reason && <div className="mt-0.5">{a.proposal.reason}</div>}
-          </div>
-          {!!a.proposal?.evidence?.length && (
-            <ul className="space-y-1.5 text-sm">
-              {a.proposal.evidence.map((e, i) => (
-                <li key={i} className="border-l-2 border-slate-200 pl-2 dark:border-slate-600">
-                  <div className="text-xs muted">
-                    {[e.kind === "meeting" ? "Meeting" : e.who, when(e)].filter(Boolean).join(" · ")}
-                    {e.thread_key && (
-                      <>
-                        {" · "}
-                        <button type="button" className="text-brand-700 hover:underline dark:text-brand-300" onClick={() => open(e.thread_key!)}>
-                          {e.title || "open the conversation"}
-                        </button>
-                      </>
-                    )}
-                  </div>
-                  <div className="whitespace-pre-line text-slate-700 dark:text-slate-200">“{e.quote}”</div>
-                </li>
-              ))}
-            </ul>
+          {a.check_notice && <CheckNotice notice={a.check_notice} />}
+          {a.proposal?.verdict === "done" || a.proposal?.verdict === "not_needed" ? (
+            <CheckEvidence item={a} />
+          ) : (
+            <>
+              <div className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-900/30 dark:text-amber-100">
+                <div className="font-medium">{headline(a)}</div>
+                {a.proposal?.reason && <div className="mt-0.5">{a.proposal.reason}</div>}
+              </div>
+              {a.proposal?.evidence?.map((e, i) => <SourceQuote key={i} source={e} />)}
+            </>
           )}
           <div className="flex flex-wrap items-center gap-1.5">
             {buttons.map((b) => (

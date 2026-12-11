@@ -364,7 +364,8 @@ def fake_complete_json(system: str, user: str, *args, **kwargs) -> dict:
             return {"title": "Where Harbourside is up to"}
         return {"title": "Quick question"}
     if "You check whether items" in s:
-        return {"items": []}
+        return {"items": [{"id": it["id"], "verdict": "unclear", "confidence": "low", "evidence": []}
+                          for it in json.loads(user)["items"]]}
     return {}
 
 
@@ -661,9 +662,10 @@ def story_threads(b: Builder) -> None:
         (at(d1, 14, 10), tom, "Alex,\n\nCan you review the pricing in the intranet proposal before I take it to our "
                               "exec on Thursday? I need it by midday tomorrow.\n\nTom"),
         (at(d1, 14, 30), ME_EMAIL, "Will do, Tom. You'll have it by midday.\n\nAlex"),
+        (at(d1, 15, 15), tom, "The executive meeting has been cancelled."),
     ], topic=INTRANET, status="waiting_on_me", importance="high", attach=True,
-        summary="Tom needs your review of the intranet proposal pricing by midday today, before his exec meeting on Thursday.",
-        asks=[ask("Review the intranet proposal pricing by midday", tom, today, "chat", minutes=45, focus=True)],
+        summary="Tom asked for the pricing review by midday. The executive meeting was cancelled.",
+        asks=[ask("Review the intranet pricing for the executive meeting", tom, today, "chat", minutes=45, focus=True)],
         mine=[mine("Send Tom the pricing review by midday", today)])
 
     b.thread(K_GRACE, "Content audit results", [
@@ -692,6 +694,7 @@ def story_threads(b: Builder) -> None:
     b.thread(K_RUTH, "Practice forecast: next quarter", [
         (at(d2, 8, 45), ruth, "Hi Alex,\n\nCan you update your forecast for next quarter by Friday? Include Blue Ridge "
                               "if you think it's likely.\n\nRuth"),
+        (at(d1, 10, 30), ruth, "The forecast workbook is in the shared folder."),
     ], topic=PRACTICE, status="waiting_on_me",
         summary="Ruth wants your next-quarter forecast by Friday, including Blue Ridge if it's likely.",
         asks=[ask("Update next quarter's forecast", ruth, soon, minutes=60, focus=True)])
@@ -972,7 +975,7 @@ def events(b: Builder) -> dict:
             decisions=["Wave 2 is 500 more licences", "One champion per 50 users"],
             theirs=[theirs("Start the licence approval", "liam.oconnor@harbourside.example", c.workday(4))])
     b.recap(kcheck, "Kestrel check-in: UAT underway, split-shift rules need work, Eastfield go-live on track.",
-            mine=[mine("Get an estimate for the shift-hours fix", c.workday(1))])
+            mine=[mine("Prepare an estimate for the shift-hours fix", c.workday(1))])
     return today
 
 FILES = [
@@ -1394,28 +1397,41 @@ def followups(b: Builder, threads: list, done_bg: list[tuple[str, datetime]]) ->
             f.first_seen = f.created_at = first + timedelta(minutes=15)
             decide(b.s, f, "done", by="me", now=min(c.now, when + timedelta(minutes=5)), action="changed")
 
-    def propose(key: str, lst: str, words: str, evidence_key: str, from_me: bool, reason: str):
+    def propose(key: str, lst: str, words: str, evidence_key: str, from_me: bool, reason: str,
+                verdict: str = "done", contains: str = ""):
         f = next((f for f in b.s.query(Followup).filter(Followup.thread_key == key, Followup.list == lst)
                   if words.lower() in f.text.lower()), None)
-        it = (b.s.query(Item).filter(Item.thread_key == evidence_key, Item.from_me == from_me)
+        it = (b.s.query(Item).filter(Item.thread_key == evidence_key, Item.from_me == from_me,
+                                        Item.body.contains(contains))
               .order_by(Item.ts.desc()).first())
         if not f or not it:
             return
         ev = [{"id": f"{f.id}.1", "kind": "item", "thread_key": it.thread_key, "item_id": it.id, "event_id": None,
                "when": it.ts.replace(tzinfo=UTC).isoformat() if it.ts.tzinfo is None else it.ts.isoformat(),
-               "who": "You" if it.from_me else it.sender_name, "quote": it.body[:220], "title": it.title}]
+               "who": "You" if it.from_me else it.sender_name, "quote": it.body[:220], "title": it.title or b.s.get(Thread, evidence_key).title}]
         at = c.ago(hours=2)
-        check = {"at": at.isoformat(), "hash": _h(it.id), "verdict": "done", "confidence": "high", "level": "balanced"}
-        f.proposal = {"verdict": "done", "reason": reason, "evidence": ev, "confidence": "high",
+        check = {"at": at.isoformat(), "hash": _h(it.id), "verdict": verdict, "confidence": "high", "level": "balanced"}
+        f.proposal = {"verdict": verdict, "reason": reason, "evidence": ev, "confidence": "high",
                       "checked_at": at.isoformat(), "evidence_hash": _h(it.id), "basis": f"{f.fingerprint}|{f.due or ''}",
                       "source": "model", "check": check, "level": "balanced"}
         entry = decide(b.s, f, "proposed", by="auto", now=at, action="proposed", reason=reason, evidence=ev)
         if entry is not None:
             entry.subject = {**(entry.subject or {}), "check": {"level": "balanced", "confidence": "high"}}
 
-    propose(K_BEN, "asks", "day rates", K_BEN, True, "You sent Ben the principal, senior and consultant day rates.")
+    propose(K_BEN, "asks", "day rates", K_BEN, True, "You — sent Ben all three day rates for the renewal.")
     propose(K_RETRO, "mine", "dashboard", K_DASH, True, "You emailed Dana the wave 1 adoption dashboard after the retro.")
-    propose(K_KCHECK, "mine", "estimate", K_JORDAN, False, "Jordan sized the shift-hours fix at about 3 days including retest.")
+    propose(K_KCHECK, "mine", "estimate", K_JORDAN, False,
+            "Jordan — prepared the estimate for you.", "not_needed", "Sized the shift-hours fix")
+
+    # Exercise the real check with a bare cancellation and a missing reply. A manual retry can resolve the latter.
+    from saw import followup_check
+
+    def initial_check(system, user):
+        return {"items": [it for it in fake_complete_json(system, user)["items"] if it["id"] != forecast.id]}
+
+    forecast = b.s.query(Followup).filter_by(thread_key=K_RUTH, list="asks").one()
+    review = b.s.query(Followup).filter_by(thread_key=K_TOM, list="asks").one()
+    followup_check.check(b.s, [review, forecast], c.now, after=timedelta(0), complete=initial_check)
 
 
 def crimes(b: Builder) -> None:

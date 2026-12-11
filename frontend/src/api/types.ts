@@ -201,6 +201,7 @@ export interface AskRef extends LoopRef {
   /** What WorkStation suggests about it (state "proposed"): a question (overdue, did a meeting happen) or what the
    * evidence says (looks done, not needed, on hold, or the same as another item). Quotes come from the evidence. */
   proposal?: Proposal | null;
+  check_notice?: { kind: "invalid" } | { kind: "meeting_cancelled"; source: Evidence };
   /** The same piece of work, said elsewhere and merged into this one. */
   similar?: { id: number; text: string; thread: string; title: string | null }[];
   /** The analysis's rough time for it (15–120 minutes), and whether it needs focus (Schedule). */
@@ -312,6 +313,7 @@ export interface FollowupCheckJob {
     level: DoneCheckLevel;
     rules: { tidied?: number; overdue?: number; did_it_happen?: number; met?: number; merged?: number };
     checked: number;
+    invalid?: number;
     proposed: number;
     duplicates: number;
     waiting: number;
