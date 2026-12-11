@@ -227,10 +227,11 @@ def examples(s: Session, n: int = EXAMPLES) -> list[str]:
     return out
 
 
-def prompt(s: Session, batch: list[dict], now: datetime, lv: str | None = None) -> tuple[str, str]:
+def prompt(s: Session, batch: list[dict], now: datetime, lv: str | None = None,
+           *, template: str = SYSTEM) -> tuple[str, str]:
     me = _me(s)
     given = me.get("given") or (me.get("name") or "the user").split()[0]
-    system = SYSTEM.format(given=given, english=settings.english or "", care=LEVELS[lv or level()]["care"])
+    system = template.format(given=given, english=settings.english or "", care=LEVELS[lv or level()]["care"])
     ex = examples(s)
     if ex:
         system += f"\n\nHow {given} answered or corrected earlier items (learn from these):\n" + "\n".join(ex)
@@ -323,12 +324,14 @@ def _apply(s: Session, x: dict, res: dict, now: datetime, lv: str | None = None)
 
 def check(s: Session, rows: list[Followup], now: datetime | None = None, dry_run: bool = False, force: bool = False,
           limit: int = MAX_PER_RUN, complete=None, lv: str | None = None, after: timedelta | None = None,
-          progress=None) -> dict:
+          progress=None, *, template: str = SYSTEM) -> dict:
     """Check these items. Returns {"stats": counts, "results": one per item checked, "error": the model's last error
     or None}. With dry_run nothing is written; the model is still asked unless `complete` says otherwise. ``lv``: how
     keen (the setting unless given); ``after``: how long a new item is left first (the level's unless given);
     ``progress(checked, total)`` after each batch."""
     now = now or datetime.now(timezone.utc)
+    if not dry_run and template != SYSTEM:
+        raise ValueError("A preview prompt is only available in a dry run.")
     complete = complete or _complete
     lv = lv or level()
     stats = {"checked": 0, "proposed": 0, "duplicates": 0, "model_calls": 0, "waiting": 0, "failed": 0}
@@ -340,7 +343,7 @@ def check(s: Session, rows: list[Followup], now: datetime | None = None, dry_run
         progress(0, len(todo))
     for i in range(0, len(todo), BATCH):
         batch = todo[i:i + BATCH]
-        system, user = prompt(s, batch, now, lv)
+        system, user = prompt(s, batch, now, lv, template=template)
         try:
             data = complete(system, user)
             stats["model_calls"] += 1

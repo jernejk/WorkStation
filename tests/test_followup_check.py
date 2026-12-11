@@ -674,3 +674,26 @@ def test_check_what_ive_done_waits_for_the_collection(s, model_on, job):
         assert rules.run(s, NOW) == {} and fc.run(s, NOW) == {}  # and the collection steps aside for it
     finally:
         rules.BUSY.release()
+
+@pytest.mark.parametrize("lv", ["cautious", "balanced", "keen"])
+def test_preview_prompt_is_dry_run_only(s, model_on, lv):
+    from pathlib import Path
+
+    seed_ground_truth(s)
+    rows = [row(s, MAX)]
+    template = (Path(__file__).parents[1] / "scripts/prompts/looks-done.txt").read_text(encoding="utf-8").rstrip()
+    calls = []
+
+    def capture(system, user):
+        calls.append((system, user))
+        return {"items": []}
+
+    fc.check(s, rows, NOW, dry_run=True, complete=capture, lv=lv)
+    fc.check(s, rows, NOW, dry_run=True, complete=capture, lv=lv, template=template)
+    (stock, payload), (preview, other) = calls
+    assert payload == other
+    assert "Cancelling or moving" in preview and "Cancelling or moving" not in stock
+    assert fc.LEVELS[lv]["care"] in preview and "Strongest first" in preview
+    with pytest.raises(ValueError, match="dry run"):
+        fc.check(s, rows, NOW, complete=capture, template=template)
+    assert len(calls) == 2 and not rows[0].proposal

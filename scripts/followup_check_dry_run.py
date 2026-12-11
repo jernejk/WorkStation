@@ -42,9 +42,15 @@ def main() -> None:
     ap.add_argument("--limit", type=int, default=40)
     ap.add_argument("--id", type=int, action="append", help="only this item (repeat for more)")
     ap.add_argument("--level", choices=list(LEVELS), help="check as this setting would")
+    ap.add_argument("--preview-prompt", action="store_true",
+                    help="try the experimental wording for cancellations, attribution and sources in this dry run only")
     ap.add_argument("--compare", action="store_true", help="count proposals at each level")
     ap.add_argument("--json", help="also write the results here")
     args = ap.parse_args()
+    options = {}
+    if args.preview_prompt:
+        path = Path(__file__).parent / "prompts" / "looks-done.txt"
+        options["template"] = path.read_text(encoding="utf-8").rstrip()
     complete = (lambda system, user: {"items": []}) if args.no_model else None
     with SessionLocal() as s:
         appconfig.load(s)  # the level and the AI model saved in the app, as WorkStation uses them
@@ -57,7 +63,8 @@ def main() -> None:
                 # The strict wording once, keeping every confidence, counts Cautious and Balanced; Keen's wording once.
                 LEVELS["strict_all"] = {**LEVELS["balanced"], "propose": ("high", "medium", "low")}
                 RANK["strict_all"] = RANK["balanced"]
-                runs = {lv: check(s, q.all(), dry_run=True, force=True, limit=args.limit, complete=complete, lv=lv)
+                runs = {lv: check(s, q.all(), dry_run=True, force=True, limit=args.limit, complete=complete,
+                                  lv=lv, **options)
                         for lv in ("strict_all", "keen")}
                 table = {lv: counts(runs["keen" if lv == "keen" else "strict_all"]["results"], lv)
                          for lv in ("cautious", "balanced", "keen")}
@@ -71,7 +78,8 @@ def main() -> None:
                     Path(args.json).write_text(json.dumps({"table": table, "runs": runs}, indent=2, default=str),
                                                encoding="utf-8")
                 return
-            out = check(s, q.all(), dry_run=True, force=args.all, limit=args.limit, complete=complete, lv=args.level)
+            out = check(s, q.all(), dry_run=True, force=args.all, limit=args.limit, complete=complete,
+                        lv=args.level, **options)
         finally:
             s.rollback()
     for r in out["results"]:
