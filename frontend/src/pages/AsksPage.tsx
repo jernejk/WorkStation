@@ -318,18 +318,30 @@ function AskRow({ a, kind, onClose, onItem, onReview, onChanged, estimates }: { 
   return (
     <li ref={row} data-row data-thread={a.thread} tabIndex={0} onKeyDown={onKey} className={`group rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-brand-400 ${expanded ? "bg-slate-50 dark:bg-slate-700/40" : "hover:bg-slate-50 dark:hover:bg-slate-700/40"}`}>
       <HoverCard content={() => <AskDetail a={a} who={who} />}>
-        <div className="flex min-h-[2.4rem] flex-wrap items-center gap-x-3 gap-y-1 py-1.5 pl-1 pr-2">
-          <div className="flex min-w-0 flex-[1_1_18rem] items-center gap-2">
+        <div className="grid min-h-[2.4rem] grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 py-1.5 pl-1 pr-2 xl:grid-cols-[minmax(0,1fr)_auto_auto]">
+          <div className="flex min-w-0 items-center gap-2">
             <span className={`w-[3px] shrink-0 self-stretch rounded ${edge}`} aria-hidden />
             <SourceIcon source={a.source} className="h-3.5 w-3.5 shrink-0" />
-            <button type="button" aria-expanded={expanded} className="min-w-0 flex-1 break-words text-left text-sm font-medium text-slate-900 group-hover:text-brand-700 dark:text-slate-100 dark:group-hover:text-brand-300 sm:truncate" onClick={() => setExpanded((v) => !v)}>
+            <button
+              id={`ask-${a.id}`}
+              type="button"
+              aria-expanded={expanded}
+              className={`min-w-0 flex-1 break-words text-left text-sm font-medium text-slate-900 group-hover:text-brand-700 dark:text-slate-100 dark:group-hover:text-brand-300 ${expanded ? "" : "sm:truncate"}`}
+              onClick={() => setExpanded((v) => !v)}
+            >
               {a.text}
             </button>
-            <button type="button" className="btn-secondary shrink-0 px-2.5 py-1 text-xs" title={DONE_ITEM.tip} onClick={() => changeItem("done")}>
-              {DONE_ITEM.label}
-            </button>
           </div>
-          <span className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            aria-describedby={`ask-${a.id}`}
+            className="btn-secondary px-2.5 py-1 text-xs xl:col-start-3 xl:row-start-1"
+            title={DONE_ITEM.tip}
+            onClick={() => changeItem("done")}
+          >
+            {DONE_ITEM.label}
+          </button>
+          <span className="col-span-2 flex min-w-0 flex-wrap items-center gap-1.5 sm:pl-8 xl:col-span-1 xl:col-start-2 xl:row-start-1 xl:max-w-xl xl:justify-end xl:pl-0">
             {estimates && !!a.minutes && <Estimate minutes={a.minutes} focus={a.focus} />}
             {a.proposal && PROPOSAL_TAG[a.proposal.verdict] && (
               <button
@@ -366,6 +378,7 @@ function AskRow({ a, kind, onClose, onItem, onReview, onChanged, estimates }: { 
               </span>
             )}
             <TopicChip
+              maxW="max-w-full sm:max-w-[18rem]"
               project={a.project}
               client={a.client}
               projectId={a.project_id}
@@ -544,6 +557,9 @@ export default function AsksPage() {
     latestUndo.current?.current?.click();
   }
   async function markItem(a: AskRef, state: ItemState) {
+    // Replies can arrive out of order. Never redirect u to a previous action.
+    const undo = createRef<HTMLButtonElement>();
+    latestUndo.current = undo;
     const keep = state === "open"; // "Still needed": stays on the list, just without the question
     if (!keep) setMarked((m) => new Set(m).add(a.id));
     let action: number | null = null;
@@ -556,8 +572,6 @@ export default function AsksPage() {
     }
     reload();
     const said = [DONE_ITEM, STILL_NEEDED, ...ITEM_ACTIONS].find((x) => x.state === state)?.said;
-    const undo = createRef<HTMLButtonElement>();
-    latestUndo.current = undo;
     notify(`${said}: ${a.text.length > 80 ? `${a.text.slice(0, 79)}…` : a.text}`, {
       id: `item-${a.id}`,
       ms: 12000,

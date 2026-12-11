@@ -242,7 +242,7 @@ export default function Layout({ children }: { children: ReactNode }) {
             <div className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100">
               <div className="font-semibold">Azure sign-in needed</div>
               <div className="mt-0.5">WorkStation can't keep your AI model up to date until you sign in again.</div>
-              <NavLink to="/settings#model" className="mt-0.5 inline-block font-semibold underline">
+              <NavLink to="/settings#model" onClick={followMenuLink} className="mt-0.5 inline-block font-semibold underline">
                 Sign in
               </NavLink>
             </div>

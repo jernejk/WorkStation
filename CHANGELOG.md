@@ -2,6 +2,19 @@
 
 Key changes in each version, newest first. Shown on WorkStation's **About** page and shared as a PDF beside the installer.
 
+## Unreleased
+
+### Your lists
+
+- **Mark item done** clears one request or promise in Asked of me. Use **Undo** in the notice or in Done for you.
+
+  On a focused row, press **c** to mark it done and **u** to undo the latest change while its notice is visible.
+  Open a row for **Conversation actions** if you want to clear all the items from that conversation.
+
+- **Looks Done** skips a suggestion if any of its references are invalid or belong to a different item.
+- **List counts** appear once the results arrive. You can retry a failed request in place.
+- **Small windows** have a Menu button for navigation and search. Press Escape to close the menu.
+
 ## 0.9.4 – 11 December 2026
 
 ### Everyday use

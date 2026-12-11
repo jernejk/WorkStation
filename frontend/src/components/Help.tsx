@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link, useLocation } from "react-router-dom";
 import { api } from "../api/client";
@@ -41,6 +41,7 @@ function Body({ h }: { h: HelpEntry }) {
 export function PageHelp() {
   const { pathname } = useLocation();
   const [open, setOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
   const [tell, setTell] = useState<{ intro: boolean; news: HelpChange[] } | null>(null);
@@ -108,6 +109,7 @@ export function PageHelp() {
   return createPortal(
     <>
       <button
+        ref={trigger}
         type="button"
         aria-label={`Help: ${h.title}`}
         aria-expanded={open}
@@ -119,6 +121,13 @@ export function PageHelp() {
       {open && pos && (
         <div
           role="dialog"
+          onKeyDown={(e) => {
+            if (e.key === "Escape") {
+              e.stopPropagation();
+              close();
+              trigger.current?.focus();
+            }
+          }}
           aria-label={`About ${h.title}`}
           tabIndex={0}
           style={{ top: pos.top, left: pos.left, maxHeight: `calc(100vh - ${pos.top + 8}px)` }}

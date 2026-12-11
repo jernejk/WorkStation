@@ -4,8 +4,6 @@ import { api } from "../api/client";
 export function useApi<T>(path: string | null, refreshMs = 0) {
   const pending = { path, data: null, error: null, loading: !!path };
   const [state, setState] = useState<{ path: string | null; data: T | null; error: string | null; loading: boolean }>(pending);
-  // Discard the old result before a quick filter round trip can show it again.
-  if (state.path !== path) setState(pending);
   const currentPath = useRef(path);
   currentPath.current = path;
   const request = useRef(0);
@@ -20,8 +18,9 @@ export function useApi<T>(path: string | null, refreshMs = 0) {
     if (!path || !mounted.current || currentPath.current !== path) return;
     const generation = ++request.current;
     const current = () => mounted.current && currentPath.current === path && generation === request.current;
-    // A retry without data goes back to loading. Keep rows mounted during a background refresh.
-    setState((prev) => prev.error && prev.data === null ? { path, data: null, error: null, loading: true } : prev);
+    // Forget the old result even if a filter quickly switches back. Keep rows mounted on refresh.
+    setState((prev) => prev.path !== path || (prev.error !== null && prev.data === null)
+      ? { path, data: null, error: null, loading: true } : prev);
     try {
       const data = await api.get<T>(path);
       if (current()) setState({ path, data, error: null, loading: false });
@@ -43,5 +42,7 @@ export function useApi<T>(path: string | null, refreshMs = 0) {
     return () => { stopped = true; clearTimeout(timer); };
   }, [load, refreshMs]);
 
-  return { data: state.data, error: state.error, loading: state.loading, reload: load };
+  // Never show the previous route's rows with the new route's mutation controls.
+  const visible = state.path === path ? state : pending;
+  return { data: visible.data, error: visible.error, loading: visible.loading, reload: load };
 }

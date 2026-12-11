@@ -117,9 +117,9 @@ Open a row for **No longer needed**, **On hold** or **Conversation actions**. Cl
 all its items. To undo an item change, choose **Undo** in the notice, press **u** on a list row while the notice
 is visible, or open **Done for you** later.
 
-WorkStation also tidies promises whose moment has passed and asks about overdue ones. With an AI model, it spots items that look done: the card at the top
-says how many, and **Review** shows each with the messages it went on, for you to confirm. Nothing comes off a list
-until you say so, apart from the obvious tidying. Everything done on your behalf is on **Done for you**, with **Undo**.
+WorkStation also tidies promises whose moment has passed and asks about overdue ones. With an AI model, it spots
+items that look done. The card at the top says how many. Choose **Review** to check the messages behind each
+suggestion before you confirm it. You can undo automatic tidying in **Done for you**.
 
 ### Hand it to Copilot
 
