@@ -26,6 +26,7 @@ wait for new items, at most MAX_PER_RUN items a click. One run at a time (follow
 
 import json
 import logging
+import re
 import threading
 from datetime import datetime, timedelta, timezone
 
@@ -168,7 +169,7 @@ def _maybe_same(f: Followup, t: Thread | None, others: list[tuple[Followup, Thre
 
 
 def prepare(s: Session, rows: list[Followup], now: datetime, force: bool = False, after: timedelta | None = None,
-            lv: str | None = None) -> list[dict]:
+            lv: str | None = None, *, retry_invalid: bool = False) -> list[dict]:
     """The items worth asking the model about: with evidence (or a possible duplicate) that has changed since the
     last check, and, after "Not yet", evidence newer than that answer."""
     lv = lv or level()
@@ -202,7 +203,10 @@ def prepare(s: Session, rows: list[Followup], now: datetime, force: bool = False
             continue
         h = evidence_hash(ev, [o.id for o in same])
         c = p.get("check") or {}
-        if not force and c.get("hash") == h and not _keener(c, lv):
+        # Background checks wait for new evidence. A manual check can retry an unusable reply.
+        retry = retry_invalid and c.get("invalid")
+        changed = c.get("basis") and c["basis"] != f"{f.fingerprint}|{f.due or ''}"
+        if not force and not retry and not changed and c.get("hash") == h and not _keener(c, lv):
             continue
         decided = _aware(f.decided_at) if f.decided_by == "me" else None
         if decided and not any(_aware(datetime.fromisoformat(e["when"])) > decided for e in ev if e.get("when")):
@@ -210,6 +214,8 @@ def prepare(s: Session, rows: list[Followup], now: datetime, force: bool = False
         out.append({"row": f, "thread": t, "evidence": ev, "same": same, "hash": h, "not_yet": decided,
                     "said": tg["said"], "said_as": tg.get("said_as")})
     out.sort(key=lambda x: _aware(x["row"].last_seen) or now, reverse=True)
+    if retry_invalid:  # Avoid starving new work when several replies keep failing.
+        out.sort(key=lambda x: bool(((x["row"].proposal or {}).get("check") or {}).get("invalid")))
     return out
 
 
@@ -250,14 +256,88 @@ def prompt(s: Session, batch: list[dict], now: datetime, lv: str | None = None,
     return system, json.dumps({"today": _when(now.isoformat()), "items": items}, ensure_ascii=False)
 
 
+def _item_id(value) -> int | None:
+    """Older replies can quote a number. Never round floats or treat true as item 1."""
+    if type(value) is int and value > 0:
+        return value
+    if isinstance(value, str) and re.fullmatch(r"[1-9][0-9]{0,18}", value):
+        return int(value)
+    return None
+
+
+def _answers(data) -> dict[int, dict | None]:
+    """A missing or ambiguous reply affects only that item."""
+    rows = data.get("items") if isinstance(data, dict) else None
+    answers = {}
+    if not isinstance(rows, list):
+        return answers
+    for row in rows:
+        key = _item_id(row.get("id")) if isinstance(row, dict) else None
+        if key is not None:
+            answers[key] = None if key in answers else row
+    return answers
+
+
+def _cancellation(x: dict, res: dict) -> dict | None:
+    """Show the actual message, only for work tied to this meeting in the original conversation.
+    A bare cancellation on its own cannot support a suggestion to close the work.
+    """
+    f = x["row"]
+    if res.get("invalid") or res["verdict"] not in ("unclear", "not_done", "done", "not_needed"):
+        return None
+    if not re.search(r"\b(send|share|prepare|bring|give|provide|draft|deliver|write|review)\b", f.text, re.I):
+        return None
+    match = re.search(r"\b(?:for|before|at|by|to) (?:the |our )?((?:[\w'-]+ ){0,4}meeting)\b", f.text, re.I)
+    if not match:
+        return None
+    subject = re.escape(match[1])
+    message = re.compile(rf"(?:the |our )?{subject} (?:is |was |has been )?cancell?ed"
+                         r"(?: at short notice)?[.!]?", re.I)
+    closing = res["verdict"] in LOOKS_DONE
+    records = res.get("evidence") if closing else x["evidence"]
+    if closing and (not records or len(records) != 1):
+        return None
+    for e in records:
+        if e.get("thread_key") != f.thread_key:
+            continue
+        quote = (e.get("quote") or "").strip()
+        # Extra sentences might expressly release the task. Never suppress that suggestion here.
+        if message.fullmatch(quote if closing else re.split(r"(?<=[.!])\s+", quote)[0]):
+            return {k: e.get(k) for k in EVIDENCE_KEYS}
+    return None
+
+
+def check_notice(f: Followup) -> dict | None:
+    """Expose the actionable part of the last check, never a raw model reply or an old item's warning."""
+    p = f.proposal or {}
+    c = p.get("check") or {}
+    if c.get("basis") != f"{f.fingerprint}|{f.due or ''}":
+        return None
+    if (p.get("answer") or {}).get("at", "") >= c.get("at", ""):
+        return None
+    if c.get("invalid"):
+        return {"kind": "invalid"}
+    if c.get("cancellation"):
+        return {"kind": "meeting_cancelled", "source": c["cancellation"]}
+    return None
+
+
 def interpret(x: dict, answer: dict | None, lv: str | None = None) -> dict:
     """The model's answer for one item, kept to what it was given. Returns {"verdict", ...}, with "propose": True
     when it's to be put to the person (at a confidence the level accepts); anything else is just noted."""
     if not isinstance(answer, dict):
-        return {"verdict": "unclear", "confidence": None}
+        return {"verdict": "unclear", "confidence": None, "invalid": True}
     accept = LEVELS[lv or level()]["propose"]
-    verdict = answer.get("verdict") if answer.get("verdict") in VERDICTS else "unclear"
-    confidence = answer.get("confidence") if answer.get("confidence") in ("high", "medium", "low") else "low"
+    verdict, confidence = answer.get("verdict"), answer.get("confidence")
+    if verdict not in VERDICTS or confidence not in ("high", "medium", "low"):
+        return {"verdict": "unclear", "confidence": None, "invalid": True}
+    invalid = {"verdict": verdict, "confidence": confidence, "invalid": True}
+    if any(answer.get(k) is not None and not isinstance(answer[k], str) for k in ("reason", "condition")):
+        return invalid
+    same = {o.id: o for o in x["same"]}
+    same_as = _item_id(answer.get("same_as"))
+    if answer.get("same_as") not in (None, "", "null") and same_as not in same:
+        return invalid
     given = {e["id"]: e for e in x["evidence"]}
     # Dropping a bad citation could leave a convincing quote from a different record. In particular,
     # a JSON number such as 12.10 has already become 12.1 by the time we see it.
@@ -265,21 +345,18 @@ def interpret(x: dict, answer: dict | None, lv: str | None = None) -> dict:
     if refs is None:  # Missing or null means no citations. "Same as" can still use the two original items.
         refs = []
     if not isinstance(refs, list) or any(not isinstance(ref, str) or ref not in given for ref in refs):
-        return {"verdict": verdict, "confidence": confidence}
+        return invalid
     cited = [given[ref] for ref in dict.fromkeys(refs)]
-    reason = " ".join(str(answer.get("reason") or "").split())[:300]
-    condition = " ".join(str(answer.get("condition") or "").split())[:160] or None
-    if verdict in PROPOSE and confidence in accept and cited and reason:
+    reason = " ".join((answer.get("reason") or "").split())[:300]
+    condition = " ".join((answer.get("condition") or "").split())[:160] or None
+    if verdict in PROPOSE and (not cited or not reason):
+        return invalid
+    if verdict in PROPOSE and confidence in accept:
         out = {"verdict": verdict, "reason": reason, "evidence": [{k: e.get(k) for k in EVIDENCE_KEYS} for e in cited],
                "confidence": confidence, "propose": True}
         if verdict == "on_hold" and condition:
             out["condition"] = condition
         return out
-    same = {o.id: o for o in x["same"]}
-    try:
-        same_as = int(answer.get("same_as")) if answer.get("same_as") not in (None, "", "null") else None
-    except (TypeError, ValueError):
-        same_as = None
     if same_as in same and confidence in accept and verdict not in PROPOSE:
         o = same[same_as]
         return {"verdict": "duplicate_of", "duplicate_of": o.id, "duplicate_text": o.text, "confidence": confidence,
@@ -295,6 +372,9 @@ def _apply(s: Session, x: dict, res: dict, now: datetime, lv: str | None = None)
     p = dict(f.proposal or {})
     check = {"at": now.isoformat(), "hash": x["hash"], "verdict": res["verdict"], "confidence": res.get("confidence"),
              "level": lv}
+    if res.get("invalid") or res.get("cancellation"):
+        check["basis"] = f"{f.fingerprint}|{f.due or ''}"
+        check.update({k: res[k] for k in ("invalid", "cancellation") if k in res})
     if not res.get("propose"):
         f.proposal = {**p, "check": check}
         return False
@@ -324,7 +404,7 @@ def _apply(s: Session, x: dict, res: dict, now: datetime, lv: str | None = None)
 
 def check(s: Session, rows: list[Followup], now: datetime | None = None, dry_run: bool = False, force: bool = False,
           limit: int = MAX_PER_RUN, complete=None, lv: str | None = None, after: timedelta | None = None,
-          progress=None, *, template: str = SYSTEM) -> dict:
+          progress=None, *, template: str = SYSTEM, retry_invalid: bool = False) -> dict:
     """Check these items. Returns {"stats": counts, "results": one per item checked, "error": the model's last error
     or None}. With dry_run nothing is written; the model is still asked unless `complete` says otherwise. ``lv``: how
     keen (the setting unless given); ``after``: how long a new item is left first (the level's unless given);
@@ -334,8 +414,9 @@ def check(s: Session, rows: list[Followup], now: datetime | None = None, dry_run
         raise ValueError("A preview prompt is only available in a dry run.")
     complete = complete or _complete
     lv = lv or level()
-    stats = {"checked": 0, "proposed": 0, "duplicates": 0, "model_calls": 0, "waiting": 0, "failed": 0}
-    todo = prepare(s, rows, now, force, after, lv)
+    stats = {"checked": 0, "proposed": 0, "duplicates": 0, "model_calls": 0, "waiting": 0, "failed": 0,
+             "invalid": 0}
+    todo = prepare(s, rows, now, force, after, lv, retry_invalid=retry_invalid)
     stats["waiting"] = max(0, len(todo) - limit)
     todo = todo[:limit]
     results, error = [], None
@@ -346,7 +427,8 @@ def check(s: Session, rows: list[Followup], now: datetime | None = None, dry_run
         system, user = prompt(s, batch, now, lv, template=template)
         try:
             data = complete(system, user)
-            stats["model_calls"] += 1
+        except json.JSONDecodeError:
+            data = None  # a reply arrived but was not usable JSON
         except Exception as e:  # noqa: BLE001 - try again next run
             log.warning("follow-up check: the model didn't answer (%s)", e)
             stats["failed"] += len(batch)
@@ -354,16 +436,14 @@ def check(s: Session, rows: list[Followup], now: datetime | None = None, dry_run
             if progress:
                 progress(min(i + BATCH, len(todo)), len(todo))
             continue
-        answers = {}
-        for a in (data.get("items") if isinstance(data, dict) else None) or []:
-            if isinstance(a, dict):
-                try:
-                    answers[int(a.get("id"))] = a
-                except (TypeError, ValueError):
-                    continue
+        stats["model_calls"] += 1
+        answers = _answers(data)
         for x in batch:
             res = interpret(x, answers.get(x["row"].id), lv)
-            stats["checked"] += 1
+            cancellation = _cancellation(x, res)
+            if cancellation:
+                res = {"verdict": "unclear", "confidence": None, "cancellation": cancellation}
+            stats["invalid" if res.get("invalid") else "checked"] += 1
             results.append({"id": x["row"].id, "list": x["row"].list, "text": x["row"].text,
                             "gathered": x["evidence"], "maybe_same": [o.id for o in x["same"]], **res})
             if dry_run:
@@ -402,7 +482,7 @@ def _run(s: Session, now: datetime | None = None) -> dict:
     set_state(s, RUN_KEY, now.isoformat())
     with llm_usage.task("followup_check", background=True):
         out = check(s, rows, now)["stats"]
-    if out["checked"] or out["waiting"]:
+    if out["checked"] or out["waiting"] or out["invalid"]:
         log.info("follow-up check: %s", out)
     return {f"followup_check_{k}": v for k, v in out.items()}
 
@@ -489,7 +569,7 @@ def check_now(now: datetime | None = None) -> dict:
 
 def _check_now(now: datetime | None = None) -> None:
     out = {"level": level(), "rules": {}, "checked": 0, "proposed": 0, "duplicates": 0, "waiting": 0, "failed": 0,
-           "error": None, "no_model": not settings.llm_enabled}
+           "invalid": 0, "error": None, "no_model": not settings.llm_enabled}
     try:
         with SessionLocal() as s:
             now = now or datetime.now(timezone.utc)
@@ -499,10 +579,10 @@ def _check_now(now: datetime | None = None) -> None:
             if settings.llm_enabled:
                 _job.update(step="checking")
                 with llm_usage.task("followup_check"):
-                    res = check(s, listed.all(), now, after=timedelta(0),
+                    res = check(s, listed.all(), now, after=timedelta(0), retry_invalid=True,
                                 progress=lambda done, total: _job.update(done=done, total=total))
                 s.commit()
-                out.update({k: res["stats"][k] for k in ("checked", "proposed", "duplicates", "waiting", "failed")})
+                out.update({k: res["stats"][k] for k in ("checked", "proposed", "duplicates", "waiting", "failed", "invalid")})
                 out["error"] = res["error"]
         log.info("check what I've done: %s", {k: v for k, v in out.items() if v})
     except Exception as e:  # noqa: BLE001 - said on Asked of me

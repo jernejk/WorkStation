@@ -277,7 +277,7 @@ DONE = {"verdict": "done", "reason": "You told Max on Fri 6 Nov.", "confidence":
 ])
 def test_bad_or_missing_citations_leave_only_a_check_note(cited):
     got = fc.interpret(_given("7.1", "7.10"), {**DONE, "evidence": cited}, "balanced")
-    assert got == {"verdict": "done", "confidence": "high"}
+    assert got == {"verdict": "done", "confidence": "high", "invalid": True}
 
 
 @pytest.mark.parametrize("verdict", ["done", "not_needed", "on_hold"])
@@ -697,3 +697,104 @@ def test_preview_prompt_is_dry_run_only(s, model_on, lv):
     with pytest.raises(ValueError, match="dry run"):
         fc.check(s, rows, NOW, complete=capture, template=template)
     assert len(calls) == 2 and not rows[0].proposal
+
+
+@pytest.mark.parametrize("bad", [
+    None, [], {"items": 7}, {"items": {"id": 1}}, {"items": []}, {"items": [None]},
+    {"items": [{"id": True}]}, {"items": [{"id": "001"}]}, {"items": [{"id": 1.2}]},
+    {"items": [{"id": 1}, {"id": "1"}]},
+])
+def test_unusable_batches_never_assign_an_answer_by_position(bad):
+    assert fc._answers(bad).get(1) is None
+
+
+@pytest.mark.parametrize("patch", [
+    {"verdict": "finished"}, {"confidence": "sure"}, {"reason": []}, {"reason": " "},
+    {"condition": {}}, {"same_as": True}, {"same_as": 3.1}, {"same_as": 7},
+])
+def test_malformed_fields_are_invalid_even_on_keen(patch):
+    result = fc.interpret(_given("7.1"), {**DONE, "evidence": ["7.1"], **patch}, "keen")
+    assert result["invalid"] and not result.get("propose")
+
+
+def test_invalid_is_distinct_from_unclear_and_retryable(s, model_on):
+    from api.main import app
+
+    seed_ground_truth(s)
+    mx, leo = row(s, MAX), row(s, LEO)
+    for t in s.query(Thread):
+        t.last_ts = datetime.now(timezone.utc) - timedelta(days=1)
+    s.commit()
+
+    def mixed(system, user):
+        good = {"id": str(leo.id), "verdict": "unclear", "confidence": "low"}
+        other = {**DONE, "id": mx.id, "reason": "Do not show this", "evidence": ["999.1"]}
+        return {"items": [other, good]}
+
+    out = fc.check(s, [mx, leo], NOW, complete=mixed)["stats"]
+    s.commit()
+    assert out["checked"] == out["invalid"] == 1 and out["proposed"] == out["failed"] == 0
+    assert "Do not show" not in str(mx.proposal)
+    assert not fc.prepare(s, [mx, leo], NOW)
+    assert [x["row"] for x in fc.prepare(s, [mx, leo], NOW, retry_invalid=True)] == [mx]
+    data = TestClient(app).get("/api/asks").json()
+    item = next(x for x in data[mx.list] if x["id"] == mx.id)
+    assert "proposal" not in item and item["check_notice"] == {"kind": "invalid"}
+    out = fc.check(s, [mx, leo], NOW, complete=stub(EXPECT, []), retry_invalid=True)["stats"]
+    assert out["checked"] == out["proposed"] == 1 and out["invalid"] == 0
+    assert not fc.check_notice(mx) and not fc.check_notice(leo)
+
+
+def test_bad_json_can_be_retried_from_check_now(s, model_on, monkeypatch, job):
+    seed_ground_truth(s)
+
+    def broken(system, user):
+        return json.loads("{")
+
+    monkeypatch.setattr(fc, "_complete", broken)
+    fc.check_now(NOW)
+    assert fc.wait_checked()
+    outcome = fc.status()["outcome"]
+    assert outcome["invalid"] > 0 and not outcome["checked"] and not outcome["failed"]
+    assert outcome["error"] is None
+    monkeypatch.setattr(fc, "_complete", stub(EXPECT, []))
+    fc.check_now(NOW)
+    assert fc.wait_checked()
+    result = fc.status()["outcome"]
+    assert result["checked"] == outcome["invalid"] and not result["invalid"]
+
+
+@pytest.mark.parametrize("verdict", ["unclear", "not_done", "not_needed", "done"])
+def test_bare_meeting_cancellation_keeps_promised_work_open(s, model_on, verdict):
+    task = "Send the figures for the planning meeting"
+    people = ["Sam Vale"]
+    listed(s, "planning", NOW - timedelta(days=2), people, mine=[task])
+    quote = "The planning meeting has been cancelled."
+    msg(s, "planning", NOW - timedelta(days=1), quote, sender=people[0], people=people)
+    s.commit()
+    f = row(s, task)
+
+    def cancelled(system, user):
+        it = json.loads(user)["items"][0]
+        cite = [it["evidence"][0]["id"]] if verdict in fc.LOOKS_DONE else []
+        return {"items": [{**DONE, "id": f.id, "evidence": cite, "verdict": verdict}]}
+
+    out = fc.check(s, [f], NOW, complete=cancelled)["stats"]
+    assert out["checked"] == 1 and not out["invalid"] and not out["proposed"]
+    notice = fc.check_notice(f)
+    assert f.state == "open" and notice["kind"] == "meeting_cancelled"
+    assert notice["source"]["quote"] == quote and notice["source"]["thread_key"] == "planning"
+    f.due = "2027-01-01"
+    assert fc.check_notice(f) is None
+
+
+@pytest.mark.parametrize("quote,thread", [
+    ("The planning meeting was cancelled. No need for the figures.", "a"),
+    ("The planning meeting was not cancelled.", "a"), ("Planning meeting cancelled?", "a"),
+    ("The planning meeting was cancelled.", "b"), ("The other meeting was cancelled.", "a"),
+    ("If the planning meeting is cancelled, send it anyway.", "a"),
+])
+def test_cancellation_does_not_override_release_or_unrelated_evidence(quote, thread):
+    f = Followup(text="Send the figures for the planning meeting", thread_key="a")
+    evidence = [{"quote": quote, "thread_key": thread}]
+    assert fc._cancellation({"row": f}, {"verdict": "not_needed", "evidence": evidence}) is None

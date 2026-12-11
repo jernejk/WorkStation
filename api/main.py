@@ -1374,6 +1374,9 @@ def asks(project_id: int | None = None, client_id: int | None = None, days: int 
                 row = {**followup_out(f), **ref}
                 if f.state == "proposed" and f.proposal:
                     row["proposal"] = {k: f.proposal.get(k) for k in PROPOSAL_FIELDS if k in f.proposal}
+                notice = followup_check.check_notice(f)
+                if notice:
+                    row["check_notice"] = notice
                 out[f.list].append(row)
                 shown[f.id] = row
             elif f.state in FOLLOWUP_TIDIED:
