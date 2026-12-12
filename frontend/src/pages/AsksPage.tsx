@@ -1,5 +1,5 @@
 import { CopilotChip, StartInCopilot, type CopilotTask } from "../components/CopilotStart";
-import { createRef, useEffect, useRef, useState, type KeyboardEvent, type RefObject } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { api, threadPath, topicPatch } from "../api/client";
 import type { AskRef, AsksResponse, FollowupCheckJob, HiddenCounts, ItemState, ScheduleSettings, TaskItem, TidiedRef } from "../api/types";
@@ -15,7 +15,8 @@ import HoverCard from "../components/HoverCard";
 import TopicChip from "../components/TopicChip";
 import { LOCALE } from "../lib/locale";
 import { useToast } from "../components/Toast";
-import { CheckEvidence, CheckNotice } from "../components/CheckEvidence";
+import { DONE_ITEM, ItemActions, ItemEvidence, useItemActions } from "../components/ItemActions";
+import { CheckEvidence } from "../components/CheckEvidence";
 import ReviewProposals, { PROPOSAL_TAG, SUGGESTED, bucket as reviewBucket } from "../components/ReviewProposals";
 import { ReplyChip, TeamsReply } from "../components/TeamsReply";
 import Schedule, { type ScheduleMode } from "../components/Schedule";
@@ -177,14 +178,6 @@ function AskDetail({ a, who }: { a: AskRef; who?: "from" | "who" }) {
     </div>
   );
 }
-
-const DONE_ITEM = { state: "done" as const, label: "Mark item done", tip: "Mark this item done (c)", said: "Item marked done" };
-const ITEM_ACTIONS: { state: ItemState; label: string; tip: string; said: string }[] = [
-  { state: "not_needed", label: "No longer needed", tip: "Mark this item no longer needed (n)", said: "Item marked no longer needed" },
-  { state: "on_hold", label: "On hold", tip: "Put this item on hold (h)", said: "Item put on hold" },
-];
-const STILL_NEEDED = { state: "open" as const, label: "Still needed", tip: "Keep this item on the list and stop asking (s)", said: "Item kept on the list" };
-const itemActions = (a: AskRef) => (a.proposal ? [STILL_NEEDED, ...ITEM_ACTIONS] : ITEM_ACTIONS);
 
 /** "3 done · 1 on hold (hidden)", or nothing. */
 function hiddenLine(h?: HiddenCounts): string {
@@ -421,16 +414,7 @@ function AskRow({ a, kind, onClose, onItem, onReview, onChanged, estimates }: { 
           )}
         </div>
       )}
-      {a.check_notice && !(expanded && reviewBucket(a.proposal?.verdict) === "done") && (
-        <div className="px-3 pb-2 sm:pl-8"><CheckNotice notice={a.check_notice} /></div>
-      )}
-      {expanded && a.proposal && (
-        <div className="px-3 pb-2 sm:pl-8">
-          {a.proposal.verdict === "done" || a.proposal.verdict === "not_needed"
-            ? <CheckEvidence item={a} />
-            : <p className="text-xs text-amber-800 dark:text-amber-200">{a.proposal.reason}</p>}
-        </div>
-      )}
+      <ItemEvidence item={a} expanded={expanded} />
       {expanded && !!a.similar?.length && (
         <div className="px-3 pb-2 text-xs muted sm:pl-8">
           Also said in{" "}
@@ -446,13 +430,7 @@ function AskRow({ a, kind, onClose, onItem, onReview, onChanged, estimates }: { 
       )}
       {expanded && (
         <div className="space-y-2 px-3 pb-3 text-xs sm:pl-8">
-          <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="This item">
-            {itemActions(a).map((x) => (
-              <button key={x.state} className="btn-secondary px-2.5 py-0.5 text-xs" title={x.tip} onClick={() => changeItem(x.state)}>
-                {x.label}
-              </button>
-            ))}
-          </div>
+          <ItemActions item={a} onChange={changeItem} />
           <details>
             <summary className="w-fit cursor-pointer font-medium muted hover:text-brand-700">Conversation actions</summary>
             <p className="mb-1.5 mt-1 muted">These actions clear all this conversation’s items from your lists.</p>
@@ -556,58 +534,7 @@ export default function AsksPage() {
     }
   }
 
-  // Items I've just marked, hidden straight away rather than waiting for the reload.
-  const [marked, setMarked] = useState<Set<number>>(new Set());
-  const unmark = (id: number) => setMarked((m) => {
-    const n = new Set(m);
-    n.delete(id);
-    return n;
-  });
-  // Use the notice's actual button so dismissal and expiry also retire the shortcut.
-  const latestUndo = useRef<RefObject<HTMLButtonElement> | null>(null);
-  function undoKey(e: KeyboardEvent<HTMLElement>) {
-    if (e.key !== "u" || e.repeat || e.ctrlKey || e.altKey || e.metaKey) return;
-    if (e.target !== e.currentTarget && !(e.target as HTMLElement).matches("[data-row]")) return;
-    latestUndo.current?.current?.click();
-  }
-  async function markItem(a: AskRef, state: ItemState) {
-    // Replies can arrive out of order. Never redirect u to a previous action.
-    const undo = createRef<HTMLButtonElement>();
-    latestUndo.current = undo;
-    const keep = state === "open"; // "Still needed": stays on the list, just without the question
-    if (!keep) setMarked((m) => new Set(m).add(a.id));
-    let action: number | null = null;
-    try {
-      action = (await api.patch<{ action_id: number | null }>(`/api/followups/${a.id}`, { state })).action_id;
-    } catch {
-      unmark(a.id);
-      notify("Couldn't change that item. Try again.", { kind: "error" });
-      return;
-    }
-    reload();
-    const said = [DONE_ITEM, STILL_NEEDED, ...ITEM_ACTIONS].find((x) => x.state === state)?.said;
-    notify(`${said}: ${a.text.length > 80 ? `${a.text.slice(0, 79)}…` : a.text}`, {
-      id: `item-${a.id}`,
-      ms: 12000,
-      action: action === null ? undefined : {
-        label: "Undo",
-        buttonRef: undo,
-        // Same undo as on Done for you, so the log shows it too.
-        run: async () => {
-          try {
-            await api.post(`/api/actions/${action}/undo`);
-            unmark(a.id);
-            refresh();
-            notify("Item restored", { id: `item-${a.id}` });
-          } catch (e) {
-            notify(`Couldn't undo that. ${(e as Error).message}`, { kind: "error" });
-          }
-        },
-      },
-    });
-  }
-
-  const shown = (rows: AskRef[] = []) => rows.filter((a) => !marked.has(a.id));
+  const { shown, markItem, undoKey } = useItemActions(reload);
   const counts = {
     asks: data ? shown(data.asks).length : undefined,
     mine: data ? shown(data.mine).length : undefined,

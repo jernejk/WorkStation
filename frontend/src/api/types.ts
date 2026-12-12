@@ -192,7 +192,7 @@ export interface Proposal {
 }
 
 export interface AskRef extends LoopRef {
-  /** The item's own id (Asked of me page only), for marking just this item done, not needed or on hold. */
+  /** The item's own id, for marking just this item done, not needed or on hold. */
   id: number;
   state: ItemState | "proposed";
   source: Source;
@@ -341,7 +341,7 @@ export interface ProjectDetail {
   threads: Thread[];
   events: CalEvent[];
   people: { email: string; name: string; threads: number; sources: Record<string, number> }[];
-  loops: { asks: LoopRef[]; mine: LoopRef[]; theirs: LoopRef[]; decisions: DecisionRef[] };
+  loops: { asks: AskRef[]; mine: AskRef[]; theirs: AskRef[]; decisions: DecisionRef[] };
   files: DocFile[];
   tasks: TaskItem[];
   copilot?: CopilotSession[];
