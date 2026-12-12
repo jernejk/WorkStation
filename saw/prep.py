@@ -7,6 +7,7 @@ into a short brief: what it's for, where things stand, who's who, open loops, ta
 and what to have open. Cached per meeting until I ask again.
 """
 
+import hashlib
 import logging
 import re
 from datetime import datetime, timedelta, timezone
@@ -21,7 +22,7 @@ from .config import settings
 from .followup import open_lists
 from .knowledge import profile_text
 from .mcp import McpClient, McpError
-from .models import BrowsePage, Client, Event, File, Item, Note, Project, Task, Thread
+from .models import BrowsePage, Client, Event, File, Item, Note, Project, SyncState, Task, Thread
 from .state import get_state, set_state
 from .text import aware, iso_z
 
@@ -62,13 +63,19 @@ Respond with JSON only:
 
 
 def _key(event_id: str) -> str:
+    return "prep:sha256:" + hashlib.sha256(event_id.encode("utf-8")).hexdigest()
+
+
+def _legacy_key(event_id: str) -> str:
     return f"prep:{event_id}"[:512]
 
 
 def get_prep(s: Session, event_id: str) -> dict | None:
     saved = get_state(s, _key(event_id))
-    # Long event ids can share a truncated cache key. Never open another meeting's sources.
-    if not saved or saved.get("event_id") != event_id:
+    if saved is None:
+        saved = get_state(s, _legacy_key(event_id))
+    # Long event ids can share a legacy key. Never open another meeting's sources.
+    if not isinstance(saved, dict) or saved.get("event_id") != event_id:
         return None
     return saved
 
@@ -294,6 +301,10 @@ def prepare(s: Session, event_id: str, client: McpClient | None = None, complete
         "sources": {k: v for k, v in refs.items()},
         "counts": {t: sum(1 for r in refs.values() if r["type"] == t) for t in ("conversation", "file", "note", "meeting")},
     }
+    # Retire only this meeting's old brief so the index cannot show its stale timestamp.
+    legacy = s.get(SyncState, _legacy_key(e.id))
+    if legacy and isinstance(legacy.value, dict) and legacy.value.get("event_id") == e.id:
+        s.delete(legacy)
     set_state(s, _key(e.id), out)
     return out
 

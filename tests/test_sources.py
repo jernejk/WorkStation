@@ -341,8 +341,29 @@ def test_prep_points_only_link_to_sources_in_the_meeting():
     assert prep._clean({"talking_points": points[:2]}, {})["talking_points"][0]["ref"] is None
 
 
-def test_prep_never_reuses_another_meetings_cached_sources(s):
-    shared = "event-" + "a" * 505
-    set_state(s, prep._key(shared + "1"), {"event_id": shared + "1", "sources": {"c1": {"key": "other"}}})
+def test_prep_keeps_both_briefs_when_long_ids_share_a_prefix(s):
+    first, second = ("x" * 507 + suffix for suffix in ("first", "other"))
+    for event_id in (first, second):
+        s.add(Event(id=event_id, subject="Review", start=NOW, end=NOW + timedelta(hours=1)))
     s.commit()
-    assert prep.get_prep(s, shared + "2") is None
+    # A previously saved brief is still readable, but only for its exact owner.
+    legacy = "prep:" + first[:507]
+    set_state(s, legacy, {"event_id": first, "brief": {"headline": "Saved"}})
+    s.commit()
+    assert prep.get_prep(s, first)["brief"]["headline"] == "Saved"
+    assert prep.get_prep(s, second) is None
+    prep.prepare(s, second, complete=lambda *_: {"headline": "Other"})
+    s.commit()
+    assert prep.get_prep(s, first)["brief"]["headline"] == "Saved"
+    prep.prepare(s, first, complete=lambda *_: {"headline": "Updated"})
+    s.commit()
+    assert prep.get_prep(s, first)["brief"]["headline"] == "Updated"
+    assert prep.get_prep(s, second)["brief"]["headline"] == "Other"
+    assert get_state(s, legacy) is None
+    assert set(TestClient(app).get("/api/prep").json()) == {first, second}
+
+
+def test_prep_never_reuses_another_meetings_cached_sources(s):
+    set_state(s, prep._key("current"), {"event_id": "different", "sources": {"c1": {"key": "other"}}})
+    s.commit()
+    assert prep.get_prep(s, "current") is None
