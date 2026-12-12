@@ -146,45 +146,33 @@ function Brief({ p }: { p: Prep }) {
 /** The meeting prep panel. Wrap the app in it; call usePrep().openPrep(event) to show one. */
 export function PrepProvider({ children }: { children: ReactNode }) {
   const [event, setEvent] = useState<CalEvent | null>(null);
-  const [prep, setPrep] = useState<Prep | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
-  // Meetings that already have a saved brief, so the button can say so.
+  // Keep pending requests, results and errors with the meeting they belong to, even after closing the panel.
+  const [briefs, setBriefs] = useState<Map<string, { prep?: Prep; busy?: boolean; err?: string }>>(new Map());
+  const { prep, busy, err } = (event && briefs.get(event.id)) || {};
   const [index, setIndex] = useState<Record<string, string>>({});
   useEffect(() => {
-    api.get<Record<string, string>>("/api/prep").then(setIndex).catch(() => {});
+    api.get<Record<string, string>>("/api/prep").then(saved => setIndex(current => ({ ...saved, ...current }))).catch(() => {});
   }, []);
   const preparedAt = useCallback((id: string) => index[id], [index]);
 
-  const make = useCallback(async (e: CalEvent) => {
-    setBusy(true);
-    setErr(null);
+  const load = useCallback(async (id: string, refresh = false) => {
+    setBriefs(all => new Map(all).set(id, { prep: all.get(id)?.prep, busy: true }));
     try {
-      const r = await api.post<{ prep: Prep }>(prepPath(e.id));
-      setPrep(r.prep);
-      setIndex((x) => ({ ...x, [e.id]: r.prep.generated_at }));
+      const path = prepPath(id);
+      const saved = refresh ? null : (await api.get<{ prep: Prep | null }>(path)).prep;
+      const result = saved ?? (await api.post<{ prep: Prep }>(path)).prep;
+      setBriefs(all => new Map(all).set(id, { prep: result }));
+      setIndex(all => ({ ...all, [id]: result.generated_at }));
     } catch (x) {
-      setErr((x as Error).message);
-    } finally {
-      setBusy(false);
+      setBriefs(all => new Map(all).set(id, { prep: all.get(id)?.prep, err: (x as Error).message }));
     }
   }, []);
 
-  const openPrep = useCallback(
-    async (e: CalEvent) => {
-      setEvent(e);
-      setPrep(null);
-      setErr(null);
-      try {
-        const r = await api.get<{ prep: Prep | null }>(prepPath(e.id));
-        if (r.prep) setPrep(r.prep);
-        else make(e);
-      } catch (x) {
-        setErr((x as Error).message);
-      }
-    },
-    [make],
-  );
+  const openPrep = useCallback((e: CalEvent) => {
+    setEvent(e);
+    const saved = briefs.get(e.id);
+    if (!saved?.busy && !saved?.prep) void load(e.id);
+  }, [briefs, load]);
 
   useEffect(() => {
     const onKey = (k: KeyboardEvent) => k.key === "Escape" && setEvent(null);
@@ -208,7 +196,7 @@ export function PrepProvider({ children }: { children: ReactNode }) {
               </div>
               <div className="flex shrink-0 gap-2">
                 {prep && (
-                  <button className="btn-secondary px-3 py-1 text-sm" onClick={() => make(event)} disabled={busy}>
+                  <button className="btn-secondary px-3 py-1 text-sm" onClick={() => load(event.id, true)} disabled={busy}>
                     {busy ? "Preparing…" : "Refresh"}
                   </button>
                 )}
@@ -218,9 +206,13 @@ export function PrepProvider({ children }: { children: ReactNode }) {
               </div>
             </div>
             <div className="flex-1 overflow-y-auto px-6 py-5">
-              {err ? (
-                <p className="text-sm text-red-600 dark:text-red-400">{err}</p>
-              ) : busy && !prep ? (
+              {err && (
+                <p role="alert" className="mb-3 text-sm text-red-700 dark:text-red-300">
+                  {err}{" "}
+                  <button className="underline" onClick={() => load(event.id, !!prep)}>Try again</button>
+                </p>
+              )}
+              {busy && !prep ? (
                 <Waiting steps={PREP_STEPS} />
               ) : prep ? (
                 <>

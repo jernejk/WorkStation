@@ -2,6 +2,7 @@ import { StartInCopilot, type CopilotTask } from "./CopilotStart";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { api, threadPath } from "../api/client";
 import type { Ask, ClientConfig, DocFile, ProjectConfig, Status, Thread, ThreadItem } from "../api/types";
+import { useApi } from "../lib/useApi";
 import DraftEmail from "./DraftEmail";
 import { TeamsReply } from "./TeamsReply";
 import FileList from "./FileList";
@@ -60,7 +61,9 @@ function Aside({ state }: { state: string }) {
 
 export function DrawerProvider({ children }: { children: ReactNode }) {
   const [key, setKey] = useState<string | null>(null);
-  const [data, setData] = useState<{ thread: Thread; items: ThreadItem[]; files?: DocFile[] } | null>(null);
+  const { data, error, reload } = useApi<{ thread: Thread; items: ThreadItem[]; files?: DocFile[] }>(
+    key ? `${threadPath(key)}/items` : null,
+  );
   const [copilot, setCopilot] = useState<CopilotTask | null>(null);
   const [projects, setProjects] = useState<ProjectConfig[]>([]);
   const [clients, setClients] = useState<ClientConfig[]>([]);
@@ -78,22 +81,16 @@ export function DrawerProvider({ children }: { children: ReactNode }) {
     setKey(k);
   }, []);
 
-  const load = useCallback(async (k: string) => {
-    setData(await api.get(`${threadPath(k)}/items`));
-  }, []);
-
   useEffect(() => {
     if (!key) return;
-    setData(null);
     setShowAll(false);
     setDrafting(draftNext.current);
     setTeamsReply(false);
     setScheduling(false);
     draftNext.current = false;
-    load(key);
     api.get<ProjectConfig[]>("/api/config/projects").then(setProjects);
     api.get<ClientConfig[]>("/api/config/clients").then(setClients);
-  }, [key, load]);
+  }, [key]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && setKey(null);
@@ -104,7 +101,7 @@ export function DrawerProvider({ children }: { children: ReactNode }) {
   async function patch(body: object) {
     if (!key) return;
     await api.patch(threadPath(key), body);
-    await load(key);
+    await reload();
     setVersion((v) => v + 1);
   }
 
@@ -146,7 +143,7 @@ export function DrawerProvider({ children }: { children: ReactNode }) {
                       {t.place && ` · ${t.place}`}
                     </>
                   ) : (
-                    "Loading…"
+                    error ? "Conversation unavailable" : "Loading…"
                   )}
                 </div>
                 <h2 className="mt-1 text-lg font-bold leading-snug">{t?.title || "(no subject)"}</h2>
@@ -171,6 +168,11 @@ export function DrawerProvider({ children }: { children: ReactNode }) {
                 ✕
               </button>
             </div>
+            {error && (
+              <p role="alert" className="px-6 py-4 text-sm text-red-700 dark:text-red-300">
+                Couldn't load the conversation. <button className="underline" onClick={reload}>Try again</button>
+              </p>
+            )}
             {t && (
               <div className="flex-1 space-y-5 overflow-y-auto px-6 py-5">
                 <div className="flex flex-wrap items-center gap-2">
@@ -259,7 +261,7 @@ export function DrawerProvider({ children }: { children: ReactNode }) {
                     thread={t.key}
                     onClose={() => {
                       setScheduling(false);
-                      load(t.key);
+                      reload();
                     }}
                   />
                 )}
