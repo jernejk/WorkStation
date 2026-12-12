@@ -2,6 +2,12 @@
 
 Key changes in each version, newest first. Shown on WorkStation's **About** page and shared as a PDF beside the installer.
 
+## Next version
+
+### Everyday use
+
+- **Needs you on Today**: See what you're asked to do and when it's due without opening the conversation.
+
 ## 0.9.4 – 11 December 2026
 
 ### Everyday use
