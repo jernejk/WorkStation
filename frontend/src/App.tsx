@@ -1,4 +1,4 @@
-import { createElement, lazy, Suspense, type ComponentProps, type ComponentType } from "react";
+import { Component, createElement, lazy, Suspense, type ComponentProps, type ComponentType, type ReactNode } from "react";
 import { Navigate, Route, Routes, useLocation, useParams } from "react-router-dom";
 import HelpPage from "./components/Help";
 import Layout from "./components/Layout";
@@ -11,14 +11,36 @@ import TodayPage from "./pages/TodayPage";
 import TokenBurnPage from "./pages/TokenBurnPage";
 import TopicsPage from "./pages/TopicsPage";
 
-// Each page gets its own boundary so the loading message replaces the previous page on navigation.
+// An update can replace a page file while another window is still open.
+class PageBoundary extends Component<{ children: ReactNode }> {
+  state = { failed: false };
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  render() {
+    if (!this.state.failed) return this.props.children;
+    return (
+      <div role="alert" className="card space-y-3 p-5">
+        <p>This page couldn’t load. Reload WorkStation to try again.</p>
+        <button type="button" className="btn-primary px-3 py-1.5" onClick={() => window.location.reload()}>
+          Reload WorkStation
+        </button>
+      </div>
+    );
+  }
+}
+
 function lazyPage<T extends ComponentType>(load: () => Promise<{ default: T }>) {
   const Page = lazy(load);
   return function LazyPage(props: ComponentProps<typeof Page>) {
     return (
-      <Suspense fallback={<p className="text-sm text-slate-500 dark:text-slate-400">Loading…</p>}>
-        {createElement(Page, props)}
-      </Suspense>
+      <PageBoundary>
+        <Suspense fallback={<p className="text-sm text-slate-500 dark:text-slate-400">Loading…</p>}>
+          {createElement(Page, props)}
+        </Suspense>
+      </PageBoundary>
     );
   };
 }
