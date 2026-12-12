@@ -74,17 +74,20 @@ def _history(path: Path, visits: list[tuple[str, str, datetime, int]]):
 
 
 def test_collects_work_profiles_only_and_matches(s, tmp_path, monkeypatch):
+    # The two document visits straddle midnight UTC but fall on the same day in Sydney.
+    monkeypatch.setattr(settings, "timezone", "Australia/Sydney")
+    now = datetime(2026, 10, 23, 2, tzinfo=timezone.utc)
     doc = "https://strantheavy.sharepoint.com/sites/Meridian-Q7/_layouts/15/Doc.aspx?sourcedoc=%7B11%7D&file=Meridian%20Q7%20plan.docx"
     _history(tmp_path / "Default" / "History", [
-        (doc, "Meridian Q7 plan.docx", NOW - timedelta(hours=3), 1),
-        (doc, "Meridian Q7 plan.docx", NOW - timedelta(hours=1), 1),
-        ("https://ads.example.com/frame", "ad", NOW - timedelta(hours=1), 3),  # an embedded frame, not a page
-        ("https://login.microsoftonline.com/x", "Sign in", NOW - timedelta(hours=1), 1),
+        (doc, "Meridian Q7 plan.docx", now - timedelta(hours=3), 1),
+        (doc, "Meridian Q7 plan.docx", now - timedelta(hours=1), 1),
+        ("https://ads.example.com/frame", "ad", now - timedelta(hours=1), 3),  # an embedded frame, not a page
+        ("https://login.microsoftonline.com/x", "Sign in", now - timedelta(hours=1), 1),
     ])
-    _history(tmp_path / "Profile 1" / "History", [("https://personal.example.com/", "Personal", NOW, 1)])
+    _history(tmp_path / "Profile 1" / "History", [("https://personal.example.com/", "Personal", now, 1)])
     monkeypatch.setattr(settings, "browser_dir", str(tmp_path))
     monkeypatch.setattr(settings, "browser_profiles", ["Default", "Missing"])
-    ctx = Ctx(s=s, client=None, me=ME, excl=Exclusions(), now=NOW)
+    ctx = Ctx(s=s, client=None, me=ME, excl=Exclusions(), now=now)
     collect_browsing(ctx)
     s.commit()
     pages = s.query(BrowsePage).all()
@@ -95,7 +98,7 @@ def test_collects_work_profiles_only_and_matches(s, tmp_path, monkeypatch):
     # A second run picks up only what's new.
     s.query(BrowsePage).delete()
     set_state(s, "browse.last_run", None)
-    collect_browsing(Ctx(s=s, client=None, me=ME, excl=Exclusions(), now=NOW))
+    collect_browsing(Ctx(s=s, client=None, me=ME, excl=Exclusions(), now=now))
     assert s.query(BrowsePage).count() == 0
 
 

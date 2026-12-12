@@ -109,6 +109,39 @@ def test_different_items_are_not_matched(s):
     assert len(theirs) == 2 and theirs[0].gone_at is not None and theirs[1].text == "Anika will book the room"
 
 
+@pytest.mark.parametrize("partial", [
+    {},
+    {"asks_of_me": [], "my_commitments": [], "their_commitments": []},
+    {"asks_of_me": None, "my_commitments": [], "their_commitments": [], "decisions": []},
+])
+def test_incomplete_analysis_keeps_work_for_retry(s, monkeypatch, partial):
+    t = s.get(Thread, "t1")
+    t.analysis_source, t.analysis_version = "llm", analyse.ANALYSIS_VERSION
+    t.analysed_count, t.item_count = 1, 2
+    t.decisions = ["Approve the plan"]
+    s.add(Item(id="i2", source="mail", thread_key=t.key, ts=NOW, body="Any news?", participants=[]))
+    sync_all(s)
+    s.commit()
+    original = (t.asks, t.my_commitments, t.their_commitments, t.decisions, t.analysed_at)
+    monkeypatch.setattr(settings, "llm_base_url", "https://model.example")
+    monkeypatch.setattr(settings, "llm_api_key", "demo")
+    monkeypatch.setattr(settings, "llm_model", "demo")
+    me = Me(id="me", email="me@strantheavy.example", name="Me", given="Me")
+    reply = {"status": "fyi", "summary": "An update", **partial}
+    monkeypatch.setattr(analyse, "complete_json", lambda *_: reply)
+    result = analyse.analyse_threads(s, me)
+    s.commit()
+    assert (t.asks, t.my_commitments, t.their_commitments, t.decisions, t.analysed_at) == original
+    assert t.analysed_count == 1 and result["analysis_errors"] == 1
+    assert all(r.gone_at is None for r in rows(s))
+
+    reply.update(asks_of_me=[], my_commitments=[], their_commitments=[], decisions=[])
+    assert analyse.analyse_threads(s, me)["analysed_llm"] == 1
+    s.commit()
+    assert t.analysed_count == 2 and not (t.asks or t.my_commitments or t.their_commitments or t.decisions)
+    assert all(r.gone_at is not None for r in rows(s))
+
+
 def test_analysis_carries_decisions_forward(s, monkeypatch):
     sync_all(s)
     leo = rows(s, "mine")[0]
@@ -123,7 +156,7 @@ def test_analysis_carries_decisions_forward(s, monkeypatch):
         "status": "waiting_on_me", "summary": "x", "importance": 3,
         "asks_of_me": [{"text": "Review the SOW for Kestrel", "from": "Jo"}],
         "my_commitments": [{"text": "Send Leo the Kestrel solution page"}, {"text": "Write up the notes"}],
-        "their_commitments": []}, None))
+        "their_commitments": [], "decisions": []}, None))
     analyse.analyse_threads(s, Me(id="me", email="me@strantheavy.example", name="Me", given="Me"))
     s.commit()
     mine = {r.text: r for r in rows(s, "mine")}

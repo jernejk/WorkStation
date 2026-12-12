@@ -1,21 +1,24 @@
 import { useDialog } from "../lib/useDialog";
 import { StartInCopilot, type CopilotTask } from "./CopilotStart";
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from "react";
 import { api, threadPath } from "../api/client";
-import type { Ask, ClientConfig, DocFile, ProjectConfig, Status, Thread, ThreadItem } from "../api/types";
-import { useApi } from "../lib/useApi";
+import type { Ask, DocFile, Status, Thread, ThreadItem } from "../api/types";
 import DraftEmail from "./DraftEmail";
 import { TeamsReply } from "./TeamsReply";
 import FileList from "./FileList";
-import { KIND_STYLE, TopicOptions } from "../lib/topics";
+import { KIND_STYLE, TopicOptions, useTopics } from "../lib/topics";
+import { useApi } from "../lib/useApi";
 import { ASIDE_LABEL, SOURCE_APP, SOURCE_LABEL, STATUS_HINT, STATUS_LABEL, dateTime } from "../lib/format";
 import SourceIcon from "./SourceIcon";
 import StatusPill from "./StatusPill";
 import AskAboutButton from "./AskAboutButton";
 import Schedule, { ScheduledChip } from "./Schedule";
 
+type DrawerOptions = { draft?: boolean; about?: string };
+type Selection = DrawerOptions & { key: string; opening: number };
+
 /** `open(key, { draft: true })` opens the conversation with Draft an email ready; `about` is the item it answers. */
-const Ctx = createContext<{ open: (key: string, opts?: { draft?: boolean; about?: string }) => void; version: number; refresh: () => void }>({
+const Ctx = createContext<{ open: (key: string, opts?: DrawerOptions) => void; version: number; refresh: () => void }>({
   open: () => {},
   version: 0,
   refresh: () => {},
@@ -61,75 +64,75 @@ function Aside({ state }: { state: string }) {
 }
 
 export function DrawerProvider({ children }: { children: ReactNode }) {
-  const [key, setKey] = useState<string | null>(null);
-  const { data, error, reload } = useApi<{ thread: Thread; items: ThreadItem[]; files?: DocFile[] }>(
-    key ? `${threadPath(key)}/items` : null,
-  );
-  const [copilot, setCopilot] = useState<CopilotTask | null>(null);
-  const [projects, setProjects] = useState<ProjectConfig[]>([]);
-  const [clients, setClients] = useState<ClientConfig[]>([]);
+  const [selection, setSelection] = useState<Selection | null>(null);
   const [version, setVersion] = useState(0);
+  const refresh = useCallback(() => setVersion((v) => v + 1), []);
+  // Following a link to this same conversation is still a new selection.
+  const opening = useRef(0);
+  const open = useCallback((key: string, opts?: DrawerOptions) => {
+    setSelection({ key, ...opts, opening: ++opening.current });
+  }, []);
+  // A completed action can close only the drawer it started in, even after reopening the same thread.
+  const close = useCallback(() => setSelection((current) => current === selection ? null : current), [selection]);
+
+  return (
+    <Ctx.Provider value={{ open, version, refresh }}>
+      {children}
+      {selection && <ThreadDrawer key={selection.opening} selection={selection} close={close} />}
+    </Ctx.Provider>
+  );
+}
+
+function ThreadDrawer({ selection, close }: { selection: Selection; close: () => void }) {
+  const { key, about = "" } = selection;
+  const { refresh } = useDrawer();
+  const { data, error, reload } = useApi<{ thread: Thread; items: ThreadItem[]; files?: DocFile[] }>(`${threadPath(key)}/items`);
+  const { topics: projects, clients } = useTopics();
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [copilot, setCopilot] = useState<CopilotTask | null>(null);
   const [showAll, setShowAll] = useState(false);
-  const [drafting, setDrafting] = useState(false);
-  const [about, setAbout] = useState("");
+  const [drafting, setDrafting] = useState(!!selection.draft);
   const [teamsReply, setTeamsReply] = useState(false);
   const [scheduling, setScheduling] = useState(false);
-  const draftNext = useRef(false);
-  const open = useCallback((k: string, opts?: { draft?: boolean; about?: string }) => {
-    draftNext.current = !!opts?.draft;
-    setAbout(opts?.about ?? "");
-    if (opts?.draft) setDrafting(true);
-    setKey(k);
-  }, []);
 
-  useEffect(() => {
-    if (!key) return;
-    setShowAll(false);
-    setDrafting(draftNext.current);
-    setTeamsReply(false);
-    setScheduling(false);
-    draftNext.current = false;
-    api.get<ProjectConfig[]>("/api/config/projects").then(setProjects);
-    api.get<ClientConfig[]>("/api/config/clients").then(setClients);
-  }, [key]);
-
-  const dialog = useDialog(!!key, () => setKey(null));
+  const dialog = useDialog(true, close);
 
   async function patch(body: object) {
-    if (!key) return;
-    await api.patch(threadPath(key), body);
-    await reload();
-    setVersion((v) => v + 1);
+    setActionError(null);
+    try {
+      await api.patch(threadPath(key), body);
+      await reload();
+      refresh();
+    } catch (e) {
+      setActionError((e as Error).message);
+    }
   }
 
   const t = data?.thread;
   const items = data?.items ?? [];
   const visible = showAll ? items : items.slice(-15);
 
-  const refresh = useCallback(() => setVersion((v) => v + 1), []);
-
   async function markPersonal() {
-    if (!key) return;
     const ok = confirm(
       "Mark the other people in this conversation as personal?\n\nThis conversation, and any others that are only with them, will be deleted from WorkStation and never collected again. You can undo this in Settings, but deleted messages won't come back.",
     );
     if (!ok) return;
+    setActionError(null);
     try {
       await api.post("/api/personal", { thread_key: key });
-      setKey(null);
-      setVersion((v) => v + 1);
+      close();
+      refresh();
     } catch (e) {
-      alert((e as Error).message);
+      setActionError((e as Error).message);
     }
   }
 
   return (
-    <Ctx.Provider value={{ open, version, refresh }}>
-      {children}
+    <>
       {copilot && <StartInCopilot task={copilot} onClose={() => setCopilot(null)} />}
       {key && (
         <div {...dialog} className="fixed inset-0 z-40 flex justify-end" role="dialog" aria-modal="true" aria-labelledby="drawer-subject">
-          <div className="absolute inset-0 bg-slate-900/30" onClick={() => setKey(null)} />
+          <div className="absolute inset-0 bg-slate-900/30" onClick={close} />
           <div className="relative flex h-full w-full max-w-2xl flex-col overflow-hidden bg-white shadow-xl dark:bg-slate-800">
             <div className="relative flex flex-wrap items-start justify-between gap-2 border-b border-slate-200 px-3 py-4 sm:flex-nowrap sm:gap-4 sm:px-6 dark:border-slate-700">
               <div className="min-w-0 basis-full pr-10 sm:basis-auto sm:pr-0">
@@ -160,14 +163,14 @@ export function DrawerProvider({ children }: { children: ReactNode }) {
               >
                 Personal
               </button>
-              <AskAboutButton threadKey={key} onDone={() => setKey(null)} />
-              <button onClick={() => setKey(null)} className="btn-secondary absolute right-3 top-4 px-3 py-1 sm:static" aria-label="Close" title="Close (Esc)">
+              <AskAboutButton threadKey={key} onDone={close} onError={setActionError} />
+              <button onClick={close} className="btn-secondary absolute right-3 top-4 px-3 py-1 sm:static" aria-label="Close" title="Close (Esc)">
                 ✕
               </button>
             </div>
-            {error && (
+            {(actionError || error) && (
               <p role="alert" className="px-6 py-4 text-sm text-red-700 dark:text-red-300">
-                Couldn't load the conversation. <button className="underline" onClick={reload}>Try again</button>
+                {actionError || error} {error && <button className="underline" onClick={reload}>Try again</button>}
               </p>
             )}
             {t && (
@@ -354,6 +357,6 @@ export function DrawerProvider({ children }: { children: ReactNode }) {
           </div>
         </div>
       )}
-    </Ctx.Provider>
+    </>
   );
 }

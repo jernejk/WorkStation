@@ -1,5 +1,5 @@
 import { useDialog } from "../lib/useDialog";
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../api/client";
 import type { CalEvent, Prep, PrepPoint, PrepSource } from "../api/types";
@@ -198,33 +198,48 @@ export function PrepProvider({ children }: { children: ReactNode }) {
   }, []);
   const preparedAt = useCallback((id: string) => index[id], [index]);
 
-  const load = useCallback(async (id: string, refresh = false) => {
+  // Closing a lookup cancels its cache miss. Generation already underway can still finish in the background.
+  const lookup = useRef(0);
+  const close = useCallback(() => {
+    lookup.current++;
+    setEvent(null);
+  }, []);
+  const make = useCallback(async (id: string) => {
     setBriefs(all => new Map(all).set(id, { prep: all.get(id)?.prep, busy: true }));
     try {
-      const path = prepPath(id);
-      const saved = refresh ? null : (await api.get<{ prep: Prep | null }>(path)).prep;
-      const result = saved ?? (await api.post<{ prep: Prep }>(path)).prep;
-      setBriefs(all => new Map(all).set(id, { prep: result }));
-      setIndex(all => ({ ...all, [id]: result.generated_at }));
+      const { prep } = await api.post<{ prep: Prep }>(prepPath(id));
+      setBriefs(all => new Map(all).set(id, { prep }));
+      setIndex(all => ({ ...all, [id]: prep.generated_at }));
     } catch (x) {
       setBriefs(all => new Map(all).set(id, { prep: all.get(id)?.prep, err: (x as Error).message }));
     }
   }, []);
 
-  const openPrep = useCallback((e: CalEvent) => {
+  const openPrep = useCallback(async (e: CalEvent) => {
+    const request = ++lookup.current;
+    const { id } = e;
     setEvent(e);
-    const saved = briefs.get(e.id);
-    if (!saved?.busy && !saved?.prep) void load(e.id);
-  }, [briefs, load]);
+    const saved = briefs.get(id);
+    if (saved?.busy || saved?.prep) return;
+    setBriefs(all => new Map(all).set(id, {}));
+    try {
+      const { prep } = await api.get<{ prep: Prep | null }>(prepPath(id));
+      if (request !== lookup.current) return;
+      if (prep) setBriefs(all => new Map(all).set(id, { prep }));
+      else void make(id);
+    } catch (x) {
+      if (request === lookup.current) setBriefs(all => new Map(all).set(id, { err: (x as Error).message }));
+    }
+  }, [briefs, make]);
 
-  const dialog = useDialog(!!event, () => setEvent(null));
+  const dialog = useDialog(!!event, close);
 
   return (
     <Ctx.Provider value={{ openPrep, preparedAt }}>
       {children}
       {event && (
         <div {...dialog} className="fixed inset-0 z-40 flex justify-end" role="dialog" aria-modal="true" aria-labelledby="prep-h">
-          <div className="absolute inset-0 bg-slate-900/30" onClick={() => setEvent(null)} />
+          <div className="absolute inset-0 bg-slate-900/30" onClick={close} />
           <div className="relative flex h-full w-full max-w-2xl flex-col overflow-hidden bg-white shadow-xl dark:bg-slate-800">
             <div className="flex items-start justify-between gap-4 border-b border-slate-200 px-6 py-4 dark:border-slate-700">
               <div className="min-w-0">
@@ -235,11 +250,11 @@ export function PrepProvider({ children }: { children: ReactNode }) {
               </div>
               <div className="flex shrink-0 gap-2">
                 {prep && (
-                  <button className="btn-secondary px-3 py-1 text-sm" onClick={() => load(event.id, true)} disabled={busy}>
+                  <button className="btn-secondary px-3 py-1 text-sm" onClick={() => make(event.id)} disabled={busy}>
                     {busy ? "Preparing…" : "Refresh"}
                   </button>
                 )}
-                <button onClick={() => setEvent(null)} className="btn-secondary px-3 py-1" aria-label="Close">
+                <button onClick={close} className="btn-secondary px-3 py-1" aria-label="Close">
                   ✕
                 </button>
               </div>
@@ -248,16 +263,16 @@ export function PrepProvider({ children }: { children: ReactNode }) {
               {err && (
                 <p role="alert" className="mb-3 text-sm text-red-700 dark:text-red-300">
                   {err}{" "}
-                  <button className="underline" onClick={() => load(event.id, !!prep)}>Try again</button>
+                  <button className="underline" onClick={() => prep ? make(event.id) : openPrep(event)}>Try again</button>
                 </p>
               )}
-              {busy && !prep ? (
+              {!err && !prep ? (
                 <Waiting steps={PREP_STEPS} />
               ) : prep ? (
                 <>
                   {busy && <Waiting steps={PREP_STEPS} className="mb-5" />}
                   <div className={busy ? "opacity-50" : ""}>
-                    <Brief p={prep} close={() => setEvent(null)} />
+                    <Brief p={prep} close={close} />
                   </div>
                 </>
               ) : null}

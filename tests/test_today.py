@@ -143,3 +143,13 @@ def test_open_items_match_their_lists_including_fyi_and_older_threads(client):
         assert len(scoped[key]) == local
     assert counts["tasks"] == len(client.get("/api/tasks").json()) == len(topic["tasks"]) == 1
     assert counts["waiting_on_others"] == 1  # One conversation, two separate items.
+
+
+def test_calendar_instants_do_not_shift_with_the_host_clock():
+    from api.main import _iso
+
+    # The same stored instant before and after SQLite strips the timezone, just across local midnight.
+    stored = datetime(2026, 12, 11, 14, 5)
+    local = datetime(2026, 12, 12, 0, 5, tzinfo=timezone(timedelta(hours=10)))
+    assert _iso(stored) == _iso(local) == "2026-12-11T14:05:00+00:00"
+    assert _iso(None) is None

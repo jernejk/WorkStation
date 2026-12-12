@@ -27,6 +27,11 @@ Key changes in each version, newest first. Shown on WorkStation's **About** page
 - **Keyboard navigation**: Escape closes one panel at a time and returns you to its opener. Arrow keys move between topic tabs.
 - **Email drafts**: Changing the reply type asks you to rewrite the draft. Editing a saved draft lets you save another copy.
 
+### Fixes
+
+- **Saved follow-ups** stay in place when an AI reply is incomplete. WorkStation tries the conversation again next time.
+- **Calendar times** stay correct on a computer outside the UTC time zone when WorkStation reads a meeting from SQLite.
+
 ## 0.9.4 – 11 December 2026
 
 ### Everyday use
