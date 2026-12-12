@@ -129,6 +129,31 @@ class FakeCalendar:
         return {"value": []}
 
 
+def test_paged_history_retries_the_unfinished_window(s, monkeypatch):
+    monkeypatch.setattr(settings, "calendar_history_days", 50)
+    now = datetime(2026, 10, 7, tzinfo=timezone.utc)
+    cursor = {"until": "2026-09-25T00:00:00Z"}
+    set_state(s, "calendar.history", cursor)
+    s.commit()
+
+    class PagedHistory(FakeCalendar):
+        def call(self, server, tool, args):
+            page = super().call(server, tool, args)
+            if len(self.windows) > 1:
+                page["@odata.nextLink"] = "more"
+            return page
+
+    fake = PagedHistory()
+    ctx = Ctx(s=s, client=fake, me=Me(id="u", email=ME, name="Me", given="Me"), excl=Exclusions(), now=now)
+    collect_calendar(ctx)
+    assert get_state(s, "calendar.history") == cursor
+    assert list(ctx.failures) == ["calendar"]
+    ctx.client = FakeCalendar()
+    collect_calendar(ctx)
+    assert ctx.client.windows[1] == fake.windows[1]
+    assert get_state(s, "calendar.history") != cursor
+
+
 def test_calendar_history_walks_back(s, monkeypatch):
     monkeypatch.setattr(settings, "calendar_history_days", 50)
     fake = FakeCalendar()
