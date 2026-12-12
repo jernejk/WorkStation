@@ -318,69 +318,54 @@ def test_common_subject_and_my_own_address_do_not_join_clients(s):
     assert [v["url"] for v in refs.values() if v["type"] == "meeting"] == ["https://calendar.example/8"]
 
 
-def test_unassigned_meetings_need_more_than_one_shared_person(s):
-    organiser, other = "alex@meridian.example", "dana@kestrel.example"
-
-    def meeting(key, days, host, guest, client=None):
-        start = NOW - timedelta(days=days)
-        return Event(id=key, subject="Weekly sync", start=start, end=start + timedelta(hours=1),
-                     organizer_email=host, attendees=[{"email": ME.email}, {"email": host}, {"email": guest}],
-                     client_id=client)
-
-    current = meeting("now", 0, organiser, "sam@meridian.example")
-    s.add_all([current, meeting("host", 1, organiser, other),
-               meeting("guest", 2, other, "sam@meridian.example"),
-               meeting("assigned", 3, organiser, "sam@meridian.example", s.query(Client).one().id),
-               meeting("both", 4, organiser, "sam@meridian.example"),
-               meeting("series", 5, other, "ravi@kestrel.example")])
-    s.commit()
-    assert [e.id for e in prep._earlier_meetings(s, current, ME.email)] == ["both"]
-    current.series_master_id = "weekly"
-    s.get(Event, "series").series_master_id = "weekly"
-    s.commit()
-    assert [e.id for e in prep._earlier_meetings(s, current, ME.email)] == ["both", "series"]
-
-
-@pytest.mark.parametrize("current_id,previous_id", [("reviews", None), (None, "reviews")])
-@pytest.mark.parametrize("age", [30, 180])
-def test_brief_finds_a_cached_occurrence_with_one_unknown_series(s, monkeypatch, current_id, previous_id, age):
-    monkeypatch.setattr(settings, "llm_base_url", "")
-    for key, days, series in (("next", 0, current_id), ("previous", age, previous_id)):
-        start = NOW - timedelta(days=days)
-        s.add(Event(id=key, subject="Half-year review", organizer_email=ME.email,
-                    start=start, end=start + timedelta(hours=1), series_master_id=series,
-                    attendees=[{"email": "alex@meridian.example"}]))
-    s.add(Thread(key="event:previous", source="recap", title="Half-year review", last_ts=NOW - timedelta(days=age),
-                 summary="Review progress in six months."))
-    s.commit()
-    out = prep.prepare(s, "next")
-    assert [m["summary"] for m in out["brief"]["earlier"]] == ["Review progress in six months."]
-    assert out["sources"]["e1"]["key"] == "event:previous"
-
-
-def test_shared_host_and_guest_cannot_join_different_series(s, monkeypatch):
+@pytest.mark.parametrize("current_series,other_series", [
+    ("kestrel", "meridian"), ("kestrel", None), (None, "meridian"), (None, None),
+])
+def test_shared_people_and_subject_do_not_link_unassigned_meetings(s, monkeypatch, current_series, other_series):
     monkeypatch.setattr(settings, "llm_base_url", "")
     guest = {"email": "alex@strantheavy.example"}
-    for days, series in enumerate(("kestrel", "meridian", "kestrel")):
+    for days, series in enumerate((current_series, other_series)):
         start = NOW - timedelta(days=days * 7)
         s.add(Event(id=f"sync{days}", subject="Weekly sync", start=start, end=start + timedelta(hours=1),
                     organizer_email="sam@strantheavy.example", attendees=[guest], series_master_id=series))
     s.add_all([
         Thread(key="event:sync1", source="recap", title="Weekly sync", last_ts=NOW, summary="Meridian pricing"),
         Item(id="pricing", source="recap", thread_key="event:sync1", ts=NOW, participants=[guest]),
-        Thread(key="event:sync2", source="recap", title="Weekly sync", last_ts=NOW, summary="Kestrel delivery"),
     ])
     s.commit()
     plain = prep.prepare(s, "sync0")
-    assert [m["summary"] for m in plain["brief"]["earlier"]] == ["Kestrel delivery"]
-    assert "event:sync1" not in str(plain["sources"])
+    assert not plain["brief"]["earlier"] and "event:sync1" not in str(plain["sources"])
     assert "Meridian pricing" not in prep.gather(s, s.get(Event, "sync0"), ME.email)[0]
+
+
+def test_same_series_survives_a_subject_change_and_same_client_requires_the_same_subject(s, monkeypatch):
+    monkeypatch.setattr(settings, "llm_base_url", "")
+    client = s.query(Client).one().id
+    s.add(Client(id=20, name="Kestrel"))
+    s.flush()
+    s.add(Event(id="next", subject="Review", start=NOW, end=NOW + timedelta(hours=1),
+                series_master_id="reviews", client_id=client))
+    for days, (key, subject, series, assigned) in enumerate([
+        ("series", "Earlier title", "reviews", None),
+        ("client", "Review", None, client),
+        ("unrelated", "Planning", None, client),
+        ("different-client", "Review", "reviews", 20),
+        ("different-series", "Review", "other", client),
+    ], 1):
+        start = NOW - timedelta(days=days * 60)
+        s.add(Event(id=key, subject=subject, start=start, end=start + timedelta(hours=1),
+                    series_master_id=series, client_id=assigned))
+        s.add(Thread(key=f"event:{key}", source="recap", title=subject, last_ts=NOW, client_id=assigned, summary=key))
+    s.commit()
+    plain = prep.prepare(s, "next")
+    assert [m["summary"] for m in plain["brief"]["earlier"]] == ["series", "client"]
+    assert {ref["key"] for ref in plain["sources"].values()} == {"event:series", "event:client"}
 
 
 def test_cached_plain_brief_from_before_client_matching_is_not_served(s, monkeypatch):
     monkeypatch.setattr(settings, "llm_base_url", "")
     s.add(Event(id="sync", subject="Weekly sync", start=NOW, end=NOW + timedelta(hours=1)))
-    set_state(s, prep._key("sync"), {"event_id": "sync", "model": False,
+    set_state(s, prep._key("sync"), {"event_id": "sync", "model": False, "source_version": 4,
               "brief": {"earlier": [{"ref": "e1", "summary": "Unrelated meeting"}]},
               "sources": {"e1": {"type": "meeting", "key": "event:unrelated"}}})
     s.commit()

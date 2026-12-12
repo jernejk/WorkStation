@@ -13,6 +13,7 @@ import re
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
+from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from .calendar_kind import is_background
@@ -28,7 +29,7 @@ from .text import aware, iso_z
 
 log = logging.getLogger(__name__)
 
-SOURCE_VERSION = 4  # both kinds of brief must use the same client and series checks
+SOURCE_VERSION = 5  # both kinds of brief must use the same client and series checks
 MAX_PEOPLE = 12
 LOOKUPS = 8
 CLOSED = ("done", "dismissed", "acknowledged")
@@ -116,29 +117,26 @@ def gather(s: Session, e: Event, me_email: str, client: McpClient | None = None)
     return text, refs
 
 
-def _earlier_meetings(s: Session, event: Event, me: str):
-    """Never cross a client boundary, including a missing assignment on just one invitation."""
-    def guests(e):
-        return {(a.get("email") or "").strip().lower() for a in (e.attendees or [])
-                if isinstance(a, dict)} - {"", me, (e.organizer_email or "").strip().lower()}
+def _earlier_meetings(s: Session, event: Event):
+    """Use the calendar series or an exact subject within an assigned client."""
+    matches = []
+    if event.series_master_id:
+        matches.append(Event.series_master_id == event.series_master_id)
+    if event.client_id is not None and event.subject:
+        matches.append((Event.client_id == event.client_id) & (Event.subject == event.subject))
+    if not matches:
+        return
 
-    attendees = guests(event)
-    organiser = (event.organizer_email or "").strip().lower()
-    earlier = s.query(Event).filter(Event.subject == event.subject, Event.start < event.start,
-                                    Event.client_id == event.client_id, Event.cancelled.is_(False), Event.personal.is_(False))
+    earlier = s.query(Event).filter(or_(*matches), Event.start < event.start,
+                                    Event.cancelled.is_(False), Event.personal.is_(False))
     count = 0
     for previous in earlier.order_by(Event.start.desc()).yield_per(25):
-        if event.series_master_id and previous.series_master_id:
-            related = event.series_master_id == previous.series_master_id
-        else:
-            # Older cached invitations may have no series ID. My own address alone proves nothing.
-            same_organiser = organiser and organiser == (previous.organizer_email or "").strip().lower()
-            shared_guest = not attendees.isdisjoint(guests(previous))
-            if event.client_id is None:
-                related = same_organiser and shared_guest
-            else:
-                related = shared_guest or (same_organiser and organiser != me)
-        if related and not is_background(previous):
+        # A known conflict takes precedence over a matching title or series.
+        if event.client_id is not None and previous.client_id not in (None, event.client_id):
+            continue
+        if event.series_master_id and previous.series_master_id and previous.series_master_id != event.series_master_id:
+            continue
+        if not is_background(previous):
             yield previous
             count += 1
             if count == 3:
@@ -193,10 +191,9 @@ def _gather(s: Session, e: Event, me_email: str, client: McpClient | None) -> tu
     threads = {t.key: t for t in s.query(Thread).filter(Thread.key.in_(list(all_keys) or ["-"]))} if all_keys else {}
     threads.update({t.key: t for t in topic_threads})
     # A recap can also arrive via a shared attendee or topic. Apply the same boundary there.
-    earlier = list(_earlier_meetings(s, e, me)) if e.subject else []
+    earlier = list(_earlier_meetings(s, e))
     recaps = {f"event:{pe.ical_uid or pe.id}" for pe in earlier}
-    threads = {k: t for k, t in threads.items() if t.source != "recap" or k in recaps
-               or (e.client_id is not None and t.client_id == e.client_id and t.title != e.subject)}
+    threads = {k: t for k, t in threads.items() if t.source != "recap" or k in recaps}
     cid = {k: f"c{i + 1}" for i, k in enumerate(threads)}
     for k, t in threads.items():
         refs[cid[k]] = {"type": "conversation", "key": k, "title": t.title}
