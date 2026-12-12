@@ -2,6 +2,12 @@
 
 Key changes in each version, newest first. Shown on WorkStation's **About** page and shared as a PDF beside the installer.
 
+## Next version
+
+### Fixes
+
+- **Email drafts**: Changing the reply type prompts you to write again, and you can save edits as a new Outlook draft.
+
 ## 0.9.4 – 11 December 2026
 
 ### Everyday use
