@@ -20,15 +20,21 @@ export default function DraftEmail({ thread, isMail, about = "", onClose }: { th
   const [draft, setDraft] = useState<EmailDraft | null>(null);
   const [busy, setBusy] = useState<"" | "writing" | "saving">("");
   const [err, setErr] = useState<string | null>(null);
-  const [saved, setSaved] = useState<string | null>(null);
+  const [saved, setSaved] = useState<{ draft: EmailDraft; url: string } | null>(null);
+  const [outdated, setOutdated] = useState(false);
+  const current = draft && !outdated && draft.mode === mode;
+  const isSaved = current && saved?.draft === draft;
   const [copied, setCopied] = useState(false);
 
   async function write() {
     setBusy("writing");
     setErr(null);
-    setSaved(null);
+    setCopied(false);
     try {
-      setDraft(await api.post<EmailDraft>("/api/drafts/write", { thread, mode, ask, about }));
+      const next = await api.post<EmailDraft>("/api/drafts/write", { thread, mode, ask, about });
+      setDraft(next);
+      setOutdated(next.mode !== mode);
+      setSaved(null);
     } catch (e) {
       setErr((e as Error).message);
     } finally {
@@ -37,12 +43,12 @@ export default function DraftEmail({ thread, isMail, about = "", onClose }: { th
   }
 
   async function save() {
-    if (!draft) return;
+    if (!current || busy) return;
     setBusy("saving");
     setErr(null);
     try {
       const r = await api.post<{ web_url: string }>("/api/drafts/save", draft);
-      setSaved(r.web_url);
+      setSaved({ draft, url: r.web_url });
     } catch (e) {
       setErr((e as Error).message);
     } finally {
@@ -51,13 +57,22 @@ export default function DraftEmail({ thread, isMail, about = "", onClose }: { th
   }
 
   async function copy() {
-    if (!draft) return;
-    await navigator.clipboard.writeText(draft.mode === "new" ? `${draft.subject}\n\n${draft.body}` : draft.body);
-    setCopied(true);
-    window.setTimeout(() => setCopied(false), 2000);
+    if (!current || busy) return;
+    try {
+      await navigator.clipboard.writeText(draft.mode === "new" ? `${draft.subject}\n\n${draft.body}` : draft.body);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setErr("Couldn't copy. Select the email text and copy it manually.");
+    }
   }
 
-  const edit = (patch: Partial<EmailDraft>) => draft && setDraft({ ...draft, ...patch });
+  function edit(patch: Partial<EmailDraft>) {
+    if (!draft) return;
+    setDraft({ ...draft, ...patch });
+    setCopied(false);
+    setErr(null);
+  }
 
   return (
     <section className="card space-y-3 p-4" aria-label="Draft an email">
@@ -76,7 +91,14 @@ export default function DraftEmail({ thread, isMail, about = "", onClose }: { th
               type="button"
               role="radio"
               aria-checked={mode === v}
-              onClick={() => setMode(v)}
+              disabled={!!busy}
+              onClick={() => {
+                if (v === mode) return;
+                setMode(v);
+                setOutdated(!!draft);
+                setCopied(false);
+                setErr(null);
+              }}
               className={`rounded-full px-3 py-1 text-xs font-medium ${mode === v ? "bg-brand-600 text-white dark:bg-brand-500" : "bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-700 dark:text-slate-300"}`}
             >
               {label}
@@ -102,15 +124,20 @@ export default function DraftEmail({ thread, isMail, about = "", onClose }: { th
 
       {draft && (
         <div className="space-y-2 border-t border-slate-100 pt-3 dark:border-slate-700/60">
+          {outdated && (
+            <p role="status" className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-900/30 dark:text-amber-100">
+              This draft is out of date. Choose <strong>Write it again</strong> to update the recipients and text for {MODES.find(([v]) => v === mode)?.[1]}.
+            </p>
+          )}
           {draft.mode === "new" ? (
             <>
               <label className="block text-sm">
                 <span className="muted">To</span>
-                <input className="input mt-1" value={draft.to.join(", ")} onChange={(e) => edit({ to: e.target.value.split(/[,;]\s*/).filter(Boolean) })} />
+                <input className="input mt-1" readOnly={!current || busy === "writing"} value={draft.to.join(", ")} onChange={(e) => edit({ to: e.target.value.split(/[,;]\s*/).filter(Boolean) })} />
               </label>
               <label className="block text-sm">
                 <span className="muted">Subject</span>
-                <input className="input mt-1" value={draft.subject} onChange={(e) => edit({ subject: e.target.value })} />
+                <input className="input mt-1" readOnly={!current || busy === "writing"} value={draft.subject} onChange={(e) => edit({ subject: e.target.value })} />
               </label>
             </>
           ) : (
@@ -118,14 +145,14 @@ export default function DraftEmail({ thread, isMail, about = "", onClose }: { th
               {draft.mode === "reply_all" ? "Reply all" : "Reply"} to {draft.to.join(", ") || "the latest message"} · {draft.subject}
             </p>
           )}
-          <textarea className="input min-h-[12rem] font-normal leading-relaxed" value={draft.body} onChange={(e) => edit({ body: e.target.value })} aria-label="Email" />
+          <textarea className="input min-h-[12rem] font-normal leading-relaxed" readOnly={!current || busy === "writing"} value={draft.body} onChange={(e) => edit({ body: e.target.value })} aria-label="Email" />
           <div className="flex flex-wrap items-center gap-2">
             {draft.can_save && (
-              <button type="button" className="btn-primary px-3 py-1.5" onClick={save} disabled={!!busy || !!saved}>
-                {busy === "saving" ? "Saving…" : saved ? "Saved" : "Save to Outlook Drafts"}
+              <button type="button" className="btn-primary px-3 py-1.5" onClick={save} disabled={!!busy || !current || !!isSaved}>
+                {busy === "saving" ? "Saving…" : isSaved ? "Saved" : saved && current ? "Save changes" : "Save to Outlook Drafts"}
               </button>
             )}
-            <button type="button" className="btn-secondary px-3 py-1.5" onClick={copy}>
+            <button type="button" className="btn-secondary px-3 py-1.5" onClick={copy} disabled={!!busy || !current}>
               {copied ? "Copied" : "Copy"}
             </button>
             {!draft.can_save && (
@@ -138,10 +165,13 @@ export default function DraftEmail({ thread, isMail, about = "", onClose }: { th
               </span>
             )}
           </div>
-          {saved && (
+          {saved && current && !isSaved && (
+            <p role="status" className="text-sm muted">Unsaved changes. Saving creates a new draft and keeps the earlier one in Outlook.</p>
+          )}
+          {isSaved && saved && (
             <p role="status" className="text-sm">
               It's in your Outlook Drafts, ready to check and send.{" "}
-              <a href={saved} target="_blank" rel="noreferrer" className="font-medium text-brand-700 hover:underline dark:text-brand-300">
+              <a href={saved.url} target="_blank" rel="noreferrer" className="font-medium text-brand-700 hover:underline dark:text-brand-300">
                 Open in Outlook ↗
               </a>
             </p>
