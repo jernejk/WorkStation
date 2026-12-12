@@ -93,3 +93,28 @@ def test_status_says_so(s):
     runs(s, (30, "error", SIGNED_OUT), (15, "error", SIGNED_OUT))
     body = TestClient(app).get("/api/status").json()
     assert body["collection"]["kind"] == "signin"
+
+
+def test_collection_distinguishes_queue_and_worker_and_names_missed_sources(s):
+    from api.main import app
+
+    api = TestClient(app)
+    runs(s, (20, "partial", "teams: timeout\nmore detail\ncalendar: service unavailable\nanalysis: offline"))
+    last = api.get("/api/status").json()["last_run"]
+    assert last["failed_sources"] == ["Teams", "Calendar", "Analysis"]
+    api.post("/api/run")
+    status = api.get("/api/status").json()
+    assert status["queued_run"]["trigger"] == "manual" and status["running_run"] is None
+    queued = s.get(Run, status["queued_run"]["id"])
+    queued.status = "running"
+    queued.started_at = NOW
+    s.commit()
+    status = api.get("/api/status").json()
+    assert status["running_run"]["id"] == queued.id and status["queued_run"] is None
+    queued.status = "error"
+    queued.error = SIGNED_OUT
+    queued.finished_at = NOW
+    s.commit()
+    status = api.get("/api/status").json()
+    assert status["last_run"]["sign_in_required"]
+    assert not status["running_run"] and not status["queued_run"]

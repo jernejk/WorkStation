@@ -60,8 +60,9 @@ export default async function checkRefreshFrequency(page, base = "http://127.0.0
   await save.click();
   await page.getByRole("status").filter({ hasText: "Saved. Automatic refresh is every 4 hours" }).waitFor();
   await page.getByRole("button", { name: "Run now", exact: true }).click();
-  await page.getByRole("button", { name: "Running…", exact: true }).waitFor();
-  check((await (await page.request.get(`${base}/api/status`)).json()).active_run?.trigger === "manual", "Run now did not queue a manual run");
+  await page.getByRole("button", { name: "Queued", exact: true }).waitFor();
+  const afterRun = await (await page.request.get(`${base}/api/status`)).json();
+  check(afterRun.queued_run?.trigger === "manual" && !afterRun.running_run, "Run now did not queue a manual run");
   check((await config()).collect_interval_minutes === 240, "Run now changed the schedule");
   await page.request.put(`${base}/api/settings/app`, { data: { collect_interval_minutes: original } });
   return { passed: ["all five saved intervals", "draft survives polling and tabs", "explicit save only", "slow saving feedback", "failed save and retry", "lost-response idempotent retry", "reload persistence", "Run now stays manual"] };

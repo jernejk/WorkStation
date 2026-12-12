@@ -36,7 +36,7 @@ from saw.followup import TIDIED as FOLLOWUP_TIDIED
 from saw.followup import Followup, decide, hidden_items, marked_lists, sync_all as sync_followups
 from saw.mcp import McpClient
 from saw.models import KINDS, Client, Event, File, FileShare, Item, PersonPhoto, Project, Run, Task, Thread, TopicItem
-from saw.pipeline import seed_projects_if_empty
+from saw.pipeline import STEPS, seed_projects_if_empty
 from saw.purge import other_participants, purge_excluded
 from saw.rules import PERSONAL_KEY, load_exclusions_for, personal_addresses
 from saw.rules import _keyword_hits
@@ -546,8 +546,10 @@ def _open_threads(s: Session, project_id: int | None, days: int = 14, limit: int
 @app.get("/api/status")
 def status(s: Session = Depends(db)):
     me = get_state(s, "me") or {}
-    last = s.query(Run).filter(Run.status.in_(("ok", "partial", "error"))).order_by(Run.finished_at.desc()).first()
-    active = s.query(Run).filter(Run.status.in_(("requested", "running"))).order_by(Run.requested_at).first()
+    last = s.query(Run).filter(Run.status.in_(("ok", "partial", "error"))).order_by(Run.finished_at.desc(), Run.id.desc()).first()
+    running = s.query(Run).filter_by(status="running").order_by(Run.started_at).first()
+    queued = s.query(Run).filter_by(status="requested").order_by(Run.requested_at).first()
+    active = running or queued
     first_item = s.query(Item.ts).order_by(Item.ts).first()
     last_item = s.query(Item.ts).order_by(Item.ts.desc()).first()
     return {
@@ -557,7 +559,9 @@ def status(s: Session = Depends(db)):
         "llm": {"enabled": settings.llm_enabled, "model": settings.llm_model or None},
         "interval_minutes": settings.collect_interval_minutes,
         "last_run": run_out(last) if last else None,
-        "active_run": run_out(active) if active else None,
+        "active_run": run_out(active) if active else None,  # retained for older clients
+        "running_run": run_out(running) if running else None,
+        "queued_run": run_out(queued) if queued else None,
         "counts": {
             "items": s.query(Item).count(),
             "threads": s.query(Thread).count(),
@@ -720,7 +724,12 @@ def take_oath(body: OathIn, s: Session = Depends(db)):
 
 
 def run_out(r: Run) -> dict:
+    # The worker records one "step: detail" line per failure. Never put raw connector errors in the sidebar.
+    failed = {line.partition(":")[0] for line in (r.error or "").splitlines() if ":" in line}
+    sources = [name[0].upper() + name[1:] for name in [*(name for name, _ in STEPS), "analysis"] if name in failed]
     return {
+        "failed_sources": sources,
+        "sign_in_required": bool(connection_health.SIGNIN.search(r.error or "")),
         "id": r.id,
         "trigger": r.trigger,
         "status": r.status,

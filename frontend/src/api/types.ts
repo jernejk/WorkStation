@@ -415,6 +415,8 @@ export interface PersonRow {
 }
 
 export interface RunInfo {
+  failed_sources: string[];
+  sign_in_required: boolean;
   id: number;
   trigger: string;
   status: string;
@@ -461,7 +463,8 @@ export interface StatusInfo {
   llm: { enabled: boolean; model: string | null };
   interval_minutes: number;
   last_run: RunInfo | null;
-  active_run: RunInfo | null;
+  running_run: RunInfo | null;
+  queued_run: RunInfo | null;
   counts: { items: number; threads: number; events: number; projects: number };
   earliest_item: string | null;
   latest_item: string | null;
