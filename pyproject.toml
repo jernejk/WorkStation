@@ -24,6 +24,9 @@ dev = ["pytest>=8.2"]
 [tool.setuptools]
 packages = ["saw", "saw.collect", "api", "worker"]
 
+[tool.setuptools.package-data]
+saw = ["data/looks-done.txt"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]

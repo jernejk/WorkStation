@@ -9,7 +9,8 @@ Key changes in each version, newest first. Shown on WorkStation's **About** page
 - **Needs you**: Today shows the full request and its deadline above the conversation subject and topic.
 - **Due today**: Asked of me keeps deadlines on their local date and groups today’s work separately from the rest of this week.
 - **Check the source**: Looks done puts the suggestion beside the original quote, with a link to the conversation.
-- **Work after a cancellation**: A cancelled meeting can leave work open. Look for the cancellation message beside the request.
+- **Credit for the work**: Looks done checks who finished the task and asks for messages that directly support the suggestion.
+- **Work after a cancellation**: Looks done checks whether the work itself was called off when a meeting changed.
 - **Incomplete checks**: See which items had missing replies or unusable references and try again with **Check what I've done**.
 - **Mark item done**: Clear one request or promise in Asked of me and use **Undo** if you change your mind.
 

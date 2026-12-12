@@ -5,9 +5,10 @@ open item, asks the AI model (unless --no-model), and prints each item's verdict
 written: the session is rolled back at the end.
 
     .venv\\Scripts\\python.exe scripts\\followup_check_dry_run.py [--no-model] [--all] [--limit 40] [--id 12 --id 15]
-        [--level cautious|balanced|keen] [--compare] [--json out.json]
+        [--level cautious|balanced|keen] [--compare] [--stock-prompt] [--json out.json]
 
 --all ignores what was checked before (as if every item had new evidence). --no-model shows the evidence only.
+--stock-prompt uses the previous wording with the same evidence and level settings.
 --level checks as that setting would (Settings → Spotting finished items), not the one saved. --compare asks the model
 once with the strict wording (Cautious and Balanced) and once with Keen's, and prints how many items each level would
 put to you and how many Done all would take: for choosing the default (#188). It implies --all.
@@ -42,14 +43,14 @@ def main() -> None:
     ap.add_argument("--limit", type=int, default=40)
     ap.add_argument("--id", type=int, action="append", help="only this item (repeat for more)")
     ap.add_argument("--level", choices=list(LEVELS), help="check as this setting would")
-    ap.add_argument("--preview-prompt", action="store_true",
-                    help="try the experimental wording for cancellations, attribution and sources in this dry run only")
+    ap.add_argument("--stock-prompt", action="store_true",
+                    help="use the previous follow-up prompt for comparison")
     ap.add_argument("--compare", action="store_true", help="count proposals at each level")
     ap.add_argument("--json", help="also write the results here")
     args = ap.parse_args()
     options = {}
-    if args.preview_prompt:
-        path = Path(__file__).parent / "prompts" / "looks-done.txt"
+    if args.stock_prompt:
+        path = Path(__file__).parent / "prompts" / "looks-done-stock.txt"
         options["template"] = path.read_text(encoding="utf-8").rstrip()
     complete = (lambda system, user: {"items": []}) if args.no_model else None
     with SessionLocal() as s:

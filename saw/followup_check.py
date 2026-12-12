@@ -29,6 +29,7 @@ import logging
 import re
 import threading
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 from sqlalchemy.orm import Session
 
@@ -61,6 +62,8 @@ RUN_KEY = "followup.check.run"
 SWEEP_KEY = "followup.check.sweep"
 EVIDENCE_KEYS = ("id", "kind", "thread_key", "item_id", "event_id", "when", "who", "quote", "title")
 
+SYSTEM = (Path(__file__).resolve().parent / "data" / "looks-done.txt").read_text(encoding="utf-8").rstrip()
+
 STRICT = """Be strict: "done" needs evidence that this specific thing happened, not
   just that the people talked. An item with no relevant evidence is "unclear"."""
 KEEN = """Say "done" when the evidence makes it likely that this specific thing
@@ -81,37 +84,6 @@ RANK = {"cautious": 0, "balanced": 1, "keen": 2}
 def level() -> str:
     """The level set in Settings (Balanced if it's anything else)."""
     return settings.done_check if settings.done_check in LEVELS else "balanced"
-
-SYSTEM = """You check whether items on {given}'s follow-up lists are finished, using only the evidence given for each.
-
-Lists: "asks" = someone asked {given} for something. "mine" = {given} said they would do it. "theirs" = someone else
-said they would do it.
-
-For each item, answer:
-- verdict: "done" (the evidence shows this thing was done), "not_needed" (it no longer needs doing: someone else did
-  it, it was called off, or events overtook it), "on_hold" (it's waiting on something specific), "not_done" (the
-  evidence shows it's still to do), or "unclear".
-- reason: one sentence in plain {english} English, written to {given} as "you", saying what happened and when, e.g.
-  "You emailed Max on Fri 6 Nov saying the security work waits on permissions." No long quotes.
-- condition: for on_hold only, what it waits on, e.g. "until Paul confirms he's installed it". Otherwise null.
-- evidence: the ids of the evidence you relied on. Only ids listed for that item.
-- confidence: "high", "medium" or "low". {care}
-- same_as: if the item is the same piece of work as one of its "maybe_same" items, just worded differently, that
-  item's id. Otherwise null.
-
-What counts:
-- Evidence counts only if it's about the same matter as the item: the same piece of work, for the same client or
-  project, with the same people. A similar job for someone else, or a different meeting, release or install, is not
-  evidence. When in doubt, "unclear".
-- "said_as" is the message the item came from. If {given} later did what it says (sent, shared, showed, replied,
-  told them), even in the same conversation soon after, that's "done".
-- For "theirs", "done" needs evidence that they (or someone for them) did it. A plan, a promise or a date still to
-  come is not done: that's "on_hold" or "not_done".
-- A meeting is evidence only if it's the meeting the item is about.
-- Doing it late (after the date it was due) still counts as "done"; say it was late in the reason.
-
-Answer JSON only: {{"items": [{{"id": 12, "verdict": "done", "reason": "...", "condition": null,
-"evidence": ["12.1"], "confidence": "high", "same_as": null}}]}}"""
 
 
 def _complete(system: str, user: str) -> dict:
@@ -415,7 +387,7 @@ def check(s: Session, rows: list[Followup], now: datetime | None = None, dry_run
     ``progress(checked, total)`` after each batch."""
     now = now or datetime.now(timezone.utc)
     if not dry_run and template != SYSTEM:
-        raise ValueError("A preview prompt is only available in a dry run.")
+        raise ValueError("An alternative prompt is only available in a dry run.")
     complete = complete or _complete
     lv = lv or level()
     stats = {"checked": 0, "proposed": 0, "duplicates": 0, "model_calls": 0, "waiting": 0, "failed": 0,
