@@ -1,6 +1,7 @@
 """Run WorkStation on the demo world: the real API and frontend, fictional data, nothing leaving this machine.
 
     .venv\\Scripts\\python.exe scripts\\demo\\serve.py              # http://127.0.0.1:8765
+    .venv\\Scripts\\python.exe scripts\\demo\\serve.py --testing    # also add the Eastfield handover examples
     .venv\\Scripts\\python.exe scripts\\demo\\serve.py --tz Etc/GMT-10 --port 8766
 
 It seeds a fresh SQLite database (scripts/demo/world.py) in a new temp folder, runs from that folder (so no .env is
@@ -121,6 +122,7 @@ def _refuse_real_data() -> None:
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("--port", type=int, default=8765)
+    p.add_argument("--testing", action="store_true", help="add the Eastfield handover requests and email attachments")
     p.add_argument("--tz", help="IANA time zone for the app and the seed, e.g. Etc/GMT-10 (default: this device's)")
     p.add_argument("--keep", action="store_true", help="keep the temp folder (and its demo.db) on exit")
     p.add_argument("--stop-on-eof", action="store_true", help="stop cleanly when stdin closes (how shoot.py stops it)")
@@ -141,7 +143,7 @@ def main() -> None:
         from saw import appconfig
         from saw.db import SessionLocal
 
-        counts = world.seed()
+        counts = world.seed(testing=args.testing)
         with SessionLocal() as s:
             appconfig.save(s, proxy_url=PROXY_URL, github_token="demo-token-not-real", email_drafts=True, teams_post=True,
                            schedule_calendar_blocks=True)  # Block time books (in world.FakeMcp, nothing leaves the PC)
