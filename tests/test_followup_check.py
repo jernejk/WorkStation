@@ -1,6 +1,8 @@
+import hashlib
 import json
 import os
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 import pytest
 
@@ -675,13 +677,34 @@ def test_check_what_ive_done_waits_for_the_collection(s, model_on, job):
     finally:
         rules.BUSY.release()
 
-@pytest.mark.parametrize("lv", ["cautious", "balanced", "keen"])
-def test_preview_prompt_is_dry_run_only(s, model_on, lv):
-    from pathlib import Path
 
+def test_production_check_uses_the_tested_looks_done_prompt(s, model_on, monkeypatch):
+    # Pin both the UTF-8 template (including its final newline) and the actual call without prior corrections.
+    template = Path(fc.__file__).parent / "data" / "looks-done.txt"
+    text = template.read_text(encoding="utf-8")
+    assert hashlib.sha256(text.encode()).hexdigest() == "2826fbbe630f12f78412a6e0d1d32fb4c2184ed49dda58bd8e9d9dbf494c8005"
+    seed_ground_truth(s)
+    set_state(s, "me", {**ME, "given": "Alex"})
+    s.commit()
+    monkeypatch.setattr(settings, "english", "Australian")
+    monkeypatch.setattr(settings, "done_check", "balanced")
+    calls = []
+
+    def capture(system, user):
+        calls.append(system)
+        return {"items": []}
+
+    fc.check(s, [row(s, MAX)], NOW, complete=capture)
+    system, = calls
+    assert hashlib.sha256(system.encode()).hexdigest() == "5b9af659a343d0ca326664aed8bfbd647f56fdc815256323587c0127c4de97cb"
+
+
+@pytest.mark.parametrize("lv", ["cautious", "balanced", "keen"])
+def test_stock_prompt_is_dry_run_only(s, model_on, lv):
     seed_ground_truth(s)
     rows = [row(s, MAX)]
-    template = (Path(__file__).parents[1] / "scripts/prompts/looks-done.txt").read_text(encoding="utf-8").rstrip()
+    path = Path(__file__).parents[1] / "scripts/prompts/looks-done-stock.txt"
+    template = path.read_text(encoding="utf-8").rstrip()
     calls = []
 
     def capture(system, user):
@@ -690,10 +713,11 @@ def test_preview_prompt_is_dry_run_only(s, model_on, lv):
 
     fc.check(s, rows, NOW, dry_run=True, complete=capture, lv=lv)
     fc.check(s, rows, NOW, dry_run=True, complete=capture, lv=lv, template=template)
-    (stock, payload), (preview, other) = calls
+    (current, payload), (stock, other) = calls
     assert payload == other
-    assert "Cancelling or moving" in preview and "Cancelling or moving" not in stock
-    assert fc.LEVELS[lv]["care"] in preview and "Strongest first" in preview
+    assert "Cancelling or moving" in current and "Cancelling or moving" not in stock
+    assert "person responsible" in current and "Strongest first" in current
+    assert fc.LEVELS[lv]["care"] in current and fc.LEVELS[lv]["care"] in stock
     with pytest.raises(ValueError, match="dry run"):
         fc.check(s, rows, NOW, complete=capture, template=template)
     assert len(calls) == 2 and not rows[0].proposal
