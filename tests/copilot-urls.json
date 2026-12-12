@@ -21,6 +21,8 @@
     ["[Read](URL! \"Meeting notes\")", false],
     ["[URL],", true],
     ["<URL>", true],
+    ["<URL>next", true],
+    ["<URL/revised>next", false],
     ["(URL).", true],
     ["{URL} and <URL>", true],
     ["Read URL!", true],
