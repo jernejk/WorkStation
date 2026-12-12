@@ -39,6 +39,20 @@ def check(page: Page, server: Server, screenshots: bool) -> None:
         expect(outlook).to_be_visible()
         return request.value.post_data_json
 
+    # Switching before the first answer arrives leaves no previous draft to restore.
+    held: list[Route] = []
+    page.route("**/api/drafts/write", lambda route: held.append(route), times=1)
+    button("Write it").click()
+    expect(button("Writing…")).to_be_disabled()
+    mode("Reply all").click()
+    expect(button("Write it")).to_be_enabled()
+    expect(form.get_by_role("status")).to_have_count(0)
+    pending = held.pop()
+    with page.expect_response("**/api/drafts/write"):
+        pending.fulfill(response=pending.fetch())
+    expect(body).to_have_count(0)
+    mode("Reply").click()
+
     # Reply has one recipient. A change of mode must retire both the text and the actions.
     button("Write it").click()
     expect(form).to_contain_text("Reply to dana.whitfield@harbourside.example")
@@ -50,6 +64,10 @@ def check(page: Page, server: Server, screenshots: bool) -> None:
     expect(form).not_to_contain_text("dana.whitfield@harbourside.example")
     for label in ("Copy", "Copied", "Save to Outlook Drafts"):
         expect(button(label)).to_have_count(0)
+    mode("Reply").click()
+    expect(body).to_be_visible()
+    expect(form.get_by_role("status")).to_have_count(0)
+    mode("Reply all").click()
     if screenshots:
         shots.snap(FEATURES, "email-draft-mode", target=form)
     button("Write again").click()
@@ -62,20 +80,19 @@ def check(page: Page, server: Server, screenshots: bool) -> None:
     edited = "Hi Dana and Nina,\n\nI've added the training dates to the list. See you both at 10.\n\nThanks,\nAlex"
     body.fill(edited)
     expect(outlook).to_have_count(0)
-    expect(button("Save changes")).to_be_enabled()
+    expect(button("Save as new draft")).to_be_enabled()
     expect(form.get_by_role("status")).to_contain_text("new draft")
     if screenshots:
         shots.snap(FEATURES, "email-draft-changes", target=form)
-    held: list[Route] = []
     page.route("**/api/drafts/save", lambda route: held.append(route), times=1)
-    button("Save changes").click()
+    button("Save as new draft").click()
     expect(button("Saving…")).to_be_disabled()
     expect(mode("New email")).to_be_disabled()
     body.fill(edited + " Morgan")
     pending = held.pop()
     assert pending.request.post_data_json["body"] == edited
     pending.fulfill(response=pending.fetch())
-    expect(button("Save changes")).to_be_enabled()
+    expect(button("Save as new draft")).to_be_enabled()
     expect(outlook).to_have_count(0)
     expect(body).to_have_value(edited + " Morgan")
     body.fill(edited)
@@ -91,6 +108,8 @@ def check(page: Page, server: Server, screenshots: bool) -> None:
     subject = form.get_by_label("Subject", exact=True)
     to = form.get_by_label("To", exact=True)
     expect(subject).to_be_visible()
+    expect(form.get_by_role("status")).to_have_count(0)
+    expect(button("Save to Outlook Drafts")).to_be_enabled()
     pending = held.pop()
     with page.expect_response("**/api/drafts/write"):
         pending.fulfill(response=pending.fetch())
@@ -110,18 +129,18 @@ def check(page: Page, server: Server, screenshots: bool) -> None:
     for field, change in ((subject, "New dates"), (to, "dana.whitfield@harbourside.example")):
         original = field.input_value()
         field.fill(change)
-        expect(button("Save changes")).to_be_enabled()
+        expect(button("Save as new draft")).to_be_enabled()
         expect(outlook).to_have_count(0)
         field.fill(original)
         expect(button("Saved")).to_be_disabled()
 
     # The API truncates long lists and subjects. Don't mark a partial save as Saved.
     to.fill(", ".join(f"person{i}@kestrel.example" for i in range(21)))
-    button("Save changes").click()
+    button("Save as new draft").click()
     expect(form.get_by_role("alert")).to_contain_text("20 people")
     to.fill(new["to"][0])
     subject.fill("x" * 201)
-    button("Save changes").click()
+    button("Save as new draft").click()
     expect(form.get_by_role("alert")).to_contain_text("200 characters")
 
     # Protect manual edits across cancelled or failed rewrites and failed saves.
@@ -138,10 +157,10 @@ def check(page: Page, server: Server, screenshots: bool) -> None:
     expect(mode("New email")).to_be_checked()
     expect(subject).to_have_value("Updated training dates")
     page.route("**/api/drafts/save", lambda r: r.fulfill(status=502, json={"detail": "Demo save failed"}), times=1)
-    button("Save changes").click()
+    button("Save as new draft").click()
     expect(form.get_by_role("alert")).to_have_text("Demo save failed")
-    expect(button("Save changes")).to_be_enabled()
-    assert save("Save changes")["subject"] == "Updated training dates"
+    expect(button("Save as new draft")).to_be_enabled()
+    assert save("Save as new draft")["subject"] == "Updated training dates"
 
     # With saving turned off, the rewritten reply can still be copied.
     mode("Reply all").click()

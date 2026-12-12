@@ -27,7 +27,7 @@ export default function DraftEmail({ thread, isMail, about = "", onClose }: { th
   const [draft, setDraft] = useState<EmailDraft | null>(null);
   // Keep separators while someone is typing the next address. Only the saved list needs parsing.
   const [toText, setToText] = useState("");
-  const [outOfDate, setOutOfDate] = useState(false);
+  const outOfDate = !!draft && draft.mode !== mode;
   const [edited, setEdited] = useState(false);
   const [busy, setBusy] = useState<"" | "writing" | "saving">("");
   const [err, setErr] = useState<string | null>(null);
@@ -35,7 +35,7 @@ export default function DraftEmail({ thread, isMail, about = "", onClose }: { th
   const [copied, setCopied] = useState(false);
   const revision = useRef(0);
   const isSaved = !!saved && !!draft && sameDraft(saved.draft, draft);
-  const saveLabel = saved?.draft.mode === mode ? "Save changes" : "Save to Outlook Drafts";
+  const saveLabel = saved?.draft.mode === mode ? "Save as new draft" : "Save to Outlook Drafts";
   const writing = busy === "writing";
 
   function changeMode(next: Mode) {
@@ -44,7 +44,6 @@ export default function DraftEmail({ thread, isMail, about = "", onClose }: { th
     revision.current++;
     setBusy("");
     setMode(next);
-    setOutOfDate(!!draft || writing);
     setErr(null);
     setCopied(false);
   }
@@ -65,7 +64,8 @@ export default function DraftEmail({ thread, isMail, about = "", onClose }: { th
       }
       setDraft(next);
       setToText(next.to.join(", "));
-      setOutOfDate(false);
+      // Keep a matching saved copy, but don't attribute a previous draft's edits to a fresh one.
+      setSaved(previous => previous && sameDraft(previous.draft, next) ? previous : null);
       setEdited(false);
     } catch (e) {
       if (request === revision.current) setErr((e as Error).message);
@@ -169,7 +169,6 @@ export default function DraftEmail({ thread, isMail, about = "", onClose }: { th
           {draft && (
             <button type="button" className="underline" onClick={() => {
               setMode(draft.mode);
-              setOutOfDate(false);
               setErr(null);
             }}>
               Restore previous draft
