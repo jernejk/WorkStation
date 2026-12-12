@@ -455,3 +455,36 @@ def test_prep_never_reuses_another_meetings_cached_sources(s):
     set_state(s, prep._key("current"), {"event_id": "different", "sources": {"c1": {"key": "other"}}})
     s.commit()
     assert prep.get_prep(s, "current") is None
+
+
+def test_same_series_recap_filed_under_another_client_is_left_out(s, monkeypatch):
+    monkeypatch.setattr(settings, "llm_base_url", "")
+    meridian = s.query(Client).one().id
+    s.add(Client(id=20, name="Kestrel"))
+    s.flush()
+    s.add(Event(id="next", subject="Weekly sync", start=NOW, end=NOW + timedelta(hours=1), series_master_id="sync", client_id=20))
+    s.add(Event(id="last", subject="Weekly sync", start=NOW - timedelta(days=7), end=NOW - timedelta(days=7, hours=-1),
+                series_master_id="sync"))
+    s.add(Thread(key="event:last", source="recap", title="Weekly sync", last_ts=NOW, client_id=meridian, summary="Meridian pricing"))
+    s.commit()
+    plain = prep.prepare(s, "next")
+    assert not plain["brief"]["earlier"] and "event:last" not in str(plain["sources"])
+    assert "Meridian pricing" not in prep.gather(s, s.get(Event, "next"), ME.email)[0]
+
+
+def test_saved_brief_is_not_served_after_the_meeting_moves_to_another_client(s, monkeypatch):
+    monkeypatch.setattr(settings, "llm_base_url", "")
+    meridian = s.query(Client).one().id
+    s.add(Client(id=20, name="Kestrel"))
+    s.flush()
+    for key, days in (("next", 0), ("last", 7)):
+        start = NOW - timedelta(days=days)
+        s.add(Event(id=key, subject="Pricing review", start=start, end=start + timedelta(hours=1), client_id=meridian))
+    s.add(Thread(key="event:last", source="recap", title="Pricing review", last_ts=NOW, client_id=meridian, summary="Meridian pricing"))
+    s.commit()
+    assert [m["summary"] for m in prep.prepare(s, "next")["brief"]["earlier"]] == ["Meridian pricing"]
+    assert prep.get_prep(s, "next") is not None
+    s.get(Event, "next").client_id = 20
+    s.commit()
+    assert prep.get_prep(s, "next") is None
+    assert not prep.prepare(s, "next")["brief"]["earlier"]

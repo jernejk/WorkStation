@@ -29,7 +29,7 @@ from .text import aware, iso_z
 
 log = logging.getLogger(__name__)
 
-SOURCE_VERSION = 5  # both kinds of brief must use the same client and series checks
+SOURCE_VERSION = 6  # both kinds of brief must use the same client and series checks, and match the meeting as saved
 MAX_PEOPLE = 12
 LOOKUPS = 8
 CLOSED = ("done", "dismissed", "acknowledged")
@@ -84,6 +84,10 @@ def get_prep(s: Session, event_id: str) -> dict | None:
     # Long event ids can share a legacy key. Never open another meeting's sources.
     if not isinstance(saved, dict) or saved.get("event_id") != event_id or not current_brief(saved):
         return None
+    # A brief built while the meeting had another client or series may cite that client's meetings.
+    event = s.get(Event, event_id)
+    if event is not None and (saved.get("client_id"), saved.get("series_master_id")) != (event.client_id, event.series_master_id):
+        return None
     return saved
 
 
@@ -135,6 +139,10 @@ def _earlier_meetings(s: Session, event: Event):
         if event.client_id is not None and previous.client_id not in (None, event.client_id):
             continue
         if event.series_master_id and previous.series_master_id and previous.series_master_id != event.series_master_id:
+            continue
+        # The recap can be filed under a client even when its invitation isn't.
+        recap = s.get(Thread, f"event:{previous.ical_uid or previous.id}")
+        if event.client_id is not None and recap is not None and recap.client_id not in (None, event.client_id):
             continue
         if not is_background(previous):
             yield previous
@@ -313,6 +321,8 @@ def prepare(s: Session, event_id: str, client: McpClient | None = None, complete
         "generated_at": iso_z(datetime.now(timezone.utc)),
         "model": use_model,
         "source_version": SOURCE_VERSION,
+        "client_id": e.client_id,
+        "series_master_id": e.series_master_id,
         "brief": brief,
         "sources": {k: v for k, v in refs.items()},
         "counts": {t: sum(1 for r in refs.values() if r["type"] == t) for t in ("conversation", "file", "note", "meeting")},
