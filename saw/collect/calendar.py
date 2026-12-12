@@ -47,7 +47,7 @@ def _history(ctx: Ctx, recent_start) -> None:
             break
         lo = max(floor, until - HISTORY_STEP)
         if not _window(ctx, lo, until, history=True):
-            break  # no list of events came back: this stretch is read again next time, not skipped
+            break  # retry this same stretch until every part has been read
         until = lo
         set_state(ctx.s, "calendar.history", {"until": iso_z(until)})
         ctx.bump("calendar_history_windows")
@@ -76,8 +76,7 @@ def _read(ctx: Ctx, start, end, select: str) -> tuple[list | None, bool]:
 
 
 def _window(ctx: Ctx, start, end, history: bool = False) -> bool:
-    """Read one stretch of the calendar into the cache. True if every read was answered with a list of events
-    WorkStation could read; False for anything else, so that stretch is read again rather than skipped.
+    """Return True only when every part was read in full, so history can safely move on.
 
     An answer with more pages to come is read again in halves, down to SPLIT_MIN and at most MAX_READS reads, so each
     part is read in full. Only a part read in full can say an event has gone: cached events overlapping it that no read
@@ -90,7 +89,7 @@ def _window(ctx: Ctx, start, end, history: bool = False) -> bool:
     seen: set[str] = set()
     whole: list[tuple] = []  # parts read in full
     todo = [(start, end)]
-    reads, readable, complete = 0, True, True
+    reads, complete = 0, True
     while todo:
         if reads >= MAX_READS:
             log.warning("calendar: %d reads didn't cover the window in full; the rest is read next time", reads)
@@ -101,10 +100,9 @@ def _window(ctx: Ctx, start, end, history: bool = False) -> bool:
         reads += 1
         if rows is None:
             log.warning("calendar: the connector's answer had no list of events; nothing was deleted")
-            readable = complete = False
+            complete = False
             break
         ok = all(_readable(e) for e in rows)
-        readable = readable and ok
         _store(ctx, rows, seen, history)
         if more and ok and rows and hi - lo >= 2 * SPLIT_MIN:
             mid = lo + (hi - lo) / 2
@@ -131,11 +129,13 @@ def _window(ctx: Ctx, start, end, history: bool = False) -> bool:
     for row in gone:
         ctx.s.delete(row)
     ctx.stats["events_removed"] = ctx.stats.get("events_removed", 0) + len(gone)
+    if not complete:
+        ctx.failures["calendar"] = "The calendar could not be read in full."
     if not history and complete:
         # When the calendar was last read in full, and over which window: even an empty read says "nothing there"
         # (Schedule's reconcile, saw/schedule.py, settles unconfirmed bookings with it).
         set_state(ctx.s, WINDOW_KEY, {"at": iso_z(ctx.now), "start": iso_z(start), "end": iso_z(end)})
-    return readable
+    return complete
 
 
 def _store(ctx: Ctx, rows: list, seen: set[str], history: bool) -> None:

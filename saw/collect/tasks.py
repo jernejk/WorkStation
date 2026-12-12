@@ -7,6 +7,9 @@ notes and plan or list name.
 
 import logging
 from datetime import datetime, timedelta
+from urllib.parse import parse_qsl, urlsplit
+
+import httpx
 
 from ..assign import active_clients, active_projects
 from ..config import settings
@@ -44,18 +47,18 @@ def collect_tasks(ctx: Ctx) -> None:
         return
     topics, clients = active_projects(ctx.s), active_clients(ctx.s)
     domain = (ctx.me.email.split("@")[-1] if "@" in ctx.me.email else "")
-    ok = 0
-    for name, fn in (("planner", _planner), ("todo", _todo)):
+    complete = True
+    for name, label, fn in (("planner", "Planner", _planner), ("todo", "To Do", _todo)):
         try:
             fn(ctx, topics, clients, domain)
-            ok += 1
-        except McpError as e:
+        except (McpError, httpx.HTTPError) as e:
+            complete = False
+            ctx.failures[label] = str(e)[:300] or "Task list unavailable"
             log.warning("%s tasks failed: %s", name, str(e)[:300])
             ctx.bump(f"tasks_{name}_failed")
-    # Completed tasks hang around for a month so "recently done" makes sense, then go.
-    ctx.s.query(Task).filter(Task.status == "completed", Task.completed_at < ctx.now - KEEP_COMPLETED).delete(
-        synchronize_session=False)
-    if ok:
+    if complete:  # retry missed sources next run without expiring any cached tasks
+        ctx.s.query(Task).filter(Task.status == "completed", Task.completed_at < ctx.now - KEEP_COMPLETED).delete(
+            synchronize_session=False)
         set_state(ctx.s, "tasks.last_run", iso_z(ctx.now))
 
 
@@ -64,19 +67,39 @@ def _assign(t: Task, topics, clients) -> None:
     t.project_id, t.client_id = m.topic_id, m.client_id
 
 
+def _pages(ctx: Ctx, server: str, path: str, queries: dict | None = None) -> list[dict]:
+    """Collect a whole list before treating an absent task as completed or unassigned."""
+    rows = []
+    seen = set()
+    while True:
+        try:
+            body = ctx.client.rest(server, path, queries) if queries else ctx.client.rest(server, path)
+        except ValueError as exc:
+            raise McpError("The connector returned an unreadable page.") from exc
+        page = body.get("value") if isinstance(body, dict) and body.get("error") is None else body
+        if not isinstance(page, list) or not all(isinstance(row, dict) and row.get("id") for row in page):
+            raise McpError("The connector did not return a readable list.")
+        rows.extend(page)
+        link = body.get("@odata.nextLink") if isinstance(body, dict) else None
+        if link is None:
+            return rows
+        # The connector takes a fixed relative path and a separate query. Keep the continuation's query intact.
+        if not isinstance(link, str) or link in seen:
+            raise McpError("The connector returned an invalid or repeated next page.")
+        seen.add(link)
+        try:
+            queries = dict(parse_qsl(urlsplit(link).query, keep_blank_values=True, strict_parsing=True))
+        except ValueError as exc:
+            raise McpError("The next page could not be read.") from exc
+        if not queries:
+            raise McpError("The next page has no query.")
+
+
 def _planner(ctx: Ctx, topics, clients, domain: str) -> None:
-    body = ctx.client.rest("planner", "/v1.0/me/planner/tasks")
-    tasks = body.get("value", []) if isinstance(body, dict) else []
-    plans: dict[str, str] = {}
-    try:
-        pb = ctx.client.rest("planner", "/v1.0/me/planner/plans")
-        plans = {p["id"]: p.get("title") or "Planner" for p in (pb.get("value", []) if isinstance(pb, dict) else [])}
-    except McpError as e:
-        log.info("planner plans unavailable: %s", str(e)[:200])
+    tasks = _pages(ctx, "planner", "/v1.0/me/planner/tasks")
+    plans = {p["id"]: p.get("title") or "Planner" for p in _pages(ctx, "planner", "/v1.0/me/planner/plans")}
     seen = set()
     for p in tasks:
-        if not p.get("id"):
-            continue
         tid = f"planner:{p['id']}"
         seen.add(tid)
         t = ctx.s.get(Task, tid) or Task(id=tid, source="planner")
@@ -112,18 +135,14 @@ def _planner(ctx: Ctx, topics, clients, domain: str) -> None:
 
 
 def _todo(ctx: Ctx, topics, clients, domain: str) -> None:
-    lists = ctx.client.rest("todo", "/lists")
-    lists = lists if isinstance(lists, list) else (lists or {}).get("value", [])
+    lists = _pages(ctx, "todo", "/lists")
+    query = {"$filter": "status ne 'completed'", "$top": "200"}
+    # Stage all lists first. A failure in the final list must also leave earlier lists unchanged.
+    batches = [(lst, _pages(ctx, "todo", f"/lists/{lst['id']}/tasks", query)) for lst in lists]
     seen = set()
-    for lst in lists:
-        if not lst.get("id"):
-            continue
+    for lst, rows in batches:
         flagged = lst.get("wellknownListName") == "flaggedEmails"
-        rows = ctx.client.rest("todo", f"/lists/{lst['id']}/tasks", {"$filter": "status ne 'completed'", "$top": "200"})
-        rows = rows if isinstance(rows, list) else (rows or {}).get("value", [])
         for r in rows:
-            if not r.get("id"):
-                continue
             tid = f"todo:{r['id']}"
             seen.add(tid)
             t = ctx.s.get(Task, tid) or Task(id=tid, source="todo")

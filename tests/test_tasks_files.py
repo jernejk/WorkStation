@@ -15,7 +15,7 @@ from saw.db import Base, SessionLocal, engine  # noqa: E402
 from saw.mcp import McpError  # noqa: E402
 from saw.models import Client, File, FileShare, Item, Project, Task, Thread  # noqa: E402
 from saw.rules import Exclusions  # noqa: E402
-from saw.state import set_state  # noqa: E402
+from saw.state import get_state, set_state  # noqa: E402
 
 NOW = datetime.now(timezone.utc).replace(microsecond=0)
 ME = Me(id="u-me", email="me@strantheavy.example", name="Pat Me", given="Pat")
@@ -133,6 +133,87 @@ def test_tasks(db):
     db.commit()
     assert db.get(Task, "planner:p1") is None
     assert db.get(Task, "todo:t1").status == "completed" and db.get(Task, "todo:t2").status == "open"
+
+
+class Paged(Fake):
+    def __init__(self, failure=None):
+        super().__init__()
+        self.failure = failure
+        self.second = []
+
+    def rest(self, server, path, queries=None):
+        pages = {
+            "/v1.0/me/planner/tasks": ([{**self.planner[1], "title": "Changed"}], [self.planner[0]]),
+            "/v1.0/me/planner/plans": ([], [{"id": "plan-meridian", "title": "Updated plan"}]),
+            "/lists": ([{"id": "FL"}], [{"id": "L1"}]),
+            "/lists/L1/tasks": ([], self.todo_open["L1"]),
+        }
+        if path == "/lists/FL/tasks":
+            return [{**self.todo_open["FL"][0], "title": "Changed"}]
+        if path not in pages:
+            return super().rest(server, path, queries)
+        first, second = pages[path]
+        if (queries or {}).get("$skiptoken"):
+            assert queries == {"$skiptoken": "p+2=/", "$top": "50"}
+            self.second.append(path)
+            if self.failure == path:
+                raise McpError("Page unavailable")
+            return {"value": second}
+        return {"value": first, "@odata.nextLink": f"https://tasks.example{path}?%24skiptoken=p%2B2%3D%2F&$top=50"}
+
+
+def test_later_pages_keep_assigned_and_open_tasks(db):
+    collect_tasks(ctx(db, Fake()))
+    set_state(db, "tasks.last_run", None)
+    db.commit()
+    fake = Paged()
+    run = ctx(db, fake)
+    collect_tasks(run)
+    db.commit()
+    assert db.get(Task, "planner:p1").container == "Updated plan"
+    assert db.get(Task, "todo:t1").status == "open"
+    assert len(fake.second) == 4 and not run.failures
+
+
+@pytest.mark.parametrize("failure,label", [
+    ("/v1.0/me/planner/tasks", "Planner"), ("/v1.0/me/planner/plans", "Planner"),
+    ("/lists", "To Do"), ("/lists/L1/tasks", "To Do"),
+])
+def test_failed_second_page_preserves_that_source_and_retries(db, failure, label):
+    collect_tasks(ctx(db, Fake()))
+    last = z(NOW - timedelta(days=1))
+    set_state(db, "tasks.last_run", last)
+    db.commit()
+    run = ctx(db, Paged(failure))
+    collect_tasks(run)
+    db.commit()
+    assert db.get(Task, "planner:p1").status == "in_progress"
+    assert db.get(Task, "todo:t1").status == "open"
+    assert db.get(Task, "planner:p2").title == ("Old thing" if label == "Planner" else "Changed")
+    assert db.get(Task, "todo:t2").title == ("RE: SOW" if label == "To Do" else "Changed")
+    assert list(run.failures) == [label] and get_state(db, "tasks.last_run") == last
+
+
+@pytest.mark.parametrize("problem", ["repeated", "unreadable", "missing query"])
+def test_unusable_continuation_does_not_retire_tasks(db, problem):
+    collect_tasks(ctx(db, Fake()))
+    set_state(db, "tasks.last_run", None)
+    db.commit()
+
+    class Broken(Fake):
+        def rest(self, server, path, queries=None):
+            if server == "planner":
+                if queries and problem == "unreadable":
+                    raise ValueError("Invalid response")
+                link = "more" if problem == "missing query" else "?$skiptoken=again"
+                return {"value": [], "@odata.nextLink": link}
+            return super().rest(server, path, queries)
+
+    run = ctx(db, Broken())
+    collect_tasks(run)
+    db.commit()
+    assert list(run.failures) == ["Planner"] and run.stats["tasks_todo"] == 2
+    assert db.get(Task, "planner:p1").status == "in_progress"
 
 
 def test_client_folders(db):

@@ -36,7 +36,7 @@ from saw.followup import TIDIED as FOLLOWUP_TIDIED
 from saw.followup import Followup, decide, hidden_items, is_hidden, marked_lists, sync_all as sync_followups
 from saw.mcp import McpClient
 from saw.models import KINDS, Client, Event, File, FileShare, Item, PersonPhoto, Project, Run, Task, Thread, TopicItem
-from saw.pipeline import seed_projects_if_empty
+from saw.pipeline import STEPS, seed_projects_if_empty
 from saw.purge import other_participants, purge_excluded
 from saw.rules import PERSONAL_KEY, load_exclusions_for, personal_addresses
 from saw.rules import _keyword_hits
@@ -721,7 +721,12 @@ def take_oath(body: OathIn, s: Session = Depends(db)):
 
 
 def run_out(r: Run) -> dict:
+    # The worker records one "step: detail" line per failure. Never put raw connector errors in the sidebar.
+    failed = {line.partition(":")[0] for line in (r.error or "").splitlines() if ":" in line}
+    names = [name for name, _ in STEPS] + ["Planner", "To Do", "analysis"]
+    sources = [name[0].upper() + name[1:] for name in names if name in failed]
     return {
+        "failed_sources": sources,
         "id": r.id,
         "trigger": r.trigger,
         "status": r.status,

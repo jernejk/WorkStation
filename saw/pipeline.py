@@ -146,6 +146,7 @@ def run_once(run_id: int) -> None:
                 errors.append(f"{name}: {str(e)[:300]}")
             stats[f"{name}_seconds"] = round(time.monotonic() - t, 1)
 
+        errors.extend(f"{source}: {detail}" for source, detail in ctx.failures.items())
         projects = active_projects(s)
         touched_items = s.query(Item).filter(Item.thread_key.in_(ctx.touched)).all() if ctx.touched else []
         assign_items(s, touched_items, projects)
