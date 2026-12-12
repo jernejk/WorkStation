@@ -236,8 +236,20 @@ def _prompt(t: Thread, items: list[Item], me: Me, context: str | None) -> str:
 
 
 def _has_work_lists(data) -> bool:
-    fields = ("asks_of_me", "my_commitments", "their_commitments", "decisions")
-    return isinstance(data, dict) and all(isinstance(data.get(key), list) for key in fields)
+    """Only an explicit empty list can clear work. Retry malformed replies as a whole."""
+    if not isinstance(data, dict):
+        return False
+    for key in ("asks_of_me", "my_commitments", "their_commitments", "decisions"):
+        if not isinstance(data.get(key), list):
+            return False
+        for row in data[key]:
+            if key != "decisions":
+                if not isinstance(row, dict):
+                    return False
+                row = row.get("text")
+            if not isinstance(row, str) or not row.strip():
+                return False
+    return True
 
 
 def _apply(t: Thread, data: dict, items: list[Item] | None = None) -> None:

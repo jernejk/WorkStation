@@ -113,6 +113,11 @@ def test_different_items_are_not_matched(s):
     {},
     {"asks_of_me": [], "my_commitments": [], "their_commitments": []},
     {"asks_of_me": None, "my_commitments": [], "their_commitments": [], "decisions": []},
+    {"asks_of_me": [None], "my_commitments": [{}], "their_commitments": [False], "decisions": [None]},
+    {"asks_of_me": ["Review"], "my_commitments": [], "their_commitments": [], "decisions": []},
+    {"asks_of_me": [], "my_commitments": [{"text": "  "}], "their_commitments": [], "decisions": []},
+    {"asks_of_me": [], "my_commitments": [], "their_commitments": [{"text": True}], "decisions": []},
+    {"asks_of_me": [], "my_commitments": [], "their_commitments": [], "decisions": [None]},
 ])
 def test_incomplete_analysis_keeps_work_for_retry(s, monkeypatch, partial):
     t = s.get(Thread, "t1")
