@@ -23,7 +23,6 @@ from .base import Ctx
 log = logging.getLogger(__name__)
 
 KEEP_COMPLETED = timedelta(days=30)
-MAX_PAGES = 100  # per list, including the first page
 
 
 def _planner_priority(p) -> str:
@@ -72,7 +71,7 @@ def _pages(ctx: Ctx, server: str, path: str, queries: dict | None = None) -> lis
     """Collect a whole list before treating an absent task as completed or unassigned."""
     rows = []
     seen = set()
-    for _ in range(MAX_PAGES):
+    while True:
         # Compare the actual query sent to this fixed path. Fragments and parameter order don't change it.
         query = tuple(sorted((queries or {}).items()))
         if query in seen:
@@ -98,7 +97,6 @@ def _pages(ctx: Ctx, server: str, path: str, queries: dict | None = None) -> lis
             raise McpError("The next page could not be read.") from exc
         if not queries:
             raise McpError("The next page has no query.")
-    raise McpError(f"The list was still incomplete after {MAX_PAGES} pages.")
 
 
 def _planner(ctx: Ctx, topics, clients, domain: str) -> None:
