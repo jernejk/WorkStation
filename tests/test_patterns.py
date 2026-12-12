@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 from api.main import app
 from saw import patterns
 from saw.collect.base import Ctx, Me
-from saw.collect.calendar import collect_calendar
+from saw.collect.calendar import MAX_READS, collect_calendar
 from saw.config import settings
 from saw.db import Base, SessionLocal, engine
 from saw.models import BrowseDay, Client, Event, Item
@@ -152,6 +152,44 @@ def test_paged_history_retries_the_unfinished_window(s, monkeypatch):
     collect_calendar(ctx)
     assert ctx.client.windows[1] == fake.windows[1]
     assert get_state(s, "calendar.history") != cursor
+
+
+def test_dense_calendar_history_resumes_across_runs(s, monkeypatch):
+    monkeypatch.setattr(settings, "calendar_history_days", 28)
+    monkeypatch.setattr(settings, "calendar_past_days", 7)
+    now = datetime(2026, 10, 7, tzinfo=timezone.utc)
+    floor, until = now - timedelta(days=28), now - timedelta(days=7)
+    covered = []
+
+    class Dense(FakeCalendar):
+        def call(self, server, tool, args):
+            page = super().call(server, tool, args)
+            if len(self.windows) == 1:  # rolling window
+                return page
+            start, end = self.windows[-1]
+            lo, hi = datetime.fromisoformat(start), datetime.fromisoformat(end)
+            if hi - lo > timedelta(hours=12):
+                return {"value": [{"id": start, "start": {"dateTime": start}, "end": {"dateTime": end}}],
+                        "@odata.nextLink": "more"}
+            covered.append((lo, hi))
+            return page
+
+    for _ in range(8):
+        fake = Dense()
+        ctx = Ctx(s=s, client=fake, me=Me(id="u", email=ME, name="Me", given="Me"), excl=Exclusions(), now=now)
+        collect_calendar(ctx)
+        s.commit()
+        assert len(fake.windows) <= MAX_READS + 1
+        assert datetime.fromisoformat(fake.windows[1][1]) == until
+        cursor = datetime.fromisoformat(get_state(s, "calendar.history")["until"])
+        assert floor <= cursor < until
+        if cursor == floor:
+            assert not ctx.failures
+            break
+        assert list(ctx.failures) == ["calendar"]
+        until = cursor
+    assert covered[0][1] == now - timedelta(days=7) and covered[-1][0] == floor
+    assert all(newer[0] == older[1] for newer, older in zip(covered, covered[1:]))
 
 
 def test_calendar_history_walks_back(s, monkeypatch):
