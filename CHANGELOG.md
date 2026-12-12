@@ -4,6 +4,10 @@ Key changes in each version, newest first. Shown on WorkStation's **About** page
 
 ## Next version
 
+### Everyday use
+
+- **Needs you on Today**: See what you're asked to do and when it's due without opening the conversation.
+
 ### Fixes
 
 - **Start in Copilot**: The prompt includes the links shown, and you can copy it by hand if the clipboard fails.
