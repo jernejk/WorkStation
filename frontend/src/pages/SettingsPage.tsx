@@ -5,7 +5,7 @@ import { api } from "../api/client";
 import type { ClientConfig, DoneCheckLevel, ModelConfig, ModelTest, OrgConfig, ProjectConfig, RunInfo, ScheduleSettings, StatusInfo, TopicKind } from "../api/types";
 import CollapsibleCard, { setAllSections } from "../components/CollapsibleCard";
 import HistoryBackfill from "../components/HistoryBackfill";
-import { ago, dateTime } from "../lib/format";
+import { ago, dateTime, intervalLabel } from "../lib/format";
 import { lengthLabel } from "../lib/schedule";
 
 import { AppearanceFields, PersonaliseFields, personalSummary, type Personal } from "../components/Personalise";
@@ -1077,8 +1077,6 @@ function Appearance() {
 }
 
 type CollectionConfig = { collect_interval_minutes: number; collect_interval_options: number[] };
-const intervalLabel = (minutes: number) => minutes >= 60 && minutes % 60 === 0
-  ? `${minutes / 60} ${minutes === 60 ? "hour" : "hours"}` : `${minutes} minutes`;
 
 function CollectionFrequency({ onSaved }: { onSaved: () => Promise<void> }) {
   const { data, error, reload } = useApi<CollectionConfig>("/api/settings/app");

@@ -143,3 +143,6 @@ export function importanceDots(n: number): string {
 export function readingMs(text: string | null | undefined): number {
   return Math.min(13000, Math.max(8000, 2500 + (text?.length ?? 0) * 65));
 }
+
+export const intervalLabel = (minutes: number) => minutes >= 60 && minutes % 60 === 0
+  ? `${minutes / 60} ${minutes === 60 ? "hour" : "hours"}` : `${minutes} minutes`;

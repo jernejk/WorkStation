@@ -5,6 +5,9 @@ import SetupFact from "../components/SetupFact";
 import { AppearanceFields, PersonaliseFields } from "../components/Personalise";
 import { GitHubTokenForm } from "../components/GitHubToken";
 import { OrganisationFields } from "../components/Organisation";
+import { Link } from "react-router-dom";
+import { useApi } from "../lib/useApi";
+import { intervalLabel } from "../lib/format";
 import { LOCALE } from "../lib/locale";
 import { useEffect, useRef, useState } from "react";
 import { api } from "../api/client";
@@ -112,6 +115,8 @@ function Err({ e }: { e: string | null | undefined }) {
 export default function SetupPage() {
   const [setup, setSetup] = useState<Setup | null>(null);
   const [step, setStep] = useState(0);
+  const { data: collection } = useApi<{ collect_interval_minutes: number }>(step === 8 ? "/api/settings/app" : null);
+  const interval = collection?.collect_interval_minutes;
   const [back, setBack] = useState(90);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -538,8 +543,9 @@ export default function SetupPage() {
         {step === 8 && (
           <Step n={9} title="All set">
             <p>
-              WorkStation now collects every 15 minutes while it's running (it lives in the tray). The first collection reads the last two weeks, so give it a
-              few minutes.
+              WorkStation collects {interval ? `every ${interval === 60 ? "hour" : intervalLabel(interval)}` : "automatically"} while it's running.{" "}
+              <Link className="font-medium text-brand-700 underline dark:text-brand-300" to="/settings#collection">Change how often in Settings</Link>.
+              The first collection reads the last two weeks and can take a few minutes.
             </p>
             <fieldset className="space-y-2 rounded-lg border border-slate-200 p-3 dark:border-slate-700">
               <legend className="px-1 text-sm font-semibold">How far back should it go?</legend>
