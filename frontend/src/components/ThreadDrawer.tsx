@@ -1,5 +1,5 @@
 import { StartInCopilot, type CopilotTask } from "./CopilotStart";
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useImperativeHandle, useRef, useState, type ReactNode, type RefObject } from "react";
 import { api, threadPath } from "../api/client";
 import type { Ask, DocFile, Status, Thread, ThreadItem } from "../api/types";
 import DraftEmail from "./DraftEmail";
@@ -15,6 +15,7 @@ import Schedule, { ScheduledChip } from "./Schedule";
 
 type DrawerOptions = { draft?: boolean; about?: string };
 type Selection = DrawerOptions & { key: string; opening: number };
+type ActiveDrawer = { key: string; reload: () => Promise<void> };
 
 /** `open(key, { draft: true })` opens the conversation with Draft an email ready; `about` is the item it answers. */
 const Ctx = createContext<{ open: (key: string, opts?: DrawerOptions) => void; version: number; refresh: () => void }>({
@@ -64,6 +65,7 @@ function Aside({ state }: { state: string }) {
 
 export function DrawerProvider({ children }: { children: ReactNode }) {
   const [selection, setSelection] = useState<Selection | null>(null);
+  const active = useRef<ActiveDrawer>(null);
   const [version, setVersion] = useState(0);
   const refresh = useCallback(() => setVersion((v) => v + 1), []);
   // Following a link to this same conversation is still a new selection.
@@ -77,12 +79,12 @@ export function DrawerProvider({ children }: { children: ReactNode }) {
   return (
     <Ctx.Provider value={{ open, version, refresh }}>
       {children}
-      {selection && <ThreadDrawer key={selection.opening} selection={selection} close={close} />}
+      {selection && <ThreadDrawer key={selection.opening} selection={selection} active={active} close={close} />}
     </Ctx.Provider>
   );
 }
 
-function ThreadDrawer({ selection, close }: { selection: Selection; close: () => void }) {
+function ThreadDrawer({ selection, active, close }: { selection: Selection; active: RefObject<ActiveDrawer>; close: () => void }) {
   const { key, about = "" } = selection;
   const { refresh } = useDrawer();
   const { data, error, loading, reload } = useApi<{ thread: Thread; items: ThreadItem[]; files?: DocFile[] }>(`${threadPath(key)}/items`);
@@ -93,6 +95,7 @@ function ThreadDrawer({ selection, close }: { selection: Selection; close: () =>
   const [drafting, setDrafting] = useState(!!selection.draft);
   const [teamsReply, setTeamsReply] = useState(false);
   const [scheduling, setScheduling] = useState(false);
+  useImperativeHandle(active, () => ({ key, reload }), [key, reload]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && close();
@@ -104,7 +107,8 @@ function ThreadDrawer({ selection, close }: { selection: Selection; close: () =>
     setActionError(null);
     try {
       await api.patch(threadPath(key), body);
-      await reload();
+      // A save can finish after this conversation has been closed and reopened.
+      if (active.current?.key === key) await active.current.reload();
       refresh();
     } catch (e) {
       setActionError((e as Error).message);
