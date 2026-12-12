@@ -2,6 +2,12 @@
 
 Key changes in each version, newest first. Shown on WorkStation's **About** page and shared as a PDF beside the installer.
 
+## Next version
+
+### Fixes
+
+- **Fetching older mail and chats**: History retries the same week of mail or Teams chat if processing fails.
+
 ## 0.9.4 – 11 December 2026
 
 ### Everyday use
