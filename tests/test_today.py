@@ -21,6 +21,9 @@ def person(email, name=None):
 
 @pytest.fixture()
 def client():
+    # Register the API's tables before creating them, even when this module runs alone.
+    from api.main import app
+
     Base.metadata.drop_all(engine)
     Base.metadata.create_all(engine)
     with SessionLocal() as s:
@@ -47,8 +50,6 @@ def client():
             s.add(Item(id=key, source="mail", thread_key=key, title=key, sender_email="x@y.com",
                        ts=NOW - timedelta(hours=hours), participants=[]))
         s.commit()
-    from api.main import app
-
     yield TestClient(app)
     Base.metadata.drop_all(engine)
 

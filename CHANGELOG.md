@@ -7,13 +7,14 @@ Key changes in each version, newest first. Shown on WorkStation's **About** page
 ### Everyday use
 
 - **Needs you on Today**: See what you're asked to do and when it's due without opening the conversation.
+- **Page loading**: Today loads less code at startup because pages such as Ask load when you open them.
 
 ### Fixes
 
 - **Start in Copilot**: The prompt includes the links shown, and you can copy it by hand if the clipboard fails.
 - **Switching meetings and conversations**: When you switch quickly, a slow reply can no longer replace the brief or conversation you're reading.
 - **Email drafts**: Changing the reply type prompts you to write again, and you can save edits as a new Outlook draft.
-- **Calendar times** stay correct on a computer outside the UTC time zone when WorkStation reads a meeting from SQLite.
+- **Calendar times**: Meetings saved in SQLite keep the correct time when your computer uses a time zone other than UTC.
 - **Fetching older mail and chats**: History retries the same week of mail or Teams chat if processing fails.
 
 ## 0.9.4 – 11 December 2026
