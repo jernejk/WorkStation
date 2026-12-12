@@ -282,12 +282,18 @@ def run_slice(budget_seconds: float = SLICE_SECONDS) -> dict | None:
             if fresh.get("requested_at") != st["requested_at"] or fresh.get("cancelled"):
                 break
             phase = st["phase"]
+            # Steps advance the mail window or change the chat queue in place.
+            checkpoint = copy.deepcopy(st)
             try:
                 STEPS[phase](ctx, st)
                 _apply(s, ctx)
                 st["consecutive_errors"] = 0
+                _save(s, st, ctx, client.calls - seen)
             except Exception as e:
                 s.rollback()
+                st = checkpoint
+                ctx.touched.clear()
+                ctx.stats.clear()
                 log.exception("history: %s step failed", phase)
                 st["errors"] = st.get("errors", 0) + 1
                 st["consecutive_errors"] = st.get("consecutive_errors", 0) + 1
@@ -297,7 +303,7 @@ def run_slice(budget_seconds: float = SLICE_SECONDS) -> dict | None:
                 elif st["consecutive_errors"] >= MAX_CONSECUTIVE_ERRORS:
                     st["status"] = "error"
                     st["finished_at"] = iso_z(now())
-            _save(s, st, ctx, client.calls - seen)
+                _save(s, st, ctx, client.calls - seen)
             seen = client.calls
             if st["consecutive_errors"]:
                 break  # back off until the next slice
@@ -318,10 +324,10 @@ def _apply(s: Session, ctx: Ctx) -> None:
         ctx.touched.clear()
     s.flush()
     scan_crimes(s)
-    s.commit()
 
 
 def _save(s: Session, st: dict, ctx: Ctx, new_calls: int) -> None:
+    """Commit the step's work and its progress together."""
     stats = dict(st.get("stats") or {})
     for k, v in ctx.stats.items():
         if isinstance(v, (int, float)):
