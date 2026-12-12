@@ -10,6 +10,10 @@ A version's feature video (#204) goes under its heading as "Video: <version>.web
 frontend/public/whats-new, recorded with scripts/demo/record.py. It plays at the top of What's new, and About plays the
 newest one again.
 
+## Next version
+
+- **Earlier meetings.** WorkStation saves the series ID for work meetings and checks the client before including an earlier recap in a brief.
+
 ## 0.9.4
 
 Video: 0.9.4.webm

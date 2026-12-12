@@ -114,6 +114,7 @@ class Event(Base):
     __tablename__ = "event"
     id: Mapped[str] = mapped_column(String(512), primary_key=True)
     ical_uid: Mapped[str | None] = mapped_column(String(512), index=True)
+    series_master_id: Mapped[str | None] = mapped_column(String(512))
     subject: Mapped[str | None] = mapped_column(Text)
     start: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
     end: Mapped[datetime] = mapped_column(DateTime(timezone=True))

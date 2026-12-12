@@ -201,7 +201,7 @@ def prep_index(s: Session = Depends(db)):
 
     out = {}
     for key, value in s.query(SyncState.key, SyncState.value).filter(SyncState.key.like("prep:%")):
-        if isinstance(value, dict) and value.get("event_id"):
+        if isinstance(value, dict) and value.get("event_id") and prep_mod.current_brief(value):
             out[value["event_id"]] = value.get("generated_at")
     return out
 

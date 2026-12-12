@@ -217,7 +217,7 @@ def test_meeting_prep_gathers_and_caches(s, monkeypatch):
                                                                 {"name": "Pat Me", "email": ME.email}],
                 project_id=topic.id, client_id=topic.client_id, body_preview="Agenda: pilot group"))
     s.add(Event(id="ev0", subject="Q7 weekly", start=start - timedelta(days=7), end=start - timedelta(days=7, hours=-1),
-                ical_uid="u0", organizer_email="Alex@meridian.example", project_id=topic.id))
+                ical_uid="u0", organizer_email="Alex@meridian.example", project_id=topic.id, client_id=topic.client_id))
     s.add(Thread(key="event:u0", source="recap", title="Q7 weekly", summary="Agreed to pick a pilot group.", last_ts=start - timedelta(days=7)))
     s.add(Thread(key="t1", source="mail", title="Pilot group", summary="Alex asked for the pilot list.", status="waiting_on_me",
                  last_ts=NOW - timedelta(days=1), project_id=topic.id, asks=[{"text": "Send the pilot list"}]))
@@ -259,13 +259,14 @@ def test_plain_meeting_prep_is_local_sourced_and_cached(s, monkeypatch):
     invitee = {"name": "Alex", "email": "alex@meridian.example"}
     s.add_all([
         Event(id="planning", subject="Planning", start=NOW, end=NOW + timedelta(hours=1), attendees=[invitee, {"email": ME.email}],
-              body_preview="Pick dates", project_id=topic.id, web_link="https://calendar.example/plan"),
+              body_preview="Pick dates", project_id=topic.id, client_id=topic.client_id, web_link="https://calendar.example/plan"),
         Event(id="previous", subject="Planning", start=NOW - timedelta(days=7), end=NOW - timedelta(days=7, hours=-1),
-              attendees=[{"email": "Alex@meridian.example"}], web_link="https://calendar.example/previous"),
+              attendees=[{"email": "Alex@meridian.example"}], client_id=topic.client_id, web_link="https://calendar.example/previous"),
         Event(id="unrelated", subject="Planning", start=NOW - timedelta(days=1), end=NOW - timedelta(hours=23),
-              attendees=[{"email": ME.email}, {"email": "dana@kestrel.example"}],
+              attendees=[invitee, {"email": ME.email}, {"email": "dana@kestrel.example"}],
               web_link="https://calendar.example/unrelated"),
         Thread(key="event:unrelated", source="recap", title="Planning", last_ts=NOW, summary="Other client."),
+        Item(id="other", source="recap", thread_key="event:unrelated", ts=NOW, participants=[invitee]),
         Thread(key="event:previous", source="recap", title="Planning", last_ts=NOW, summary="Agreed on a pilot."),
         Thread(key="pilot", source="mail", title="Pilot dates", status="fyi", last_ts=NOW,
                my_commitments=[{"text": "Send dates"}]),
@@ -289,6 +290,7 @@ def test_plain_meeting_prep_is_local_sourced_and_cached(s, monkeypatch):
     assert refs[brief["documents"][0]["ref"]]["name"] == "Plan.docx"
     assert len(brief["earlier"]) == out["counts"]["meeting"] == 1
     assert "unrelated" not in str(refs)
+    assert "Other client" not in prep.gather(s, s.get(Event, "planning"), ME.email)[0]
     assert brief["earlier"][0]["summary"] == "Agreed on a pilot."
     assert refs[brief["earlier"][0]["ref"]]["url"] == "https://calendar.example/previous"
     assert api.get(url).json()["prep"] == out
@@ -303,10 +305,10 @@ def test_common_subject_and_my_own_address_do_not_join_clients(s):
     s.flush()
     for days in range(1, 9):
         # Seven more recent meetings are unrelated, even one with a colleague in common.
-        address = "alex@meridian.example" if days in (1, 8) else "dana@kestrel.example"
+        address = "alex@meridian.example" if days in (1, 2, 8) else "dana@kestrel.example"
         s.add(Event(id=f"past{days}", subject=current.subject, start=NOW - timedelta(days=days),
                     end=NOW - timedelta(days=days, hours=-1), organizer_email=ME.email,
-                    client_id=20 if days == 1 else None, attendees=[{"email": address}],
+                    client_id=20 if days == 1 else topic.client_id if days == 8 else None, attendees=[{"email": address}],
                     web_link=f"https://calendar.example/{days}"))
         s.add(Thread(key=f"event:past{days}", source="recap", title=current.subject, last_ts=NOW,
                      summary="Our recap" if days == 8 else "Different client"))
@@ -314,6 +316,45 @@ def test_common_subject_and_my_own_address_do_not_join_clients(s):
     material, refs = prep.gather(s, current, ME.email)
     assert "Different client" not in material and "Our recap" in material
     assert [v["url"] for v in refs.values() if v["type"] == "meeting"] == ["https://calendar.example/8"]
+
+
+def test_unassigned_meetings_need_more_than_one_shared_person(s):
+    organiser, other = "alex@meridian.example", "dana@kestrel.example"
+
+    def meeting(key, days, host, guest, client=None):
+        start = NOW - timedelta(days=days)
+        return Event(id=key, subject="Weekly sync", start=start, end=start + timedelta(hours=1),
+                     organizer_email=host, attendees=[{"email": ME.email}, {"email": host}, {"email": guest}],
+                     client_id=client)
+
+    current = meeting("now", 0, organiser, "sam@meridian.example")
+    s.add_all([current, meeting("host", 1, organiser, other),
+               meeting("guest", 2, other, "sam@meridian.example"),
+               meeting("assigned", 3, organiser, "sam@meridian.example", s.query(Client).one().id),
+               meeting("both", 4, organiser, "sam@meridian.example"),
+               meeting("series", 5, other, "ravi@kestrel.example")])
+    s.commit()
+    assert [e.id for e in prep._earlier_meetings(s, current, ME.email)] == ["both"]
+    current.series_master_id = "weekly"
+    s.get(Event, "series").series_master_id = "weekly"
+    s.commit()
+    assert [e.id for e in prep._earlier_meetings(s, current, ME.email)] == ["both", "series"]
+
+
+def test_cached_plain_brief_from_before_client_matching_is_not_served(s, monkeypatch):
+    monkeypatch.setattr(settings, "llm_base_url", "")
+    s.add(Event(id="sync", subject="Weekly sync", start=NOW, end=NOW + timedelta(hours=1)))
+    set_state(s, prep._key("sync"), {"event_id": "sync", "model": False,
+              "brief": {"earlier": [{"ref": "e1", "summary": "Unrelated meeting"}]},
+              "sources": {"e1": {"type": "meeting", "key": "event:unrelated"}}})
+    s.commit()
+    api = TestClient(app)
+    path = "/api/events/sync/prep"
+    assert api.get(path).json()["prep"] is None
+    assert "sync" not in api.get("/api/prep").json()
+    rebuilt = api.post(path).json()["prep"]
+    assert not rebuilt["brief"]["earlier"] and api.get(path).json()["prep"] == rebuilt
+    assert "sync" in api.get("/api/prep").json()
 
 
 def test_prep_points_only_link_to_sources_in_the_meeting():

@@ -14,7 +14,7 @@ from .base import Ctx
 log = logging.getLogger(__name__)
 
 SELECT = (
-    "id,iCalUId,subject,bodyPreview,start,end,isAllDay,isCancelled,isOnlineMeeting,onlineMeeting,"
+    "id,iCalUId,seriesMasterId,subject,bodyPreview,start,end,isAllDay,isCancelled,isOnlineMeeting,onlineMeeting,"
     "location,organizer,attendees,showAs,sensitivity,webLink,responseStatus,type"
 )
 # Each event's transactionId too, with Book blocks on or while a block Outlook didn't confirm may yet turn up: it's
@@ -168,6 +168,8 @@ def _store(ctx: Ctx, rows: list, seen: set[str], history: bool) -> None:
         drop = ctx.excl.drop_reason(subject, e.get("bodyPreview") or "", attendees, (org.get("address") or "").lower(), ctx.me.email)
         row = ctx.s.get(Event, ev_id) or Event(id=ev_id)
         row.ical_uid = e.get("iCalUId")
+        series = e.get("seriesMasterId")
+        row.series_master_id = series if not (personal or drop) and isinstance(series, str) and len(series) <= 512 else None
         row.subject = "Private appointment" if personal else subject
         row.start, row.end = st, en
         row.all_day = bool(e.get("isAllDay"))

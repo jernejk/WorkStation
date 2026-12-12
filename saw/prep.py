@@ -28,6 +28,7 @@ from .text import aware, iso_z
 
 log = logging.getLogger(__name__)
 
+PLAIN_BRIEF_VERSION = 2  # earlier meetings checked against the client or series
 MAX_PEOPLE = 12
 LOOKUPS = 8
 CLOSED = ("done", "dismissed", "acknowledged")
@@ -70,12 +71,17 @@ def _legacy_key(event_id: str) -> str:
     return f"prep:{event_id}"[:512]
 
 
+def current_brief(saved: dict) -> bool:
+    # Older model briefs predate the model flag. Plain briefs always have it.
+    return saved.get("model") is not False or saved.get("plain_version") == PLAIN_BRIEF_VERSION
+
+
 def get_prep(s: Session, event_id: str) -> dict | None:
     saved = get_state(s, _key(event_id))
     if saved is None:
         saved = get_state(s, _legacy_key(event_id))
     # Long event ids can share a legacy key. Never open another meeting's sources.
-    if not isinstance(saved, dict) or saved.get("event_id") != event_id:
+    if not isinstance(saved, dict) or saved.get("event_id") != event_id or not current_brief(saved):
         return None
     return saved
 
@@ -111,21 +117,22 @@ def gather(s: Session, e: Event, me_email: str, client: McpClient | None = None)
 
 
 def _earlier_meetings(s: Session, event: Event, me: str):
-    """A common title alone, or my own presence on both invitations, is not evidence of a series."""
+    """Never cross a client boundary, including a missing assignment on just one invitation."""
     def guests(e):
         return {(a.get("email") or "").strip().lower() for a in (e.attendees or [])
-                if isinstance(a, dict)} - {"", me}
+                if isinstance(a, dict)} - {"", me, (e.organizer_email or "").strip().lower()}
 
     attendees = guests(event)
     organiser = (event.organizer_email or "").strip().lower()
     earlier = s.query(Event).filter(Event.subject == event.subject, Event.start < event.start,
-                                    Event.cancelled.is_(False), Event.personal.is_(False))
+                                    Event.client_id == event.client_id, Event.cancelled.is_(False), Event.personal.is_(False))
     count = 0
     for previous in earlier.order_by(Event.start.desc()).yield_per(25):
-        if event.client_id and previous.client_id and event.client_id != previous.client_id:
-            continue
+        same_series = event.series_master_id and event.series_master_id == previous.series_master_id
         same_organiser = organiser and organiser != me and organiser == (previous.organizer_email or "").strip().lower()
-        if (same_organiser or attendees.intersection(guests(previous))) and not is_background(previous):
+        shared_guest = not attendees.isdisjoint(guests(previous))
+        related = (same_organiser or shared_guest) if event.client_id is not None else (same_organiser and shared_guest)
+        if (same_series or related) and not is_background(previous):
             yield previous
             count += 1
             if count == 3:
@@ -179,6 +186,11 @@ def _gather(s: Session, e: Event, me_email: str, client: McpClient | None) -> tu
         topic_threads = tq.order_by(Thread.last_ts.desc()).limit(15).all()
     threads = {t.key: t for t in s.query(Thread).filter(Thread.key.in_(list(all_keys) or ["-"]))} if all_keys else {}
     threads.update({t.key: t for t in topic_threads})
+    # A recap can also arrive via a shared attendee or topic. Apply the same boundary there.
+    earlier = list(_earlier_meetings(s, e, me)) if e.subject else []
+    recaps = {f"event:{pe.ical_uid or pe.id}" for pe in earlier}
+    threads = {k: t for k, t in threads.items() if t.source != "recap" or k in recaps
+               or (e.client_id is not None and t.client_id == e.client_id and t.title != e.subject)}
     cid = {k: f"c{i + 1}" for i, k in enumerate(threads)}
     for k, t in threads.items():
         refs[cid[k]] = {"type": "conversation", "key": k, "title": t.title}
@@ -230,9 +242,9 @@ def _gather(s: Session, e: Event, me_email: str, client: McpClient | None) -> tu
         if tasks:
             parts.append("My open tasks here:\n" + "\n".join(tasks))
 
-    if e.subject:
+    if earlier:
         lines = []
-        for i, pe in enumerate(_earlier_meetings(s, e, me)):
+        for i, pe in enumerate(earlier):
             rid = f"e{i + 1}"
             recap = s.get(Thread, f"event:{pe.ical_uid or pe.id}")
             refs[rid] = {"type": "meeting", "title": pe.subject, "start": iso_z(aware(pe.start)),
@@ -301,6 +313,8 @@ def prepare(s: Session, event_id: str, client: McpClient | None = None, complete
         "sources": {k: v for k, v in refs.items()},
         "counts": {t: sum(1 for r in refs.values() if r["type"] == t) for t in ("conversation", "file", "note", "meeting")},
     }
+    if not use_model:
+        out["plain_version"] = PLAIN_BRIEF_VERSION
     # Retire only this meeting's old brief so the index cannot show its stale timestamp.
     legacy = s.get(SyncState, _legacy_key(e.id))
     if legacy and isinstance(legacy.value, dict) and legacy.value.get("event_id") == e.id:

@@ -129,6 +129,23 @@ class FakeCalendar:
         return {"value": []}
 
 
+def test_calendar_collects_series_for_work_meetings_only(s, monkeypatch):
+    monkeypatch.setattr(settings, "calendar_history_days", 0)
+
+    class Series(FakeCalendar):
+        def call(self, server, tool, args):
+            assert "seriesMasterId" in args["select"]
+            return {"value": [{"id": kind, "seriesMasterId": "weekly", "subject": "Planning", "sensitivity": kind,
+                               "start": {"dateTime": "2026-10-07T02:00:00Z"}, "end": {"dateTime": "2026-10-07T03:00:00Z"}}
+                              for kind in ("normal", "private")]}
+
+    collect_calendar(Ctx(s=s, client=Series(), me=Me(id="u", email=ME, name="Me", given="Me"),
+                         excl=Exclusions(), now=NOW.astimezone(timezone.utc)))
+    s.commit()
+    assert s.get(Event, "normal").series_master_id == "weekly"
+    assert s.get(Event, "private").series_master_id is None
+
+
 def test_paged_history_retries_the_unfinished_window(s, monkeypatch):
     monkeypatch.setattr(settings, "calendar_history_days", 50)
     now = datetime(2026, 10, 7, tzinfo=timezone.utc)

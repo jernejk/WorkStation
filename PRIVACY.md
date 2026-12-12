@@ -20,7 +20,7 @@ goes, and the one thing it sends to its author. It applies to WorkStation as rel
 WorkStation collects your mail, Teams chats, calendar, Copilot meeting recaps, files, Planner and To Do tasks,
 OneNote pages, Viva Engage threads and directory details for the people you work with. Your work Edge profile's
 history, your Copilot sessions and your Cowork and GitHub Copilot credits are optional, and only read if you set them
-up.
+up. WorkStation also saves the calendar series ID for work meetings to match earlier invitations in meeting briefs.
 
 All of it is stored in a Postgres database in `%LOCALAPPDATA%\WorkStation\app` on your PC. The database and
 WorkStation's window only listen on `127.0.0.1`, so nothing else on your network can reach them. Keys and

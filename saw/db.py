@@ -64,6 +64,7 @@ MIGRATIONS = [
     "ALTER TABLE thread ADD COLUMN IF NOT EXISTS follow_up JSON",
     "ALTER TABLE followup ADD COLUMN IF NOT EXISTS minutes INTEGER",
     "ALTER TABLE followup ADD COLUMN IF NOT EXISTS focus BOOLEAN",
+    "ALTER TABLE event ADD COLUMN IF NOT EXISTS series_master_id VARCHAR(512)",
     "ALTER TABLE event ADD COLUMN IF NOT EXISTS transaction_id VARCHAR(128)",
     "CREATE INDEX IF NOT EXISTS ix_event_transaction_id ON event (transaction_id)",
     # Teams chat message links need the chat context to open the chat (#162).
