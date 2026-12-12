@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import { Link } from "react-router-dom";
 import { api } from "../api/client";
 import type { CalEvent, Prep, PrepSource } from "../api/types";
 import { ago, dateTime } from "../lib/format";
@@ -26,7 +27,7 @@ const prepPath = (id: string) => `/api/events/${encodeURIComponent(id)}/prep`;
 function Ref({ id, src }: { id: string | null; src?: PrepSource }) {
   const { open } = useDrawer();
   if (!id || !src) return null;
-  if (src.type === "conversation" && src.key)
+  if ((src.type === "conversation" || src.type === "meeting") && src.key)
     return (
       <button type="button" className="ml-1 text-xs text-brand-700 hover:underline dark:text-brand-300" onClick={() => open(src.key!)}>
         {src.title ?? "conversation"}
@@ -50,12 +51,24 @@ function Block({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-function Brief({ p }: { p: Prep }) {
+function Brief({ p, close }: { p: Prep; close: () => void }) {
   const b = p.brief;
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 [overflow-wrap:anywhere]">
+      {p.model === false && (
+        <div className="rounded-lg bg-slate-50 p-3 text-sm dark:bg-slate-700/50">
+          <strong>Plain brief</strong>
+          <p>Add a model in <Link className="font-medium text-brand-700 underline dark:text-brand-300" to="/settings#model" onClick={close}>Settings</Link> for a summary and suggested talking points.</p>
+        </div>
+      )}
       {b.headline && <p className="reading text-base font-semibold text-slate-900 dark:text-white">{b.headline}</p>}
-      {b.context && <p className="reading text-sm">{b.context}</p>}
+      {p.model === false ? (
+        <Block title="Invitation">
+          {b.context && <p className="reading text-sm">{b.context}</p>}
+          {b.invitation && <a href={b.invitation} target="_blank" rel="noreferrer" className="text-xs text-brand-700 hover:underline dark:text-brand-300">Open invitation ↗</a>}
+          {!b.context && !b.invitation && <p className="text-sm muted">No agenda saved.</p>}
+        </Block>
+      ) : b.context && <p className="reading text-sm">{b.context}</p>}
       {b.before.length > 0 && (
         <Block title="Before it starts">
           <ul className="reading list-disc space-y-1 pl-5 text-sm">
@@ -74,6 +87,22 @@ function Brief({ p }: { p: Prep }) {
           </ol>
         </Block>
       )}
+      {b.people.length > 0 && (
+        <Block title={p.model === false ? "Who’s invited" : "Who's who"}>
+          <ul className="divide-y divide-slate-100 text-sm dark:divide-slate-700/60">
+            {b.people.map((x, i) => (
+              <li key={i} className="py-2">
+                <div>
+                  <span className="font-medium">{x.name}</span>
+                  {x.new && <span className="ml-2 rounded bg-amber-100 px-1.5 py-0.5 text-xs text-amber-800 dark:bg-amber-900/40 dark:text-amber-300">new to you</span>}
+                  {x.role && <span className="muted"> · {x.role}</span>}
+                </div>
+                {x.note && <div className="reading mt-0.5 text-slate-600 dark:text-slate-300">{x.note}</div>}
+              </li>
+            ))}
+          </ul>
+        </Block>
+      )}
       {b.open_loops.length > 0 && (
         <Block title="Open loops">
           <ul className="space-y-2 text-sm">
@@ -89,19 +118,18 @@ function Brief({ p }: { p: Prep }) {
           </ul>
         </Block>
       )}
-      {b.people.length > 0 && (
-        <Block title="Who's who">
-          <ul className="divide-y divide-slate-100 text-sm dark:divide-slate-700/60">
-            {b.people.map((x, i) => (
-              <li key={i} className="py-2">
-                <div>
-                  <span className="font-medium">{x.name}</span>
-                  {x.new && <span className="ml-2 rounded bg-amber-100 px-1.5 py-0.5 text-xs text-amber-800 dark:bg-amber-900/40 dark:text-amber-300">new to you</span>}
-                  {x.role && <span className="muted"> · {x.role}</span>}
-                </div>
-                {x.note && <div className="reading mt-0.5 text-slate-600 dark:text-slate-300">{x.note}</div>}
-              </li>
-            ))}
+      {!!b.earlier?.length && (
+        <Block title="Earlier meetings">
+          <ul className="space-y-2 text-sm">
+            {b.earlier.map(({ ref, summary }) => {
+              const src = p.sources[ref];
+              return (
+                <li key={ref} className="reading">
+                  {src?.start && dateTime(src.start)} <Ref id={ref} src={src} />
+                  {summary && <p className="muted">{summary}</p>}
+                </li>
+              );
+            })}
           </ul>
         </Block>
       )}
@@ -226,7 +254,7 @@ export function PrepProvider({ children }: { children: ReactNode }) {
                 <>
                   {busy && <Waiting steps={PREP_STEPS} className="mb-5" />}
                   <div className={busy ? "opacity-50" : ""}>
-                    <Brief p={prep} />
+                    <Brief p={prep} close={() => setEvent(null)} />
                   </div>
                 </>
               ) : null}

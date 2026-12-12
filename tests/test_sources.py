@@ -243,3 +243,44 @@ def test_meeting_prep_gathers_and_caches(s, monkeypatch):
     cached = TestClient(app).get("/api/events/ev%2F1%3D%3D/prep").json()
     assert cached["prep"]["brief"]["talking_points"] == ["Confirm pilot group"]
     assert TestClient(app).get("/api/events/nope/prep").status_code == 404
+
+
+def test_plain_meeting_prep_is_local_sourced_and_cached(s, monkeypatch):
+    def unexpected_call(*args, **kwargs):
+        pytest.fail("Plain prep must use saved data only")
+
+    monkeypatch.setattr(settings, "llm_base_url", "")
+    monkeypatch.setattr("saw.analyse.complete_json", unexpected_call)
+    monkeypatch.setattr("api.files.McpClient", unexpected_call)
+    topic = s.query(Project).one()
+    invitee = {"name": "Alex", "email": "alex@meridian.example"}
+    s.add_all([
+        Event(id="planning", subject="Planning", start=NOW, end=NOW + timedelta(hours=1), attendees=[invitee],
+              body_preview="Pick dates", project_id=topic.id, web_link="https://calendar.example/plan"),
+        Event(id="previous", subject="Planning", start=NOW - timedelta(days=7), end=NOW - timedelta(days=7, hours=-1),
+              web_link="https://calendar.example/previous"),
+        Thread(key="event:previous", source="recap", title="Planning", last_ts=NOW, summary="Agreed on a pilot."),
+        Thread(key="pilot", source="mail", title="Pilot dates", status="fyi", last_ts=NOW,
+               my_commitments=[{"text": "Send dates"}]),
+        Item(id="a", source="mail", thread_key="pilot", ts=NOW, sender_email=invitee["email"], participants=[]),
+        Thread(key="closed", source="mail", title="Cancelled", status="done", last_ts=NOW, project_id=topic.id,
+               asks=[{"text": "Already done"}]),
+        File(id="plan", source="sharepoint", name="Plan.docx", origin="folder", project_id=topic.id,
+             web_url="https://files.example/plan"),
+    ])
+    s.commit()
+    api = TestClient(app)
+    url = "/api/events/planning/prep"
+    result = api.post(url)
+    assert result.status_code == 200 and result.json()["enabled"] is False
+    out = result.json()["prep"]
+    brief, refs = out["brief"], out["sources"]
+    assert not out["model"] and not brief["talking_points"] and not brief["headline"]
+    assert brief["people"][0]["name"] == "Alex" and brief["context"] == "Pick dates"
+    assert [o["text"] for o in brief["open_loops"]] == ["Send dates"]
+    assert refs[brief["open_loops"][0]["ref"]]["key"] == "pilot"
+    assert refs[brief["documents"][0]["ref"]]["name"] == "Plan.docx"
+    assert brief["earlier"][0]["summary"] == "Agreed on a pilot."
+    assert refs[brief["earlier"][0]["ref"]]["url"] == "https://calendar.example/previous"
+    assert api.get(url).json()["prep"] == out
+    assert api.post("/api/events/missing/prep").status_code == 404

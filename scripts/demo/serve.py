@@ -122,6 +122,7 @@ def main() -> None:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("--port", type=int, default=8765)
     p.add_argument("--tz", help="IANA time zone for the app and the seed, e.g. Etc/GMT-10 (default: this device's)")
+    p.add_argument("--no-model", action="store_true", help="show plain briefs without the demo model")
     p.add_argument("--keep", action="store_true", help="keep the temp folder (and its demo.db) on exit")
     p.add_argument("--stop-on-eof", action="store_true", help="stop cleanly when stdin closes (how shoot.py stops it)")
     args = p.parse_args()
@@ -130,6 +131,8 @@ def main() -> None:
 
     folder = Path(tempfile.mkdtemp(prefix="ws-demo-"))
     _environment(folder, args.tz)
+    if args.no_model:
+        os.environ["SAW_LLM_BASE_URL"] = ""
     os.chdir(folder)
     sys.path[:0] = [str(ROOT), str(HERE)]
     _local_only()

@@ -1587,7 +1587,8 @@ def seed(s=None, now: datetime | None = None) -> dict:
         misc_state(b)
         s.flush()
         crimes(b)
-        ai_results(b, today["wave2"].id)
+        if settings.llm_enabled:
+            ai_results(b, today["wave2"].id)
         s.commit()
         counts = {t.name: s.execute(select(func.count()).select_from(t)).scalar() for t in Base.metadata.sorted_tables}
         return {k: v for k, v in counts.items() if v}

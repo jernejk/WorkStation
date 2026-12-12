@@ -775,11 +775,14 @@ export interface PrepSource {
 }
 
 export interface Prep {
+  model?: boolean;
   event_id: string;
   subject: string | null;
   start: string;
   generated_at: string;
   brief: {
+    invitation?: string | null;
+    earlier?: { ref: string; summary: string }[];
     headline: string;
     context: string;
     people: { name: string; role: string; note: string; new: boolean }[];

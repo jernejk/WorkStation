@@ -215,14 +215,12 @@ def prep_get(event_id: str, s: Session = Depends(db)):
 
 @router.post("/events/{event_id:path}/prep")
 def prep_make(event_id: str, s: Session = Depends(db)):
-    if not settings.llm_enabled:
-        raise HTTPException(409, "Meeting prep needs a model configured (SAW_LLM_*)")
     e = s.get(Event, event_id)
     if not e:
         raise HTTPException(404, "Meeting not found")
     if is_background(e):
         raise HTTPException(409, "That's a booking that runs for days, not a meeting, so there's nothing to prep")
-    client = McpClient(settings.proxy_url) if settings.proxy_url else None
+    client = McpClient(settings.proxy_url) if settings.llm_enabled and settings.proxy_url else None
     try:
         with _prep_lock:
             out = prep_mod.prepare(s, event_id, client)
@@ -232,7 +230,7 @@ def prep_make(event_id: str, s: Session = Depends(db)):
     finally:
         if client:
             client.close()
-    return {"prep": out, "enabled": True}
+    return {"prep": out, "enabled": out["model"]}
 
 
 # ---------------------------------------------------------------- Start my day / Wrap up my day (#122)
