@@ -42,3 +42,9 @@ def test_existing_markdown_link_is_kept_and_a_prefix_is_not_a_match():
         assert cp._with_links(wrapped, links) == wrapped
     for suffix in (")/revision", "]/revision", "?other", "#other"):
         assert cp._with_links(url + suffix, links).endswith(f"- Agenda: {url}")
+    assert cp._with_links(f'"{url}!"', links).endswith(f"- Agenda: {url}")
+    markdown = f"[Agenda]({url})next"
+    assert cp._with_links(markdown, links) == markdown
+    file = "https://files.example/Shared Documents/Plan (v2).docx"
+    prompt = f"{markdown} and [file]({file})next"
+    assert cp._with_links(prompt, [*links, {"name": "Plan", "url": file}]) == prompt

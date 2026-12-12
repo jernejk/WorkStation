@@ -1,0 +1,12 @@
+{
+  "markdown": "\\]\\((URL)\\)",
+  "double": "\"(URL)\"",
+  "single": "'(URL)'",
+  "curlyDouble": "“(URL)”",
+  "curlySingle": "‘(URL)’",
+  "angle": "<(URL)>",
+  "parentheses": "\\((URL)\\)",
+  "square": "\\[(URL)\\]",
+  "braces": "\\{(URL)\\}",
+  "bare": "(?:^|\\s)(URL)[.,;:!?…)\\]}>]*(?=\\s|$)"
+}

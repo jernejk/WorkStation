@@ -6,8 +6,10 @@ opens: the ask, who asked and by when, the conversation, the files shared in it 
 with links (Copilot opens them with the user's own permissions, so their content isn't pasted in).
 """
 
+import json
 import logging
 import re
+from pathlib import Path
 
 from sqlalchemy.orm import Session
 
@@ -123,14 +125,22 @@ def _fallback(a: dict, tool: str, links: list[dict]) -> str:
     return body + (f"\n\nUse these:\n{refs}" if refs else "")
 
 
+# Keep the editor and generated draft in agreement. Each alternative captures one whole URL.
+_URL_PATTERNS = json.loads((Path(__file__).parent / "data" / "copilot_urls.json").read_text(encoding="utf-8"))
+_URLS = "|".join(_URL_PATTERNS.values())
+
+
 def _with_links(prompt: str, links: list[dict]) -> str:
     """Restore references omitted by the model, even when a longer URL shares a prefix."""
+    if not links:
+        return prompt
+    # Known addresses can include unescaped spaces in file names. Match them literally, longest first.
+    urls = "|".join(re.escape(url) for url in sorted({link["url"] for link in links}, key=len, reverse=True))
+    present = {match[match.lastindex] for match in re.finditer(_URLS.replace("URL", urls), prompt)}
     missing = {}
     for link in links:
         url = link["url"]
-        # Match the editor's boundaries. A bracket in the middle of a longer URL isn't a closing delimiter.
-        pattern = r"""(?:^|[\s(<\[{"'‘“])""" + re.escape(url) + r"""[.,;:!?…)\]}>"'’”]*(?=\s|$)"""
-        if not re.search(pattern, prompt):
+        if url not in present:
             missing.setdefault(url, link["name"])
     if not missing:
         return prompt

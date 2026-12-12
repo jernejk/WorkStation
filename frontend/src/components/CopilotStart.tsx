@@ -1,7 +1,8 @@
 import { useDialog } from "../lib/useDialog";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { api } from "../api/client";
+import { copilotUrls } from "../lib/copilotUrls";
 import Waiting from "./Waiting";
 
 type Tool = "chat" | "cowork";
@@ -22,13 +23,6 @@ export interface CopilotTask {
 }
 
 const TOOL_LABEL: Record<Tool, string> = { chat: "Copilot Chat", cowork: "Cowork" };
-
-// Match whole links, including in Markdown and at the end of a sentence (see _with_links).
-function hasLink(prompt: string, url: string) {
-  const literal = url.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  // A closing bracket is punctuation only when the token ends there, e.g. "(url)." versus "url)/revision".
-  return new RegExp(String.raw`(?:^|[\s(<\[{"'‘“])${literal}[.,;:!?…)\]}>"'’”]*(?=\s|$)`).test(prompt);
-}
 
 /** "✨ Copilot" chip for an ask WorkStation thinks Copilot could help with. */
 export function CopilotChip({ tool, onClick }: { tool: Tool; onClick: () => void }) {
@@ -57,7 +51,8 @@ export function StartInCopilot({ task, onClose }: { task: CopilotTask; onClose: 
   const [copyState, setCopyState] = useState<"idle" | "pending" | "copied" | "manual">("idle");
   const [destination, setDestination] = useState<Tool | null>(null);
   const pending = copyState === "pending";
-  const included = d?.links.filter(link => hasLink(prompt, link.url)) ?? [];
+  const urls = useMemo(() => copilotUrls(prompt, d?.links.map(link => link.url) ?? []), [prompt, d]);
+  const included = d?.links.filter(link => urls.has(link.url)) ?? [];
   const [n, setN] = useState(0);
   const key = JSON.stringify(task);
 
