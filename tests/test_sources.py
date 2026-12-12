@@ -488,3 +488,52 @@ def test_saved_brief_is_not_served_after_the_meeting_moves_to_another_client(s, 
     s.commit()
     assert prep.get_prep(s, "next") is None
     assert not prep.prepare(s, "next")["brief"]["earlier"]
+
+
+def _series(s, *, current_client=None, current_topic=None, invite_client=None, recap_client=None, recap_topic=None):
+    s.add(Event(id="next", subject="Weekly sync", start=NOW, end=NOW + timedelta(hours=1), series_master_id="sync",
+                client_id=current_client, project_id=current_topic))
+    s.add(Event(id="last", subject="Weekly sync", start=NOW - timedelta(days=7), end=NOW - timedelta(days=7, hours=-1),
+                series_master_id="sync", client_id=invite_client))
+    s.add(Thread(key="event:last", source="recap", title="Weekly sync", last_ts=NOW, client_id=recap_client,
+                 project_id=recap_topic, summary="Meridian pricing"))
+    s.commit()
+
+
+@pytest.mark.parametrize("invite_owned", [False, True])
+def test_unassigned_meeting_leaves_out_a_recap_filed_under_a_client(s, monkeypatch, invite_owned):
+    monkeypatch.setattr(settings, "llm_base_url", "")
+    meridian = s.query(Client).one().id
+    _series(s, invite_client=meridian if invite_owned else None, recap_client=meridian)
+    assert not prep.prepare(s, "next")["brief"]["earlier"]
+
+
+def test_recap_filed_under_another_clients_topic_is_left_out(s, monkeypatch):
+    monkeypatch.setattr(settings, "llm_base_url", "")
+    s.add(Client(id=20, name="Kestrel"))
+    s.flush()
+    _series(s, current_client=20, recap_topic=s.query(Project).one().id)
+    assert not prep.prepare(s, "next")["brief"]["earlier"]
+
+
+def test_meetings_in_different_topics_without_clients_are_not_linked(s, monkeypatch):
+    monkeypatch.setattr(settings, "llm_base_url", "")
+    ours, theirs = Project(name="Depot agent", keywords=[], domains=[], active=True), Project(name="Pricing", keywords=[], domains=[], active=True)
+    s.add_all([ours, theirs])
+    s.flush()
+    _series(s, current_topic=ours.id, recap_topic=theirs.id)
+    assert not prep.prepare(s, "next")["brief"]["earlier"]
+
+
+@pytest.mark.parametrize("refile", ["recap", "invite"])
+def test_saved_brief_is_not_served_after_an_earlier_meeting_is_refiled(s, monkeypatch, refile):
+    monkeypatch.setattr(settings, "llm_base_url", "")
+    s.add(Client(id=20, name="Kestrel"))
+    s.flush()
+    _series(s, current_client=20)
+    assert [m["summary"] for m in prep.prepare(s, "next")["brief"]["earlier"]] == ["Meridian pricing"]
+    row = s.get(Thread, "event:last") if refile == "recap" else s.get(Event, "last")
+    row.client_id = s.query(Client).filter(Client.id != 20).one().id
+    s.commit()
+    assert prep.get_prep(s, "next") is None
+    assert not prep.prepare(s, "next")["brief"]["earlier"]

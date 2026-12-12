@@ -29,7 +29,7 @@ from .text import aware, iso_z
 
 log = logging.getLogger(__name__)
 
-SOURCE_VERSION = 6  # both kinds of brief must use the same client and series checks, and match the meeting as saved
+SOURCE_VERSION = 7  # both kinds of brief must pass the same ownership checks when built and when read
 MAX_PEOPLE = 12
 LOOKUPS = 8
 CLOSED = ("done", "dismissed", "acknowledged")
@@ -88,7 +88,37 @@ def get_prep(s: Session, event_id: str) -> dict | None:
     event = s.get(Event, event_id)
     if event is not None and (saved.get("client_id"), saved.get("series_master_id")) != (event.client_id, event.series_master_id):
         return None
+    # Earlier meetings and their recaps can be refiled after the brief was saved.
+    for src in (saved.get("sources") or {}).values():
+        if isinstance(src, dict) and src.get("type") == "meeting" and event is not None:
+            previous = s.get(Event, src["event_id"]) if src.get("event_id") else None
+            recap = s.get(Thread, src["key"]) if src.get("key") else None
+            if not _same_owner(s, event, previous, recap):
+                return None
     return saved
+
+
+def _owners(s: Session, *rows) -> set[tuple[str, int]]:
+    """Who the rows are filed under: a client, directly or through its topic, or else the topic itself."""
+    out = set()
+    for row in rows:
+        if row is None:
+            continue
+        if row.client_id is not None:
+            out.add(("client", row.client_id))
+        if row.project_id is not None:
+            topic = s.get(Project, row.project_id)
+            out.add(("client", topic.client_id) if topic is not None and topic.client_id is not None else ("topic", row.project_id))
+    return out
+
+
+def _same_owner(s: Session, event: Event, previous: Event | None, recap: Thread | None) -> bool:
+    """An earlier meeting may be cited only if nothing files it, or its recap, anywhere the meeting isn't."""
+    theirs = _owners(s, previous, recap)
+    if not theirs:
+        return True
+    mine = _owners(s, event)
+    return bool(mine) and len(mine | theirs) == 1
 
 
 def _clip(text: str | None, n: int) -> str:
@@ -135,14 +165,10 @@ def _earlier_meetings(s: Session, event: Event):
                                     Event.cancelled.is_(False), Event.personal.is_(False))
     count = 0
     for previous in earlier.order_by(Event.start.desc()).yield_per(25):
-        # A known conflict takes precedence over a matching title or series.
-        if event.client_id is not None and previous.client_id not in (None, event.client_id):
-            continue
         if event.series_master_id and previous.series_master_id and previous.series_master_id != event.series_master_id:
             continue
-        # The recap can be filed under a client even when its invitation isn't.
-        recap = s.get(Thread, f"event:{previous.ical_uid or previous.id}")
-        if event.client_id is not None and recap is not None and recap.client_id not in (None, event.client_id):
+        # A known owner on the invitation or its recap outranks a matching title or series.
+        if not _same_owner(s, event, previous, s.get(Thread, f"event:{previous.ical_uid or previous.id}")):
             continue
         if not is_background(previous):
             yield previous
@@ -259,7 +285,7 @@ def _gather(s: Session, e: Event, me_email: str, client: McpClient | None) -> tu
             rid = f"e{i + 1}"
             recap = s.get(Thread, f"event:{pe.ical_uid or pe.id}")
             refs[rid] = {"type": "meeting", "title": pe.subject, "start": iso_z(aware(pe.start)),
-                         "url": pe.web_link, "key": recap.key if recap else None}
+                         "url": pe.web_link, "key": recap.key if recap else None, "event_id": pe.id}
             plain["earlier"].append({"ref": rid, "summary": _clip(recap.summary, 500) if recap else ""})
             lines.append(f"[{rid}] {_local(pe.start)}" + (f": recap: {_clip(recap.summary, 500)}" if recap and recap.summary else ""))
         if lines:
