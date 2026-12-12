@@ -1,6 +1,6 @@
 # WorkStation review guide
 
-[Download the 64-second video](https://raw.githubusercontent.com/jernejk/WorkStation/pr-assets-review-3bc56f0/WorkStation.mp4) or choose a chapter below. The silent video has onscreen captions and chapter markers. All screens use fictional data.
+[Download the 64-second video](https://raw.githubusercontent.com/jernejk/WorkStation/pr-assets-review-3bc56f0/WorkStation.mp4) or [open the overview poster](Overview.png). The silent video has onscreen captions and chapter markers. All screens use fictional data.
 
 | Start | Change | Issue | View |
 | ---: | --- | --- | --- |
@@ -22,6 +22,14 @@ On the [testing branch](https://github.com/jernejk/WorkStation/pull/34), use the
 ```
 
 In **Asked of me**, choose **Eastfield handover** and expand **No date**. Restart the demo to reset it. Leave off `--testing` to keep the usual demo.
+
+## Test the changes together
+
+The Eastfield example also exercises [Today](https://github.com/jernejk/WorkStation/pull/31), [email drafts](https://github.com/jernejk/WorkStation/pull/29) and [Start in Copilot](https://github.com/jernejk/WorkStation/pull/30). The screens below show all six changes applied locally.
+
+![The full Eastfield check and its due date fit at both 1280 and 390 px. Reply all switches from Aisha to three recipients. The two files share a single link.](Eastfield.png)
+
+The completed supervisor check comes first in the conversation. The next open request appears on Today. Reply all hides the stale save action until the recipients are refreshed. Copying the prompt includes the shared attachment link once and the latest email link once.
 
 ## Visual guide
 
@@ -45,7 +53,7 @@ These are the same two requests in the fictional demo, captured on the fork’s 
 <details>
 <summary>Watch Reply all and Save changes (16 seconds)</summary>
 
-Watch the recipients change, then see what happens when the greeting changes after a save. The demo uses fictional mail and a simulated Outlook account.
+Watch the recipients change, then see what happens when the greeting changes after a save. The demo uses fictional mail and a local stand-in for Outlook.
 
 ![Watch Reply all and Save changes](pr-29.gif)
 
