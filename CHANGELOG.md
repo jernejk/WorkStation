@@ -6,6 +6,8 @@ Key changes in each version, newest first. Shown on WorkStation's **About** page
 
 ### Your lists
 
+- **Needs you**: Today shows the full request and its deadline above the conversation subject and topic.
+- **Due today**: Asked of me keeps deadlines on their local date and groups today’s work separately from the rest of this week.
 - **Check the source**: Looks done puts the suggestion beside the original quote, with a link to the conversation.
 - **Work after a cancellation**: A cancelled meeting can leave work open. Look for the cancellation message beside the request.
 - **Incomplete checks**: See which items had missing replies or unusable references and try again with **Check what I've done**.
@@ -16,6 +18,13 @@ Key changes in each version, newest first. Shown on WorkStation's **About** page
 
 - **List counts**: Counts appear once the results arrive. You can retry a failed request in place.
 - **Small windows**: Open **Menu** for navigation and search. Press Escape to close the menu.
+
+### Conversations and meetings
+
+- **Start in Copilot**: Suggested prompts include the listed links. If copying fails, the prompt is selected for manual copying.
+- **Meeting briefs**: Switch meetings or conversations while one is loading and the new selection keeps its own content.
+- **Keyboard navigation**: Escape closes one panel at a time and returns you to its opener. Arrow keys move between topic tabs.
+- **Email drafts**: Changing the reply type asks you to rewrite the draft. Editing a saved draft lets you save another copy.
 
 ## 0.9.4 – 11 December 2026
 

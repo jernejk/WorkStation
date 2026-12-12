@@ -31,7 +31,7 @@ export default function KpiCard({
     : "border-slate-200 dark:border-slate-700";
   const body = (
     <>
-      <div className="pointer-events-none absolute -right-6 -top-6 h-20 w-20 rounded-full bg-brand-500/10 blur-2xl" />
+      <div className="pointer-events-none absolute -right-16 -top-16 h-40 w-40 bg-[radial-gradient(circle,rgba(59,110,245,0.08),transparent_70%)]" />
       <div className="text-sm font-medium text-slate-500 dark:text-slate-400">{label}</div>
       <div className="mt-2 flex items-center gap-3">
         <div className="shrink-0 text-3xl font-bold tabular-nums text-slate-900 dark:text-white">{value}</div>

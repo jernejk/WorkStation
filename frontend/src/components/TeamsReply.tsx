@@ -1,3 +1,4 @@
+import { useDialog } from "../lib/useDialog";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
@@ -53,11 +54,7 @@ export function TeamsReply({ thread, title, about, webUrl, onClose }: { thread: 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [thread, n]);
 
-  useEffect(() => {
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && !busy && onClose();
-    window.addEventListener("keydown", esc);
-    return () => window.removeEventListener("keydown", esc);
-  }, [onClose, busy]);
+  const dialog = useDialog(true, () => { if (!busy) onClose(); });
 
   async function post() {
     setBusy("posting");
@@ -95,7 +92,7 @@ export function TeamsReply({ thread, title, about, webUrl, onClose }: { thread: 
 
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4" onMouseDown={() => !busy && onClose()}>
-      <div
+      <div {...dialog}
         role="dialog"
         aria-modal="true"
         aria-labelledby="teams-reply-h"

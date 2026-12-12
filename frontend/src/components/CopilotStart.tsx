@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useDialog } from "../lib/useDialog";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { api } from "../api/client";
 import Waiting from "./Waiting";
@@ -45,13 +46,19 @@ export function StartInCopilot({ task, onClose }: { task: CopilotTask; onClose: 
   const [d, setD] = useState<Drafted | null>(null);
   const [prompt, setPrompt] = useState("");
   const [err, setErr] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
+  const text = useRef<HTMLTextAreaElement>(null);
+  const [copyState, setCopyState] = useState<"idle" | "pending" | "copied" | "manual">("idle");
+  const [destination, setDestination] = useState<Tool | null>(null);
+  const pending = copyState === "pending";
+  const included = d?.links.filter(link => prompt.includes(link.url)) ?? [];
   const [n, setN] = useState(0);
   const key = JSON.stringify(task);
 
   useEffect(() => {
     let live = true;
     setD(null);
+    setCopyState("idle");
+    setDestination(null);
     setErr(null);
     api
       .post<Drafted>("/api/copilot/prompt", JSON.parse(key))
@@ -61,30 +68,42 @@ export function StartInCopilot({ task, onClose }: { task: CopilotTask; onClose: 
       live = false;
     };
   }, [key, n]);
-  useEffect(() => {
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", esc);
-    return () => window.removeEventListener("keydown", esc);
-  }, [onClose]);
+  const dialog = useDialog(true, onClose);
 
-  async function copy() {
-    await navigator.clipboard.writeText(prompt);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2500);
-  }
-  async function copyAndOpen(tool: Tool) {
-    await copy();
-    if (d) window.open(tool === "cowork" ? d.cowork_url : d.chat_url, "_blank", "noopener");
+  const url = (tool: Tool) => tool === "cowork" ? d!.cowork_url : d!.chat_url;
+
+  async function copy(tool?: Tool) {
+    if (!d || pending) return;
+    setDestination(tool ?? null);
+    setCopyState("pending");
+    try {
+      await navigator.clipboard.writeText(prompt);
+    } catch {
+      setCopyState("manual");
+      text.current?.focus();
+      text.current?.select();
+      return;
+    }
+    if (!text.current) return; // closed while waiting for clipboard permission
+    setCopyState("copied");
+    if (tool) {
+      // With noopener, even a successful open may return null. Keep a direct link available either way.
+      try {
+        window.open(url(tool), "_blank", "noopener");
+      } catch {
+        // A blocked window doesn't undo the successful copy.
+      }
+    }
   }
   const other: Tool = d?.tool === "cowork" ? "chat" : "cowork";
 
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4" onMouseDown={onClose}>
-      <div
+      <div {...dialog}
         role="dialog"
         aria-modal="true"
         aria-labelledby="copilot-h"
-        className="w-full max-w-2xl space-y-3 rounded-xl border border-slate-200 bg-white p-5 shadow-2xl dark:border-slate-600 dark:bg-slate-800"
+        className="max-h-full w-full max-w-2xl space-y-3 overflow-y-auto [overflow-wrap:anywhere] rounded-xl border border-slate-200 bg-white p-5 shadow-2xl dark:border-slate-600 dark:bg-slate-800"
         onMouseDown={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-3">
@@ -104,30 +123,52 @@ export function StartInCopilot({ task, onClose }: { task: CopilotTask; onClose: 
           <>
             {d.why && <p className="rounded-lg bg-violet-50 px-3 py-2 text-sm text-violet-900 dark:bg-violet-900/30 dark:text-violet-100">{d.why}</p>}
             <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400" htmlFor="copilot-prompt">
-              Suggested prompt (edit it if you like)
+              {copyState === "manual" ? "Copy this prompt manually" : "Suggested prompt (edit it if you like)"}
             </label>
-            <textarea id="copilot-prompt" className="input h-56 w-full font-mono text-xs leading-relaxed" value={prompt} onChange={(e) => setPrompt(e.target.value)} />
-            {d.links.length > 0 && (
+            <textarea
+              id="copilot-prompt" ref={text} className="input h-48 w-full font-mono text-xs leading-relaxed sm:h-56"
+              value={prompt} readOnly={pending}
+              onChange={(e) => {
+                setPrompt(e.target.value);
+                setCopyState("idle");
+                setDestination(null);
+              }}
+            />
+            {copyState === "manual" && (
+              <p role="alert" className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-900/30 dark:text-amber-100">
+                Couldn’t copy automatically. Use your device’s Copy command on the selected text above.
+              </p>
+            )}
+            {included.length > 0 && (
               <p className="text-xs muted">
-                Links in it: {d.links.map((l) => l.name).join(" · ")}. Copilot opens them with your own access.
+                <strong>Links in this prompt ({included.length})</strong> · {included.map(l => l.name).join(" · ")}
               </p>
             )}
             <div className="flex flex-wrap items-center gap-2 pt-1">
-              <button type="button" className="btn-primary" onClick={() => copyAndOpen(d.tool)}>
+              <button type="button" className="btn-primary" disabled={pending || !prompt.trim()} onClick={() => copy(d.tool)}>
                 Copy and open {TOOL_LABEL[d.tool]} ↗
               </button>
-              <button type="button" className="btn-secondary" onClick={copy}>
-                {copied ? "✓ Copied" : "Copy"}
+              <button type="button" className="btn-secondary" disabled={pending || !prompt.trim()} onClick={() => copy()}>
+                {copyState === "copied" ? "✓ Copied" : pending ? "Copying…" : "Copy"}
               </button>
-              <button type="button" className="btn-secondary" onClick={() => copyAndOpen(other)}>
+              <button type="button" className="btn-secondary" disabled={pending || !prompt.trim()} onClick={() => copy(other)}>
                 Use {TOOL_LABEL[other]} instead ↗
               </button>
               <span className="flex-1" />
-              <button type="button" className="text-xs text-brand-700 hover:underline dark:text-brand-300" onClick={() => setN((x) => x + 1)}>
+              <button type="button" className="text-xs text-brand-700 hover:underline dark:text-brand-300" disabled={pending} onClick={() => setN((x) => x + 1)}>
                 Write it again
               </button>
             </div>
-            <p className="text-xs muted">Paste the prompt into {TOOL_LABEL[d.tool]} and press send. WorkStation never sends anything for you.</p>
+            {destination && !pending ? (
+              <p role="status" className="text-sm">
+                {copyState === "copied" ? "Copied. If no window opened, " : "Once you’ve copied it, "}
+                <a className="font-medium text-brand-700 underline dark:text-brand-300" href={url(destination)} target="_blank" rel="noreferrer">
+                  open {TOOL_LABEL[destination]} ↗
+                </a>{" "}and paste the prompt.
+              </p>
+            ) : (
+              <p className="text-xs muted">Paste the prompt into {TOOL_LABEL[d.tool]} and press send. WorkStation never sends anything for you.</p>
+            )}
           </>
         )}
       </div>
