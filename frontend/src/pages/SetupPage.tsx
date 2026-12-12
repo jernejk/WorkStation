@@ -87,6 +87,10 @@ const BACK = [
 const STEPS = ["Azure", "Proxy", "Connections", "AI model", "Browser", "GitHub", "Organisation", "You", "Done"];
 /** The conductor's pose on each page (frontend/public/setup/<pose>.png; the usual mascot until a page has its own). */
 const POSES = ["ticket", "tracks", "thumbs", "chatting", "files", "credits", "organisation", "dog", "flag"];
+/** How often the collector runs, in words: 15 -> "15 minutes", 60 -> "hour", 120 -> "2 hours". */
+const intervalLabel = (minutes: number) => minutes >= 60 && minutes % 60 === 0
+  ? (minutes === 60 ? "hour" : `${minutes / 60} hours`)
+  : `${minutes} minutes`;
 /** Anything that takes longer than this gets something to read while it waits. */
 const SLOW = 2500;
 
@@ -113,6 +117,7 @@ export default function SetupPage() {
   const [setup, setSetup] = useState<Setup | null>(null);
   const [step, setStep] = useState(0);
   const [back, setBack] = useState(90);
+  const [collectInterval, setCollectInterval] = useState(15);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [subs, setSubs] = useState<Subscription[] | null>(null);
@@ -130,6 +135,12 @@ export default function SetupPage() {
   const load = async () => {
     const s = await api.get<Setup>("/api/setup");
     setSetup(s);
+    try {
+      const app = await api.get<{ collect_interval_minutes: number; collect_interval_options: number[] }>("/api/settings/app");
+      setCollectInterval(app.collect_interval_minutes);
+    } catch {
+      // Settings not available yet (mid-setup); keep the default.
+    }
     return s;
   };
   useEffect(() => {
@@ -538,7 +549,7 @@ export default function SetupPage() {
         {step === 8 && (
           <Step n={9} title="All set">
             <p>
-              WorkStation now collects every 15 minutes while it's running (it lives in the tray). The first collection reads the last two weeks, so give it a
+              WorkStation now collects every {intervalLabel(collectInterval)} while it's running (it lives in the tray). The first collection reads the last two weeks, so give it a
               few minutes.
             </p>
             <fieldset className="space-y-2 rounded-lg border border-slate-200 p-3 dark:border-slate-700">
