@@ -132,7 +132,7 @@ function Panel({
             <>
               <div className="divide-y divide-slate-100 dark:divide-slate-700/40">
                 {shown.map((t) => (
-                  <ThreadRow key={t.key} t={t} selected={sel.has(t.key)} onSelect={(on) => sel.toggle(t.key, on)} compact={compact} />
+                  <ThreadRow key={t.key} t={t} selected={sel.has(t.key)} onSelect={(on) => sel.toggle(t.key, on)} compact={compact} needsYou={id === "needs-you"} />
                 ))}
               </div>
               {limit && threads.length > limit && (

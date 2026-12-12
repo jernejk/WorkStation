@@ -5,7 +5,8 @@ export type HelpEntry = { path: string; title: string; what: string; how: string
 
 export const HELP: HelpEntry[] = [
   { path: "/", title: "Today", what: "Your day at a glance: what needs you, what you're waiting on, your next meeting and the day's timeline.",
-    changes: [{ version: "0.9.4", note: "Due now and Scheduled: reminders you set with ⏰ Schedule (s on a row) show here when they're due. A red banner at the top of every page says when collection has stopped working, and how to fix it." },
+    changes: [{ version: "0.9.5", note: "Needs you shows the request and its due date before the subject. Open a meeting brief’s source and press Escape to return to the brief." },
+      { version: "0.9.4", note: "Due now and Scheduled: reminders you set with ⏰ Schedule (s on a row) show here when they're due. A red banner at the top of every page says when collection has stopped working, and how to fix it." },
       { version: "0.7.0", note: "A booking longer than 10 hours, like a weekly series someone booked as one event running for weeks, shows in the strip above the timeline with its dates (Until 4 Dec), like an all-day event. It doesn't count as a meeting or make you look busy all day." },
       { version: "0.6.3", note: "Start my day and Wrap up my day (top right): a summary of today's meetings and what needs you, or of what came in and what to do first tomorrow." }],
     how: ["Start my day: today's meetings in order, the one to prepare for first, what's flagged (no agenda, back to back, people from outside) and what's waiting on you. Wrap up my day: what you got done today and what's left, then what came in, sorted into needs you, can wait and can ignore, and what to do first tomorrow. Nothing is sent; Refresh makes it again.",

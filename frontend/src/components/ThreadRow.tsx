@@ -2,6 +2,7 @@ import { useState, type KeyboardEvent, type MouseEvent } from "react";
 import { api, threadPath, topicPatch } from "../api/client";
 import type { Status, Thread } from "../api/types";
 import { ago, CLOSE_HINT, ENGAGE_WHY, importanceDots, SOURCE_APP, STATUS_LABEL, stillOpen } from "../lib/format";
+import { dueBucket, dueLabel, hasDue } from "../lib/due";
 import { Avatars, Edge, moveFocus, short, useDensity, useMeName } from "../lib/ui";
 import HoverCard from "./HoverCard";
 import TopicChip from "./TopicChip";
@@ -27,6 +28,20 @@ export function nextStep(t: Thread): string {
   const s = (t.summary || "").replace(/\s+/g, " ").trim();
   const first = s.split(/(?<=[.!?])\s/)[0];
   return first.length > 10 ? first : s;
+}
+
+function Deadline({ due }: { due?: string | null }) {
+  if (!hasDue(due)) return null;
+  const [bucket] = dueBucket(due);
+  const label = dueLabel(due);
+  const tone = bucket === 0 ? "bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-200"
+    : bucket === 1 ? "bg-amber-100 text-amber-900 dark:bg-amber-900/40 dark:text-amber-100"
+    : "bg-slate-100 text-slate-700 dark:bg-slate-700 dark:text-slate-200";
+  return (
+    <span title={label} className={`inline-block max-w-full rounded-full px-2 py-0.5 text-[11px] font-medium [overflow-wrap:anywhere] ${tone}`}>
+      {bucket === 1 ? "Due today" : bucket === 0 ? `Overdue · ${label}` : `Due ${label}`}
+    </span>
+  );
 }
 
 function people(t: Thread, me: string | null): string[] {
@@ -75,6 +90,7 @@ export default function ThreadRow({
   t,
   showProject = true,
   compact = false,
+  needsYou = false,
   selected,
   onSelect,
   active = false,
@@ -83,6 +99,7 @@ export default function ThreadRow({
   t: Thread;
   showProject?: boolean;
   compact?: boolean;
+  needsYou?: boolean;
   selected?: boolean;
   onSelect?: (checked: boolean) => void;
   /** In a list with a reading pane: this row is the one shown. */
@@ -97,6 +114,8 @@ export default function ThreadRow({
   const [density] = useDensity();
   const me = useMeName();
   const title = t.title || "(no subject)";
+  const ask = needsYou ? stillOpen(t.asks)[0] : undefined;
+  const step = nextStep(t);
 
   async function setStatus(status: Status) {
     setBusy(true);
@@ -137,7 +156,7 @@ export default function ThreadRow({
         act[k]();
       }
     };
-    const step = nextStep(t);
+
     return (
       <div
         data-row
@@ -147,24 +166,38 @@ export default function ThreadRow({
           active ? "bg-brand-50 dark:bg-brand-950/50" : expanded ? "bg-slate-50 dark:bg-slate-700/40" : "hover:bg-slate-50 dark:hover:bg-slate-700/40"
         }`}
         aria-current={active || undefined}
-        aria-label={`${title}. ${STATUS_LABEL[t.status]}`}
+        aria-label={needsYou && ask
+          ? [ask.text, hasDue(ask.due) ? `Due ${dueLabel(ask.due)}` : null, title].filter(Boolean).join(". ")
+          : `${title}. ${STATUS_LABEL[t.status]}`}
       >
         <HoverCard content={() => (onActivate ? null : <ThreadDetail t={t} />)}>
-          <div className="flex min-h-[2.4rem] items-center gap-2.5 py-1.5 pl-1 pr-2">
+          <div className={`flex min-h-[2.4rem] items-center gap-x-2.5 gap-y-1 pl-1 pr-2 ${needsYou ? "flex-wrap py-2" : "py-1.5"}`}>
             <Edge status={t.status} label={STATUS_LABEL[t.status]} />
             {onSelect && (
               <input type="checkbox" className="shrink-0" checked={!!selected} onChange={(e) => onSelect(e.target.checked)} aria-label={`Select ${title}`} tabIndex={-1} />
             )}
             <SourceIcon source={t.source} className="h-3.5 w-3.5" />
-            <button type="button" onClick={() => (onActivate ? onActivate(t) : setExpanded((v) => !v))} className="flex min-w-0 flex-1 items-baseline gap-2 text-left" tabIndex={-1}>
-              <span className={`${!compact && step ? "max-w-[45%] shrink-0" : "min-w-0 flex-1"} truncate text-sm font-semibold text-slate-900 group-hover:text-brand-700 dark:text-slate-100 dark:group-hover:text-brand-300`}>
-                {title}
-              </span>
-              {!compact && step && <span className="min-w-0 flex-1 truncate text-sm text-slate-500 dark:text-slate-400">{step}</span>}
+            <button type="button" onClick={() => (onActivate ? onActivate(t) : setExpanded((v) => !v))} aria-expanded={needsYou ? expanded : undefined} className={`flex min-w-0 flex-1 items-baseline gap-2 text-left ${needsYou ? "flex-wrap gap-y-1" : ""}`} tabIndex={-1}>
+              {needsYou ? (
+                <>
+                  <span className="min-w-0 flex-1 basis-48 text-sm font-semibold text-slate-900 [overflow-wrap:anywhere] group-hover:text-brand-700 dark:text-slate-100 dark:group-hover:text-brand-300">
+                    {ask?.text || step || title}
+                  </span>
+                  <Deadline due={ask?.due} />
+                </>
+              ) : (
+                <>
+                  <span className={`${!compact && step ? "max-w-[45%] shrink-0" : "min-w-0 flex-1"} truncate text-sm font-semibold text-slate-900 group-hover:text-brand-700 dark:text-slate-100 dark:group-hover:text-brand-300`}>
+                    {title}
+                  </span>
+                  {!compact && step && <span className="min-w-0 flex-1 truncate text-sm text-slate-500 dark:text-slate-400">{step}</span>}
+                </>
+              )}
               {t.importance >= 4 && <span className="shrink-0 text-xs text-red-500" title={`Importance ${t.importance}/5`}>{importanceDots(t.importance)}</span>}
               {t.scheduled && <ScheduledChip s={t.scheduled} />}
             </button>
-            <span className="flex shrink-0 items-center gap-2">
+            <span className={`flex min-w-0 items-center gap-2 ${needsYou ? "basis-full pl-8 sm:pl-[3.75rem]" : "shrink-0"}`}>
+              {needsYou && <span className="min-w-0 flex-1 truncate text-xs muted" title={title}>{title}</span>}
               {showProject && (
                 <TopicChip
                   project={t.project}
@@ -174,7 +207,8 @@ export default function ThreadRow({
                   locked={t.project_locked || t.client_locked}
                   themes={t.themes ?? []}
                   label={title}
-                  maxW={compact ? "max-w-[12rem]" : "max-w-[20rem]"}
+                  shortName={needsYou}
+                  maxW={needsYou ? "max-w-[42%]" : compact ? "max-w-[30vw] sm:max-w-[12rem]" : "max-w-[30vw] sm:max-w-[20rem]"}
                   onPick={async (p) => {
                     await api.patch(threadPath(t.key), topicPatch(p));
                     refresh();
@@ -254,7 +288,12 @@ export default function ThreadRow({
                 </span>
               )}
             </div>
-            {!compact && t.summary && (
+            {needsYou && (ask || step) ? (
+              <div className="mt-1 flex flex-wrap items-baseline gap-2 text-sm [overflow-wrap:anywhere]">
+                <span>{ask?.text || step}</span>
+                <Deadline due={ask?.due} />
+              </div>
+            ) : !compact && t.summary && (
               <p className="reading mt-1 line-clamp-2 text-sm text-slate-700 [overflow-wrap:anywhere] dark:text-slate-300">{t.summary}</p>
             )}
             <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
