@@ -149,6 +149,11 @@ def analyse_threads(s: Session, me: Me, now: datetime | None = None) -> dict:
                 log.warning("LLM analysis failed for %s: %s", t.key[:60], err)
                 _heuristic(t, items, me)
                 stats["analysis_errors"] += 1
+            elif not _has_work_lists(data):
+                # Never sync an incomplete read as four empty lists. Leave the counts pending for a retry.
+                log.warning("Incomplete analysis for %s", t.key[:60])
+                stats["analysis_errors"] += 1
+                continue
             else:
                 _apply(t, data, items)
                 stats["analysed_llm"] += 1
@@ -228,6 +233,11 @@ def _prompt(t: Thread, items: list[Item], me: Me, context: str | None) -> str:
         f"Context (best guess): {context or 'unassigned'}\nParticipants: {people}\n"
         f"Today: {datetime.now(timezone.utc).strftime('%Y-%m-%d')}\n\n{_transcript(items, me)}"
     )
+
+
+def _has_work_lists(data) -> bool:
+    fields = ("asks_of_me", "my_commitments", "their_commitments", "decisions")
+    return isinstance(data, dict) and all(isinstance(data.get(key), list) for key in fields)
 
 
 def _apply(t: Thread, data: dict, items: list[Item] | None = None) -> None:
