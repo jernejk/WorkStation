@@ -121,8 +121,13 @@ until you say so, apart from the obvious tidying. Everything done on your behalf
 
 Some asks are work Microsoft 365 Copilot can do or start for you. On **Asked of me**, these have a **✨ Copilot Chat**
 or **✨ Cowork** chip. Click it, or open any ask and choose **✨ Start in Copilot**, and WorkStation writes a prompt
-with the context and links to the conversation and files. **Copy and open** Copilot Chat or Cowork, paste it and
-press send. WorkStation never sends anything for you.
+with the context and links to the conversation and files. If you remove a link, WorkStation offers to add it back
+when you copy. Untick that option to leave it out.
+
+Choose **Copy and open** Copilot Chat or Cowork. If copying fails, WorkStation
+[selects the prompt for you](images/features/start-in-copilot-manual.png). Press **Ctrl+C** to copy it.
+If the tab doesn’t open, use the link in the dialog. Paste the prompt into Copilot and press send when you’re
+ready. WorkStation never sends anything for you.
 
 ### End of day: Wrap up my day
 
