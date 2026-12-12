@@ -2,6 +2,12 @@
 
 Key changes in each version, newest first. Shown on WorkStation's **About** page and shared as a PDF beside the installer.
 
+## Next version
+
+### Everyday use
+
+- **Page loading**: Today loads less code at startup because pages such as Ask load when you open them.
+
 ## 0.9.4 – 11 December 2026
 
 ### Everyday use
