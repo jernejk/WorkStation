@@ -39,8 +39,10 @@ export default async function checkCopilotLinks(page, base, shot = async () => {
   }
   await prompt.fill(value.split(original.url).join(`"${original.url}!"`));
   check(!(await references.innerText()).includes(original.name), "A quoted edit kept the original reference");
+  await prompt.fill(value.split(original.url).join(`(${original.url})/revision`));
+  check(!(await references.innerText()).includes(original.name), "A revised link kept the original reference");
   for (const wrapped of [`(${original.url}).`, `"${original.url}"`, `[${original.url}],`, `‘${original.url}’.`, `<${original.url}>`,
-    `[Read](${original.url})next`]) {
+    `[Read](${original.url})next`, `[Read](${original.url} "Meeting notes")`]) {
     await prompt.fill(value.split(original.url).join(wrapped));
     check((await references.innerText()).includes(original.name), "Punctuation hid an intact reference");
   }
@@ -64,5 +66,5 @@ export default async function checkCopilotLinks(page, base, shot = async () => {
   await dialog.getByRole("button", { name: "Copy", exact: true }).click();
   check(await page.evaluate(() => window.demoCopy.value === "Summarise the conversation." && window.demoCopy.opened === 1),
     "Copy alone should respect edits and leave windows alone");
-  return { passed: 21 };
+  return { passed: 23 };
 }

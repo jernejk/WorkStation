@@ -1,6 +1,8 @@
 """Start in Copilot keeps the listed references in the suggested text."""
 
+import json
 import os
+from pathlib import Path
 
 import pytest
 from sqlalchemy import create_engine
@@ -31,20 +33,20 @@ def test_draft_restores_omitted_links_after_limiting_generated_text(answer, monk
     assert all(result["prompt"].count(link["url"]) == 1 for link in result["links"])
 
 
-def test_existing_markdown_link_is_kept_and_a_prefix_is_not_a_match():
-    url = "https://work.example/agenda"
-    links = [{"name": "Agenda", "url": url}] * 2
-    original = f"Read [the agenda]({url})."
-    assert cp._with_links(original, links) == original
-    assert cp._with_links(f"See {url}/revised", links).splitlines()[2:] == ["References", f"- Agenda: {url}"]
-    assert cp._with_links(original, []) == original
-    for wrapped in (f'"{url}"', f"[{url}],", f"‘{url}’.", f"<{url}>"):
-        assert cp._with_links(wrapped, links) == wrapped
-    for suffix in (")/revision", "]/revision", "?other", "#other"):
-        assert cp._with_links(url + suffix, links).endswith(f"- Agenda: {url}")
-    assert cp._with_links(f'"{url}!"', links).endswith(f"- Agenda: {url}")
-    markdown = f"[Agenda]({url})next"
-    assert cp._with_links(markdown, links) == markdown
-    file = "https://files.example/Shared Documents/Plan (v2).docx"
-    prompt = f"{markdown} and [file]({file})next"
-    assert cp._with_links(prompt, [*links, {"name": "Plan", "url": file}]) == prompt
+EXAMPLES = json.loads(Path(__file__).with_name("copilot-urls.json").read_text(encoding="utf-8"))
+
+
+@pytest.mark.parametrize("text,present", EXAMPLES["cases"])
+def test_only_missing_links_are_appended_once(text, present):
+    for url in EXAMPLES["urls"]:
+        prompt = text.replace("URL", url)
+        links = [{"name": "Agenda", "url": url}] * 2
+        expected = prompt if present else f"{prompt}\n\nReferences\n- Agenda: {url}"
+        assert cp._with_links(prompt, links) == expected
+
+
+def test_longer_link_wins_over_a_prefix_and_an_empty_list_changes_nothing():
+    url = EXAMPLES["urls"][0]
+    links = [{"name": "Plan", "url": url}, {"name": "Other", "url": url + "!"}]
+    assert cp._with_links(url + "!", links).endswith(f"References\n- Plan: {url}")
+    assert cp._with_links(url, []) == url

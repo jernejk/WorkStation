@@ -1,0 +1,38 @@
+{
+  "urls": [
+    "https://work.example/plan?week=1&day=2#notes",
+    "https://files.example/Shared Documents/Plan (v2).docx"
+  ],
+  "cases": [
+    ["URL", true],
+    ["\"URL\"", true],
+    ["\"URL!\"", false],
+    ["\"URL\"!", true],
+    ["‘URL’.", true],
+    ["'URL!'", false],
+    ["“URL”", true],
+    ["[Read](URL)next", true],
+    ["Read [the agenda](URL).", true],
+    ["[Read](URL!)next", false],
+    ["[Read](URL \"Meeting notes\")", true],
+    ["[Read](URL \"Meeting notes\")next", true],
+    ["[Read](URL 'Meeting notes')", true],
+    ["[Read](URL (Meeting notes))", true],
+    ["[Read](URL! \"Meeting notes\")", false],
+    ["[URL],", true],
+    ["<URL>", true],
+    ["(URL).", true],
+    ["{URL} and <URL>", true],
+    ["Read URL!", true],
+    ["URL)/revision", false],
+    ["(URL)/revision", false],
+    ["URL]/revision", false],
+    ["[URL]/revision", false],
+    ["URL/revised", false],
+    ["URL-edited", false],
+    ["URL?other", false],
+    ["URL#other", false],
+    ["prefixURL", false],
+    ["URL-revised and URL, then URL.", true]
+  ]
+}

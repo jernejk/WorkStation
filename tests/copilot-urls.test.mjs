@@ -2,32 +2,18 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { copilotUrls } from "../frontend/src/lib/copilotUrls.ts";
+import examples from "./copilot-urls.json" with { type: "json" };
 
-const url = "https://work.example/plan?week=1&day=2#notes";
-const file = "https://files.example/Shared Documents/Plan (v2).docx";
-for (const [text, present] of [
-  ['"URL!"', false],
-  ['"URL"!', true],
-  ["‘URL’.", true],
-  ["'URL!'", false],
-  ["“URL”", true],
-  ["[Read](URL)next", true],
-  ["[Read](URL!)next", false],
-  ["[URL],", true],
-  ["(URL).", true],
-  ["{URL} and <URL>", true],
-  ["Read URL!", true],
-  ["URL)/revision", false],
-  ["URL]/revision", false],
-  ["prefixURL", false],
-  ["URL-revised and URL, then URL.", true],
-]) {
+for (const [text, present] of examples.cases) {
   test(text, () => {
-    const prompt = text.replaceAll("URL", url) + "\nSee [plan](" + file + ")next";
-    assert.deepEqual([...copilotUrls(prompt, [url, file])], present ? [url, file] : [file]);
+    for (const url of examples.urls) {
+      const prompt = text.replaceAll("URL", url);
+      assert.deepEqual([...copilotUrls(prompt, [url])], present ? [url] : []);
+    }
   });
 }
 
 test("a longer known URL wins over a shorter one with sentence punctuation", () => {
+  const [url] = examples.urls;
   assert.deepEqual([...copilotUrls(url + "!", [url, url + "!"])], [url + "!"]);
 });

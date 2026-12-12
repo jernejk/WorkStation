@@ -1,12 +1,5 @@
 {
-  "markdown": "\\]\\((URL)\\)",
-  "double": "\"(URL)\"",
-  "single": "'(URL)'",
-  "curlyDouble": "“(URL)”",
-  "curlySingle": "‘(URL)’",
-  "angle": "<(URL)>",
-  "parentheses": "\\((URL)\\)",
-  "square": "\\[(URL)\\]",
-  "braces": "\\{(URL)\\}",
-  "bare": "(?:^|\\s)(URL)[.,;:!?…)\\]}>]*(?=\\s|$)"
+  "markdown": "\\]\\((URL)(?:[ \\t]+(?:\"[^\"\\r\\n]*\"|'[^'\\r\\n]*'|\\([^()\\r\\n]*\\)))?\\)",
+  "quoted": "\"(URL)\"|'(URL)'|“(URL)”|‘(URL)’",
+  "prose": "(?:\\((URL)\\)|\\[(URL)\\]|<(URL)>|\\{(URL)\\}|(?:^|\\s)(URL))[.,;:!?…)\\]}>]*(?=\\s|$)"
 }
