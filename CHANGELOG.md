@@ -6,9 +6,9 @@ Key changes in each version, newest first. Shown on WorkStation's **About** page
 
 ### Fixes
 
+- **Start in Copilot**: The prompt includes the links shown, and you can copy it by hand if the clipboard fails.
 - **Switching meetings and conversations**: When you switch quickly, a slow reply can no longer replace the brief or conversation you're reading.
 - **Calendar times** stay correct on a computer outside the UTC time zone when WorkStation reads a meeting from SQLite.
-- **Start in Copilot**: The prompt includes the links shown, and you can copy it by hand if the clipboard fails.
 
 ## 0.9.4 – 11 December 2026
 
