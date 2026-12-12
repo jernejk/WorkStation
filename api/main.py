@@ -239,7 +239,8 @@ def people_find(q: str = "", limit: int = 8, s: Session = Depends(db)):
 
 
 def _iso(dt: datetime | None) -> str | None:
-    return dt.astimezone(timezone.utc).isoformat() if dt else None
+    # SQLite returns our UTC columns without an offset. astimezone alone would assume the host zone.
+    return _aware_dt(dt).astimezone(timezone.utc).isoformat() if dt else None
 
 
 def _now() -> datetime:

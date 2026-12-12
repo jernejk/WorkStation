@@ -53,7 +53,7 @@ export default async function checkPanelResponses(page, base = "http://127.0.0.1
     await page.unroute(pattern, intercept);
   }
   return { passed: ["late brief", "late cache miss", "saved brief on reopen", "independent refresh errors and progress",
-    "late conversation", "conversation loading and errors", "Ask navigation"] };
+    "late conversation", "same conversation selected twice", "conversation loading and errors", "reselected conversation ignores old Ask", "Ask navigation"] };
 
   async function checkMeetings() {
     const [a, b] = project.events.filter((e) => e.id.startsWith("demo-evt-ahead-"));
@@ -117,6 +117,15 @@ export default async function checkPanelResponses(page, base = "http://127.0.0.1
     await checkPanel(second.title, second.summary, first.summary);
 
     await close();
+    // A second shortcut for the same key still starts a fresh selection, even without closing.
+    const previous = await hold(items(first), () => open(first));
+    const repeat = await hold(items(first), () => open(first));
+    await reply(repeat, await (await repeat.fetch()).json());
+    await heading(first.title).waitFor();
+    await reply(previous, { detail: "Superseded read" }, 503);
+    await checkPanel(first.title, first.summary, "Superseded read");
+    await close();
+
     const oldLoad = await hold(items(first), () => open(first));
     await page.keyboard.press("Escape");
     const currentLoad = await hold(items(second), () => open(second));
@@ -139,6 +148,13 @@ export default async function checkPanelResponses(page, base = "http://127.0.0.1
     await heading(second.title).waitFor();
     await reply(oldAsk, { id: 42 });
     check(page.url() === original, "A previous conversation navigated to Ask");
+    await checkPanel(second.title, second.summary, first.summary);
+    const sameAsk = await startAsk();
+    const newLoad = await hold(items(second), () => open(second));
+    await reply(newLoad, await (await newLoad.fetch()).json());
+    await heading(second.title).waitFor();
+    await reply(sameAsk, { id: 43 });
+    check(page.url() === original, "Ask navigated after reselecting the same conversation");
     await checkPanel(second.title, second.summary, first.summary);
     const activeAsk = await startAsk();
     const session = await (await activeAsk.fetch()).json();

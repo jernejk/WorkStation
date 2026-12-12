@@ -7,6 +7,7 @@ Key changes in each version, newest first. Shown on WorkStation's **About** page
 ### Fixes
 
 - **Switching meetings and conversations**: When you switch quickly, a slow reply can no longer replace the brief or conversation you're reading.
+- **Calendar times** stay correct on a computer outside the UTC time zone when WorkStation reads a meeting from SQLite.
 
 ## 0.9.4 – 11 December 2026
 

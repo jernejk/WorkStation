@@ -1,5 +1,5 @@
 import { StartInCopilot, type CopilotTask } from "./CopilotStart";
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { api, threadPath } from "../api/client";
 import type { Ask, DocFile, Status, Thread, ThreadItem } from "../api/types";
 import DraftEmail from "./DraftEmail";
@@ -14,7 +14,7 @@ import AskAboutButton from "./AskAboutButton";
 import Schedule, { ScheduledChip } from "./Schedule";
 
 type DrawerOptions = { draft?: boolean; about?: string };
-type Selection = DrawerOptions & { key: string };
+type Selection = DrawerOptions & { key: string; opening: number };
 
 /** `open(key, { draft: true })` opens the conversation with Draft an email ready; `about` is the item it answers. */
 const Ctx = createContext<{ open: (key: string, opts?: DrawerOptions) => void; version: number; refresh: () => void }>({
@@ -66,14 +66,18 @@ export function DrawerProvider({ children }: { children: ReactNode }) {
   const [selection, setSelection] = useState<Selection | null>(null);
   const [version, setVersion] = useState(0);
   const refresh = useCallback(() => setVersion((v) => v + 1), []);
-  const open = useCallback((key: string, opts?: DrawerOptions) => setSelection({ key, ...opts }), []);
+  // Following a link to this same conversation is still a new selection.
+  const opening = useRef(0);
+  const open = useCallback((key: string, opts?: DrawerOptions) => {
+    setSelection({ key, ...opts, opening: ++opening.current });
+  }, []);
   // A completed action can close only the drawer it started in, even after reopening the same thread.
   const close = useCallback(() => setSelection((current) => current === selection ? null : current), [selection]);
 
   return (
     <Ctx.Provider value={{ open, version, refresh }}>
       {children}
-      {selection && <ThreadDrawer key={selection.key} selection={selection} close={close} />}
+      {selection && <ThreadDrawer key={selection.opening} selection={selection} close={close} />}
     </Ctx.Provider>
   );
 }
