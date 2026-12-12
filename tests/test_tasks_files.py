@@ -216,12 +216,32 @@ def test_unusable_continuation_does_not_retire_tasks(db, problem):
     assert db.get(Task, "planner:p1").status == "in_progress"
 
 
-@pytest.mark.parametrize("changing_token,limit", [(False, 2), (True, 4)])
-def test_endless_continuations_stop_and_keep_the_cache(db, monkeypatch, changing_token, limit):
+def test_planner_finishes_a_healthy_101_page_list(db):
+    class LongList(Fake):
+        def rest(self, server, path, queries=None):
+            if path != "/v1.0/me/planner/tasks":
+                return super().rest(server, path, queries)
+            number = int((queries or {}).get("$skiptoken", 1))
+            page = {"value": [{"id": f"task{number}", "title": f"Review item {number}"}]}
+            if number < 101:
+                page["@odata.nextLink"] = f"?$skiptoken={number + 1}"
+            return page
+
+    run = ctx(db, LongList())
+    collect_tasks(run)
+    db.commit()
+    assert not run.failures and run.stats["tasks_planner"] == 101
+    assert db.get(Task, "planner:task101").title == "Review item 101"
+    assert get_state(db, "tasks.last_run") == z(NOW)
+    retry = ctx(db, LongList())
+    collect_tasks(retry)
+    assert retry.stats["tasks_skipped"] == 1
+
+
+def test_changing_fragments_stop_and_keep_the_cache(db):
     collect_tasks(ctx(db, Fake()))
     set_state(db, "tasks.last_run", None)
     db.commit()
-    monkeypatch.setattr("saw.collect.tasks.MAX_PAGES", 4, raising=False)
     calls = []
 
     class Endless(Fake):
@@ -229,14 +249,13 @@ def test_endless_continuations_stop_and_keep_the_cache(db, monkeypatch, changing
             if server != "planner":
                 return super().rest(server, path, queries)
             calls.append(queries)
-            assert len(calls) <= limit
-            token = len(calls) if changing_token else "again"
-            return {"value": [], "@odata.nextLink": f"?$skiptoken={token}#{len(calls)}"}
+            assert len(calls) <= 2
+            return {"value": [], "@odata.nextLink": f"?$skiptoken=again#{len(calls)}"}
 
     run = ctx(db, Endless())
     collect_tasks(run)
     db.commit()
-    assert len(calls) == limit and list(run.failures) == ["Planner"]
+    assert len(calls) == 2 and list(run.failures) == ["Planner"]
     assert run.stats["tasks_todo"] == 2 and get_state(db, "tasks.last_run") is None
     assert db.get(Task, "planner:p1").status == "in_progress"
 

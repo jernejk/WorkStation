@@ -27,7 +27,7 @@ WINDOW_KEY = "calendar.window"  # the rolling window last read: {"at", "start", 
 MISSING_KEY = "calendar.missing"  # events a read in parts didn't find: {id: when first missed}
 HISTORY_STEPS_PER_RUN = 3
 SPLIT_MIN = timedelta(hours=6)  # a paged answer is read again in halves no shorter than this
-MAX_READS = 32  # calendar reads for one window in one run
+MAX_READS = 32  # finish any history interval already paging before pausing
 
 
 def collect_calendar(ctx: Ctx) -> None:
@@ -72,24 +72,22 @@ def _readable(e) -> bool:
         return False
 
 
-def _read(ctx: Ctx, start, end, select: str) -> tuple[list | None, bool]:
-    """One read of the calendar view: (its events, whether more pages follow). The events are None when the answer
-    isn't a list of them: an error (an "error" key with any value but null), or text."""
-    res = ctx.client.call(
-        "calendar",
-        "ListCalendarView",
-        {"startDateTime": iso_z(start), "endDateTime": iso_z(end), "timeZone": "UTC", "select": select, "top": 500},
-    )
+def _read(ctx: Ctx, start, end, select: str, link: str | None) -> tuple[list | None, str | None]:
+    """Read one page in the same calendar interval, keeping the connector's continuation opaque."""
+    args = {"startDateTime": iso_z(start), "endDateTime": iso_z(end), "timeZone": "UTC", "select": select, "top": 500}
+    if link:
+        args["nextLink"] = link
+    res = ctx.client.call("calendar", "ListCalendarView", args)
     if not isinstance(res, dict) or res.get("error") is not None or not isinstance(res.get("value"), list):
-        return None, False
-    return res["value"], bool(res.get("@odata.nextLink"))
+        return None, None
+    return res["value"], res.get("@odata.nextLink")
 
 
 def _window(ctx: Ctx, start, end, history: bool = False) -> datetime | None:
     """Return the start of continuous coverage back from the end, or None for no progress.
 
-    An answer with more pages to come is read again in halves, down to SPLIT_MIN and at most MAX_READS reads, so each
-    part is read in full. Only a part read in full can say an event has gone: cached events overlapping it that no read
+    Read paged intervals again in halves down to SPLIT_MIN, then follow any remaining pages.
+    Only a part read in full can say an event has gone: cached events overlapping it that no read
     returned (overlapping, so leave that began before the window goes too). One read is one snapshot of the calendar,
     so what it doesn't have is deleted. Parts are read moments apart, though, and an event moved between two of them
     is in neither: what a read in parts misses is deleted only when the next read of the window misses it too
@@ -99,14 +97,15 @@ def _window(ctx: Ctx, start, end, history: bool = False) -> datetime | None:
     seen: set[str] = set()
     whole: list[tuple] = []  # parts read in full
     todo = [(start, end)]
+    link, pages = None, set()
     reads, complete = 0, True
     while todo:
-        if reads >= MAX_READS:
+        if reads >= MAX_READS and not (history and link):
             log.warning("calendar: %d reads didn't cover the window in full; the rest is read next time", reads)
             complete = False
             break
-        lo, hi = todo.pop()
-        rows, more = _read(ctx, lo, hi, select)
+        lo, hi = todo[-1]
+        rows, more = _read(ctx, lo, hi, select, link)
         reads += 1
         if rows is None:
             log.warning("calendar: the connector's answer had no list of events; nothing was deleted")
@@ -114,15 +113,23 @@ def _window(ctx: Ctx, start, end, history: bool = False) -> datetime | None:
             break
         ok = all(_readable(e) for e in rows)
         _store(ctx, rows, seen, history)
+        # Splitting cannot separate meetings at the same instant. Finish the interval before moving on.
+        if ok and isinstance(more, str) and hi - lo < 2 * SPLIT_MIN:
+            link = more.partition("#")[0]
+            if link and link not in pages:
+                pages.add(link)
+                continue
+        todo.pop()
+        link = None
+        pages.clear()
         if more and ok and rows and hi - lo >= 2 * SPLIT_MIN:
             mid = lo + (hi - lo) / 2
             # Walk history backwards so the last complete part is a safe cursor even at the read limit.
             todo += [(lo, mid), (mid, hi)] if history else [(mid, hi), (lo, mid)]
         elif more or not ok:
             complete = False  # what's missing may be on a later page, or in a row that couldn't be read
-            if history:
-                break  # never move the cursor past a gap
-        else:
+        elif complete or not history:
+            # Keep collecting older meetings after a gap, but never checkpoint past it.
             whole.append((lo, hi))
     stale = {}
     for lo, hi in whole:
