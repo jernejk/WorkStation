@@ -751,6 +751,54 @@ def story_threads(b: Builder) -> None:
     ], place="Modern Work practice", why=("people",), topic=PRACTICE, status="fyi",
         summary="Ruth has four passes for the Copilot summit; Sam and Jordan want one.")
 
+# Extra examples for serve.py --testing, grouped under one topic for filtering in Asked of me.
+HANDOVER = "Eastfield handover"
+HANDOVER_TOPIC = (HANDOVER, "engagement", "Kestrel Logistics", [HANDOVER],
+                  "Weekend cover and induction for the new Eastfield depot.", False)
+K_ROSTER = "mail:AAQkDemoKestrel-roster"
+
+
+def testing_threads(b: Builder) -> None:
+    from saw.models import File, FileShare, Item
+
+    c = b.c
+    previous, upcoming = c.workday(1), c.workday_ahead(1)
+    aisha, marco, pete = "aisha.khan@kestrel.example", "marco.rossi@kestrel.example", "pete.walsh@kestrel.example"
+    b.thread(K_ROSTER, "Eastfield weekend roster", [
+        (c.at(previous, 9), aisha, "Hi Alex, could you confirm the supervisor list today? "
+         "I've attached the weekend roster and the handover notes. Marco and Pete are copied in."),
+        (c.at(previous, 11), ME_EMAIL, "I've checked the supervisor list against the depot directory. All names are current."),
+        (c.ago(minutes=20), aisha, f"Thanks Alex. By {c.today:%d %B}, can you check the roster against the notes and "
+         f"tell Marco who can cover any gaps? Please send Pete the final roster by {upcoming:%d %B}."),
+    ], topic=HANDOVER, status="waiting_on_me", to=[marco, pete], attach=True,
+        summary="The supervisor list is confirmed. Aisha needs the weekend cover checked before Pete gets the roster.",
+        asks=[ask("Confirm the Eastfield supervisor list", aisha, previous),
+              ask("Compare the Eastfield weekend roster with the handover notes and send Marco a list of shifts "
+                  "without a supervisor, including who can cover each gap before the depot opens",
+                  aisha, c.today, "chat", minutes=45, focus=True),
+              ask("Send Pete the final Eastfield roster", aisha, upcoming)])
+
+    # Mail attachments have distinct IDs but share the URL of the message they came with.
+    first = b.s.query(Item).filter_by(thread_key=K_ROSTER).order_by(Item.ts).first()
+    for name, size in [("Weekend roster.xlsx", 48_500), ("Handover notes.docx", 27_300)]:
+        fid = f"demo-file-{_h(first.id + name)}"
+        b.s.add(File(id=fid, source="mail", name=name, size=size, web_url=first.web_url, origin="shared",
+                     modified_at=first.ts, modified_by=first.sender_name, modified_by_email=first.sender_email,
+                     project_id=first.project_id, client_id=first.client_id, seen_at=c.now))
+        b.s.add(FileShare(file_id=fid, item_id=first.id, thread_key=K_ROSTER, shared_by=first.sender_name,
+                          shared_at=first.ts, how="attachment"))
+
+    b.thread("mail:AAQkDemoKestrel-passes", "Eastfield visitor passes", [
+        (c.at(c.workday(2), 14), pete, f"Alex, could you send the visitor numbers by {previous:%d %B} for the gate passes?"),
+        (c.ago(minutes=32), pete, "The gatehouse is still waiting on those numbers. Can you chase them up?"),
+    ], topic=HANDOVER, status="waiting_on_me", summary="Pete is waiting for a headcount to order gate passes.",
+        asks=[ask("Send Pete the visitor numbers for Eastfield", pete, previous)])
+    b.thread("chat:19:eastfield-induction_demo@thread.v2", "Eastfield induction", [
+        (c.ago(minutes=41), marco, "Alex, when you get a chance, can you find a buddy for the new starters at Eastfield?"),
+    ], topic=HANDOVER, status="waiting_on_me", summary="Marco wants a buddy for the new starters. No date set.",
+        asks=[ask("Find a buddy for the new starters at Eastfield", marco)])
+
+
 SVC = "service.desk@strantheavy.example"
 PEOPLE[SVC] = ("Service Desk", "IT Service Desk", "IT", ORG, None)
 
@@ -1384,6 +1432,10 @@ def followups(b: Builder, threads: list, done_bg: list[tuple[str, datetime]]) ->
     b.s.flush()
     for f in b.s.query(Followup):
         f.created_at = f.first_seen or c.now
+    if K_ROSTER in b.keys:
+        # Only the first request is done. Keep the other two open in the same conversation.
+        confirmed = b.s.query(Followup).filter_by(thread_key=K_ROSTER, list="asks", position=0).one()
+        decide(b.s, confirmed, "done", now=c.ago(minutes=5))
     # My own past decisions (Done for you, Work patterns).
     # The ask was read soon after it arrived and I marked it done as I replied, so Work patterns shows it come and go.
     from saw.models import Thread
@@ -1514,9 +1566,9 @@ def _check_target(engine) -> None:
         raise SystemExit("Refusing to seed inside WorkStation's own data folder.")
 
 
-def seed(s=None, now: datetime | None = None) -> dict:
+def seed(s=None, now: datetime | None = None, *, testing: bool = False) -> dict:
     """Wipe the database the app is configured for (it must be SQLite) and fill it with the demo world.
-    Returns counts per table. `now` defaults to the current time."""
+    Returns counts per table. `now` defaults to the current time. `testing` adds the Eastfield handover examples."""
     from zoneinfo import ZoneInfo
 
     from sqlalchemy import func, select
@@ -1540,7 +1592,8 @@ def seed(s=None, now: datetime | None = None) -> dict:
             s.add(clients[name])
         s.flush()
         topics = {}
-        for name, kind, client, keywords, desc, pin in TOPICS:
+        topic_rows = TOPICS + [HANDOVER_TOPIC] if testing else TOPICS
+        for name, kind, client, keywords, desc, pin in topic_rows:
             topics[name] = Project(name=name, kind=kind, domains=[], keywords=keywords, active=True, pin_menu=pin,
                                    pin_home=pin, client_id=clients[client].id if client else None, description=desc,
                                    suggested=False)
@@ -1552,6 +1605,8 @@ def seed(s=None, now: datetime | None = None) -> dict:
         story_threads(b)
         done_bg = background_threads(b)
         today = events(b)
+        if testing:
+            testing_threads(b)
         threads = b.finish()
         files(b)
         tasks(b)

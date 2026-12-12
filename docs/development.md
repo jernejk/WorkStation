@@ -72,3 +72,27 @@ fictional world, never a real WorkStation. `scripts/demo/world.py` fills a throw
 `scripts/demo/serve.py` runs the app on that database with stand-ins for Microsoft 365, Azure and the AI model (nothing
 leaves the PC), and `scripts/demo/shoot.py` takes the screenshots in `docs/images`. Each script's docstring says how
 to run it.
+
+### Try the testing examples
+
+From the repository root with the [Python dependencies](../CONTRIBUTING.md#what-a-good-pull-request-has) installed
+in `.venv`, build the frontend once and start the demo.
+
+```powershell
+npm --prefix frontend ci
+npm --prefix frontend run build
+.venv\Scripts\python.exe scripts\demo\serve.py --testing
+```
+
+Open [the local demo](http://127.0.0.1:8765). Leave external links unopened.
+
+- In **Today → Needs you**, expand **Eastfield weekend roster** and choose **Open thread**. The supervisor list is
+  done. The long roster check is due today and the final roster is due next working day. Both attachments link to
+  the same original email.
+- Choose **Draft a reply**, type a short note and select **Write it**. Reply goes to Aisha. Select **Reply all**
+  and write it again to include Marco and Pete. Nothing is sent.
+- In **Asked of me**, filter by **Eastfield handover** and group **By due date**. Four requests are open.
+  Visitor numbers are overdue. Expand **No date** to find the buddy request.
+
+To reset, press Ctrl+C, run the last command again and reload the page. Each start uses a fresh temporary database.
+Omit `--testing` for the usual screenshot data.
