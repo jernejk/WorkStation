@@ -2,6 +2,12 @@
 
 Key changes in each version, newest first. Shown on WorkStation's **About** page and shared as a PDF beside the installer.
 
+## Next version
+
+### Fixes
+
+- **Start in Copilot**: The prompt includes the links shown, and you can copy it by hand if the clipboard fails.
+
 ## 0.9.4 – 11 December 2026
 
 ### Everyday use

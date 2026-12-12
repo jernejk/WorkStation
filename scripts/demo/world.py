@@ -335,10 +335,10 @@ def _copilot_prompt(user: str) -> dict:
                            "3. Draft a short email to Dana with the list as a table and the three dates, "
                            "asking Nina Patel to confirm the rooms before midday.")}
     if "pricing" in low:
-        return {"tool": "chat", "why": "Chat can compare the draft pricing with the rate card quickly.",
-                "prompt": ("Review the attached Blue Ridge intranet pricing against our standard rate card. "
-                           "Flag anything below rate, any missing phases and the total by phase, then suggest "
-                           "two ways to bring the total down without cutting the content migration.")}
+        return {"tool": "chat", "why": "Chat can check the proposal against the pricing sheet and flag differences.",
+                "prompt": ("Review the Blue Ridge intranet pricing for Tom by midday. Compare the proposal with the "
+                           "pricing sheet and list the total for each phase. Check the rates against our standard "
+                           "rate card if you can find it. Tell me what you couldn’t verify.")}
     return {"tool": "chat", "why": "Chat can draft this from the conversation.",
             "prompt": f"Help me with this task: {task}. Use the linked conversation for context and draft a reply I can send."}
 
