@@ -25,6 +25,8 @@ export default function DraftEmail({ thread, isMail, about = "", onClose }: { th
   const [mode, setMode] = useState<Mode>(isMail ? "reply" : "new");
   const [ask, setAsk] = useState("");
   const [draft, setDraft] = useState<EmailDraft | null>(null);
+  // Keep separators while someone is typing the next address. Only the saved list needs parsing.
+  const [toText, setToText] = useState("");
   const [outOfDate, setOutOfDate] = useState(false);
   const [edited, setEdited] = useState(false);
   const [busy, setBusy] = useState<"" | "writing" | "saving">("");
@@ -62,6 +64,7 @@ export default function DraftEmail({ thread, isMail, about = "", onClose }: { th
         return;
       }
       setDraft(next);
+      setToText(next.to.join(", "));
       setOutOfDate(false);
       setEdited(false);
     } catch (e) {
@@ -181,7 +184,15 @@ export default function DraftEmail({ thread, isMail, about = "", onClose }: { th
             <>
               <label className="block text-sm">
                 <span className="muted">To</span>
-                <input className="input mt-1" readOnly={writing} value={draft.to.join(", ")} onChange={(e) => edit({ to: e.target.value.split(/[,;]\s*/).filter(Boolean) })} />
+                <input
+                  className="input mt-1"
+                  readOnly={writing}
+                  value={toText}
+                  onChange={(e) => {
+                    setToText(e.target.value);
+                    edit({ to: e.target.value.split(/[,;]/).map((address) => address.trim()).filter(Boolean) });
+                  }}
+                />
               </label>
               <label className="block text-sm">
                 <span className="muted">Subject</span>

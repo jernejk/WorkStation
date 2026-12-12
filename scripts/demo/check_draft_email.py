@@ -96,12 +96,17 @@ def check(page: Page, server: Server, screenshots: bool) -> None:
         pending.fulfill(response=pending.fetch())
     subject.fill("Training dates")
     to.fill("nina.patel@harbourside.example")
+    # Type the separator as a person would. Pasting a whole list can hide a lost delimiter.
+    to.press("End")
+    to.press_sequentially("; dana.whitfield@harbourside.example")
+    expect(to).to_have_value("nina.patel@harbourside.example; dana.whitfield@harbourside.example")
     body.fill("Hi Nina, can you hold the rooms until midday?")
     button("Copy").click()
     assert page.evaluate("window.copied") == "Training dates\n\n" + body.input_value()
     new = save()
     assert new["mode"] == "new" and new["reply_to"] is None
-    assert new["to"] == [to.input_value()] and new["subject"] == subject.input_value()
+    assert new["to"] == ["nina.patel@harbourside.example", "dana.whitfield@harbourside.example"]
+    assert new["subject"] == subject.input_value()
     for field, change in ((subject, "New dates"), (to, "dana.whitfield@harbourside.example")):
         original = field.input_value()
         field.fill(change)
