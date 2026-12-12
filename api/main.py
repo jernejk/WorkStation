@@ -1101,11 +1101,13 @@ def _scoped_events(s: Session, eq, p: Project | None, client_id: int | None = No
     return eq.filter(Event.project_id == p.id).all()
 
 
-def _summary(s: Session, p: Project | None, now: datetime, client: Client | None = None) -> dict:
+def _summary(s: Session, p: Project | None, now: datetime, client: Client | None = None, *, work=None) -> dict:
     cid = client.id if client else None
     base = s.query(Thread).filter(Thread.automated.is_(False))
-    recent = _scoped_threads(
-        base.filter(Thread.last_ts >= now - timedelta(days=WORK_DAYS), Thread.status.notin_(CLOSED)), p, cid)
+    # A reminder changes active counts, while the conversation stays in the activity history.
+    if work is None:
+        work = _work_threads(s, now)
+    recent = _scoped_threads(work.filter(Thread.status.notin_(CLOSED)), p, cid)
     last = next(iter(_scoped_threads(base.order_by(Thread.last_ts.desc()), p, cid, limit=1)), None)
     eq = s.query(Event).filter(Event.start >= now, Event.cancelled.is_(False), Event.personal.is_(False)).order_by(Event.start)
     nxt = next((e for e in _scoped_events(s, eq, p, cid) if not is_background(e)), None)
@@ -1147,17 +1149,18 @@ def projects(s: Session = Depends(db)):
     now = _now()
     topics = s.query(Project).filter(Project.active.is_(True), Project.suggested.is_(False)).all()
     names = _project_names(s)
-    rows = [{**_summary(s, p, now), "client": names.clients.get(p.client_id)} for p in topics]
+    work = _work_threads(s, now)
+    rows = [{**_summary(s, p, now, work=work), "client": names.clients.get(p.client_id)} for p in topics]
     rows.sort(key=lambda r: r["last_activity"] or "", reverse=True)
     clients = []
     for c in s.query(Client).filter(Client.active.is_(True)).order_by(Client.name).all():
-        clients.append({**_summary(s, None, now, client=c), "domains": c.domains or [],
+        clients.append({**_summary(s, None, now, client=c, work=work), "domains": c.domains or [],
                         "topic_ids": [p.id for p in topics if p.client_id == c.id]})
     suggested = s.query(Project).filter(Project.suggested.is_(True)).order_by(Project.created_at.desc()).all()
     keys = {k for p in suggested for k in (p.suggestion or {}).get("examples") or []}
     threads = {t.key: t for t in s.query(Thread).filter(Thread.key.in_(keys))} if keys else {}
     suggestions = [_suggestion_out(p, names, threads) for p in suggested]
-    return {"projects": rows, "clients": clients, "suggestions": suggestions, "unassigned": _summary(s, None, now),
+    return {"projects": rows, "clients": clients, "suggestions": suggestions, "unassigned": _summary(s, None, now, work=work),
             "max_pending": topic_suggestions.MAX_PENDING}
 
 
@@ -1753,8 +1756,9 @@ def pinned(s: Session = Depends(db)):
     rows = s.query(Project).filter(Project.active.is_(True), Project.suggested.is_(False),
                                    or_(Project.pin_menu.is_(True), Project.pin_home.is_(True))).order_by(Project.name).all()
     now = _now()
+    work = _work_threads(s, now) if any(p.pin_home for p in rows) else None
     return {"menu": [{"id": p.id, "name": p.name, "kind": p.kind} for p in rows if p.pin_menu],
-            "home": [_summary(s, p, now) for p in rows if p.pin_home]}
+            "home": [_summary(s, p, now, work=work) for p in rows if p.pin_home]}
 
 
 class AcceptIn(BaseModel):

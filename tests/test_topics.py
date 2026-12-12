@@ -14,6 +14,7 @@ from saw.assign import reassign_all, rebuild_threads  # noqa: E402
 from saw.db import Base, SessionLocal, engine  # noqa: E402
 from saw.models import Client, Item, Project, Thread  # noqa: E402
 from saw.rules import match  # noqa: E402
+from saw.schedule import ScheduledItem  # noqa: E402
 from saw.state import get_state  # noqa: E402
 
 NOW = datetime.now(timezone.utc)
@@ -106,6 +107,26 @@ def test_rollup(db):
     misc.client_id, misc.client_locked = 1, True
     rebuild_threads(db, {"mail:misc"})
     assert misc.client_id == 1
+
+
+def test_topic_counts_leave_out_parked_conversations(db):
+    from api.main import app
+
+    db.get(Thread, "mail:q7").status = "waiting_on_me"
+    db.get(Project, 10).pin_home = True
+    db.add(ScheduledItem(kind="remind", thread_key="mail:q7", start_at=NOW + timedelta(days=1),
+                         tz="UTC", created_at=NOW, updated_at=NOW))
+    db.commit()
+    api = TestClient(app)
+    overview = api.get("/api/projects").json()
+    topic = next(p for p in overview["projects"] if p["id"] == 10)
+    client = next(c for c in overview["clients"] if c["id"] == 1)
+    detail = api.get("/api/projects/10").json()
+    assert detail["parked"] == ["mail:q7"] and detail["threads"][0]["key"] == "mail:q7"
+    assert api.get("/api/today").json()["counts"]["needs_me"] == 0
+    for summary in (topic, client, detail["summary"], api.get("/api/pinned").json()["home"][0]):
+        assert summary["active_threads"] == summary["waiting_on_me"] == 0
+        assert summary["sources"] == {} and summary["last_activity"]
 
 
 def test_api(db):
