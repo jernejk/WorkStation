@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 from api.main import app
 from saw import patterns
 from saw.collect.base import Ctx, Me
-from saw.collect.calendar import collect_calendar
+from saw.collect.calendar import MAX_READS, collect_calendar
 from saw.config import settings
 from saw.db import Base, SessionLocal, engine
 from saw.models import BrowseDay, Client, Event, Item
@@ -127,6 +127,112 @@ class FakeCalendar:
     def call(self, server, tool, args):
         self.windows.append((args["startDateTime"], args["endDateTime"]))
         return {"value": []}
+
+
+def test_paged_history_retries_the_unfinished_window(s, monkeypatch):
+    monkeypatch.setattr(settings, "calendar_history_days", 50)
+    now = datetime(2026, 10, 7, tzinfo=timezone.utc)
+    cursor = {"until": "2026-09-25T00:00:00Z"}
+    set_state(s, "calendar.history", cursor)
+    s.commit()
+
+    class PagedHistory(FakeCalendar):
+        def call(self, server, tool, args):
+            page = super().call(server, tool, args)
+            if len(self.windows) > 1:
+                page["@odata.nextLink"] = "more"
+            return page
+
+    fake = PagedHistory()
+    ctx = Ctx(s=s, client=fake, me=Me(id="u", email=ME, name="Me", given="Me"), excl=Exclusions(), now=now)
+    collect_calendar(ctx)
+    assert get_state(s, "calendar.history") == cursor
+    assert list(ctx.failures) == ["calendar"]
+    ctx.client = FakeCalendar()
+    collect_calendar(ctx)
+    assert ctx.client.windows[1] == fake.windows[1]
+    assert get_state(s, "calendar.history") != cursor
+
+
+def test_dense_calendar_history_resumes_across_runs(s, monkeypatch):
+    monkeypatch.setattr(settings, "calendar_history_days", 28)
+    monkeypatch.setattr(settings, "calendar_past_days", 7)
+    now = datetime(2026, 10, 7, tzinfo=timezone.utc)
+    floor, until = now - timedelta(days=28), now - timedelta(days=7)
+    covered = []
+
+    class Dense(FakeCalendar):
+        def call(self, server, tool, args):
+            page = super().call(server, tool, args)
+            if len(self.windows) == 1:  # rolling window
+                return page
+            start, end = self.windows[-1]
+            lo, hi = datetime.fromisoformat(start), datetime.fromisoformat(end)
+            if hi - lo > timedelta(hours=12):
+                return {"value": [{"id": start, "start": {"dateTime": start}, "end": {"dateTime": end}}],
+                        "@odata.nextLink": "more"}
+            covered.append((lo, hi))
+            return page
+
+    for _ in range(8):
+        fake = Dense()
+        ctx = Ctx(s=s, client=fake, me=Me(id="u", email=ME, name="Me", given="Me"), excl=Exclusions(), now=now)
+        collect_calendar(ctx)
+        s.commit()
+        assert len(fake.windows) <= MAX_READS + 1
+        assert datetime.fromisoformat(fake.windows[1][1]) == until
+        cursor = datetime.fromisoformat(get_state(s, "calendar.history")["until"])
+        assert floor <= cursor < until
+        if cursor == floor:
+            assert not ctx.failures
+            break
+        assert list(ctx.failures) == ["calendar"]
+        until = cursor
+    assert covered[0][1] == now - timedelta(days=7) and covered[-1][0] == floor
+    assert all(newer[0] == older[1] for newer, older in zip(covered, covered[1:]))
+
+
+@pytest.mark.parametrize("repeated", [False, True])
+def test_saturated_history_reaches_older_meetings(s, monkeypatch, repeated):
+    monkeypatch.setattr(settings, "calendar_history_days", 28)
+    now = datetime(2026, 10, 7, tzinfo=timezone.utc)
+    busy, older = now - timedelta(days=10), now - timedelta(days=23)
+    link = "https://calendar.example/view?$skiptoken=second%2Bpage"
+
+    def event(key, start):
+        return {"id": key, "start": {"dateTime": start.isoformat()},
+                "end": {"dateTime": (start + timedelta(minutes=10)).isoformat()}}
+
+    class Saturated(FakeCalendar):
+        def call(self, server, tool, args):
+            super().call(server, tool, args)
+            lo, hi = map(datetime.fromisoformat, self.windows[-1])
+            if args.get("nextLink"):
+                assert args["nextLink"] == link and self.windows[-1] == self.windows[-2]
+                assert hi - lo < timedelta(hours=12)
+                if repeated:
+                    assert len(self.windows) <= MAX_READS
+                    return {"value": [], "@odata.nextLink": f"{link}#{len(self.windows)}"}
+                return {"value": [event("meeting500", busy)]}
+            if lo <= busy < hi:
+                return {"value": [event(f"meeting{i}", busy) for i in range(500)], "@odata.nextLink": link}
+            return {"value": [event("older", older)] if lo <= older < hi else []}
+
+    fake = Saturated()
+    ctx = Ctx(s=s, client=fake, me=Me(id="u", email=ME, name="Me", given="Me"), excl=Exclusions(), now=now)
+    collect_calendar(ctx)
+    s.commit()
+    assert s.get(Event, "older")
+    if repeated:
+        assert list(ctx.failures) == ["calendar"]
+        assert datetime.fromisoformat(get_state(s, "calendar.history")["until"]) > busy
+        return
+    assert s.get(Event, "meeting500")
+    assert s.query(Event).count() == 502 and not ctx.failures
+    assert datetime.fromisoformat(get_state(s, "calendar.history")["until"]) == now - timedelta(days=28)
+    fake.windows.clear()
+    collect_calendar(ctx)
+    assert len(fake.windows) == 1
 
 
 def test_calendar_history_walks_back(s, monkeypatch):
