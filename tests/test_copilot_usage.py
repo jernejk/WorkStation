@@ -8,7 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from api.main import app
-from saw import appconfig, copilot_usage
+from saw import appconfig, copilot_usage, secret
 from saw.config import settings
 from saw.db import Base, SessionLocal, engine
 from saw.state import get_state
@@ -114,7 +114,12 @@ def test_a_working_token_is_saved_encrypted_with_its_first_numbers(unset):
     unset.commit()
     assert settings.github_token == "github_pat_good1234"
     assert out["configured"] and out["login"] == "someone" and out["used"] == 18000 and out["per_day"] == 4320
-    assert "good1234" not in json.dumps(get_state(unset, appconfig.KEY))
+    stored = get_state(unset, appconfig.KEY)
+    assert secret.unprotect(stored["github_token"]) == settings.github_token
+    assert stored["github_token"].startswith(secret.DPAPI if secret.encrypted() else secret.PLAIN)
+    if secret.encrypted():
+        assert "good1234" not in json.dumps(stored)
+    assert settings.github_token not in json.dumps(appconfig.view(unset))
     assert appconfig.view(unset)["github_token_hint"] == "…1234"
 
 

@@ -139,7 +139,8 @@ def test_last_period_totals_are_ignored():
     assert unsplit == [{"from": "2026-11-01", "to": "2026-11-02", "days": 2, "credits": 700}] and days == []
 
 
-def test_reports_record_my_total_by_local_day(s):
+def test_reports_record_my_total_by_local_day(s, monkeypatch):
+    monkeypatch.setattr(cowork_usage.settings, "timezone", "Australia/Sydney")
     late = datetime(2026, 10, 23, 13, 30, tzinfo=timezone.utc)  # 00:30 on 24 Oct in Sydney
     cowork_usage.ingest(s, {**USAGE, "daily": {}}, now=datetime(2026, 10, 22, 21, 0, tzinfo=timezone.utc))
     cowork_usage.ingest(s, {**USAGE, "daily": {}, "user": {"consumed": 9000, "limit": -1}}, now=late)

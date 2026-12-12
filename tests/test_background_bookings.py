@@ -60,7 +60,7 @@ def test_definition():
     assert is_background(ev(datetime(2026, 11, 3, 0), 11))
 
 
-def test_today_counts(db, monkeypatch):
+def test_today_counts(db, monkeypatch, today_clock):
     # In UTC: SQLite keeps naive datetimes and would drop the zone.
     day0 = datetime.combine(date(2026, 11, 12), time.min, main.TZ).astimezone(timezone.utc)
     now = day0 + timedelta(hours=10)

@@ -11,7 +11,7 @@ from saw.db import Base, SessionLocal, engine  # noqa: E402
 from saw.models import Client, Event, Item, Thread  # noqa: E402
 from saw.state import set_state  # noqa: E402
 
-NOW = datetime.now(timezone.utc)
+NOW = datetime(2026, 11, 12, 0, tzinfo=timezone.utc)
 ME = "me@strantheavy.example"
 
 
@@ -20,7 +20,10 @@ def person(email, name=None):
 
 
 @pytest.fixture()
-def client():
+def client(today_clock, monkeypatch):
+    from api import main
+
+    monkeypatch.setattr(main, "_now", lambda: NOW)
     Base.metadata.drop_all(engine)
     Base.metadata.create_all(engine)
     with SessionLocal() as s:
@@ -47,9 +50,7 @@ def client():
             s.add(Item(id=key, source="mail", thread_key=key, title=key, sender_email="x@y.com",
                        ts=NOW - timedelta(hours=hours), participants=[]))
         s.commit()
-    from api.main import app
-
-    yield TestClient(app)
+    yield TestClient(main.app)
     Base.metadata.drop_all(engine)
 
 

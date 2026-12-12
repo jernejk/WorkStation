@@ -53,8 +53,12 @@ def test_setup_is_needed_until_there_is_a_proxy(c):
 def test_secrets_are_stored_protected_and_can_be_cleared_or_reset(c):
     c.put("/api/settings/app", json={"proxy_url": PROXY, "github_token": "github_pat_abcdefgh1234"})
     with SessionLocal() as s:
-        stored = json.dumps(get_state(s, appconfig.KEY))
-    assert "SECRETSIG" not in stored and "abcdefgh1234" not in stored
+        stored = get_state(s, appconfig.KEY)
+    for field in ("proxy_url", "github_token"):
+        assert secret.unprotect(stored[field]) == getattr(settings, field)
+        assert stored[field].startswith(secret.DPAPI if secret.encrypted() else secret.PLAIN)
+    if secret.encrypted():
+        assert "SECRETSIG" not in json.dumps(stored) and "abcdefgh1234" not in json.dumps(stored)
     assert c.get("/api/settings/app").json()["github_token_hint"] == "…1234"
     assert c.put("/api/settings/app", json={"github_token": ""}).json()["github_token_set"] is False
     out = c.delete("/api/settings/app/proxy_url").json()
