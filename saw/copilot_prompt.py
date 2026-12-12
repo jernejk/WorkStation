@@ -104,7 +104,7 @@ def _context(s: Session, thread: Thread | None, a: dict) -> tuple[str, list[dict
             recent = (s.query(File).filter(File.project_id == topic.id, File.is_folder.is_(False), File.web_url.isnot(None))
                       .order_by(File.modified_at.desc().nullslast()).limit(4).all())
         for f, how in [(f, "shared in the conversation") for f in shared] + [(f, "recent for the topic") for f in recent]:
-            if f.id in seen:
+            if f.id in seen or not f.web_url:
                 continue
             seen.add(f.id)
             lines.append(f"File ({how}): {f.name} {f.web_url}")
@@ -121,6 +121,19 @@ def _fallback(a: dict, tool: str, links: list[dict]) -> str:
             + ("Please do this step by step and produce the finished piece of work." if tool == "cowork"
                else "Please help me with this: draft what's needed and point out anything I should check."))
     return body + (f"\n\nUse these:\n{refs}" if refs else "")
+
+
+def _with_links(prompt: str, links: list[dict]) -> str:
+    """Restore references omitted by the model, even when a longer URL shares a prefix."""
+    missing = {}
+    for link in links:
+        url = link["url"]
+        if not re.search(r'(?<!\w)' + re.escape(url) + r'(?=$|\s|[)>\]]|[.,;!](?:\s|$))', prompt):
+            missing.setdefault(url, link["name"])
+    if not missing:
+        return prompt
+    refs = "\n".join(f"- {name}: {url}" for url, name in missing.items())
+    return f"{prompt}\n\nReferences\n{refs}"
 
 
 def draft(s: Session, a: dict, complete=None) -> dict:
@@ -145,7 +158,7 @@ def draft(s: Session, a: dict, complete=None) -> dict:
     if data.get("tool") in ("chat", "cowork"):
         out["tool"] = data["tool"]
     if isinstance(data.get("prompt"), str) and data["prompt"].strip():
-        out["prompt"] = data["prompt"].strip()[:4000]
+        out["prompt"] = _with_links(data["prompt"].strip()[:4000], links)
     if isinstance(data.get("why"), str):
         out["why"] = data["why"].strip()[:300]
     return out

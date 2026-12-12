@@ -21,6 +21,7 @@ Key changes in each version, newest first. Shown on WorkStation's **About** page
 
 ### Conversations and meetings
 
+- **Start in Copilot**: Suggested prompts include the listed links. If copying fails, the prompt is selected for manual copying.
 - **Meeting briefs**: Switch meetings or conversations while one is loading and the new selection keeps its own content.
 - **Keyboard navigation**: Escape closes one panel at a time and returns you to its opener. Arrow keys move between topic tabs.
 - **Email drafts**: Changing the reply type asks you to rewrite the draft. Editing a saved draft lets you save another copy.
