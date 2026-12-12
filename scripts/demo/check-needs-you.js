@@ -68,10 +68,28 @@ export default async function checkNeedsYou(page, base = "http://127.0.0.1:8836"
   today.needs_me[1].asks = [{ text: "Check room availability", due: " none " }];
   today.needs_me[2].asks = [done];
   today.needs_me[3].asks = [{ text: "Read the notes" }, { text: "Confirm the room", due: "Friday morning" }];
-  today.needs_me[4].asks = [{ text: "Send the plan", due: "2026-12-09T01:30:00Z" }];
+  today.needs_me[4].asks = [
+    { text: "Confirm the next meeting", due: "next week" },
+    { text: "Prepare the agenda", due: "2026-12-12" },
+    { text: "Send the plan", due: "2026-12-09T01:30:00Z" },
+  ];
+  today.needs_me[5].asks = [
+    { text: "Finish the later task", due: "2026-12-10" },
+    { text: "Check the earlier task", due: "2026-12-08" },
+  ];
+  const info = await (await page.request.get(`${base}/api/status`)).json();
+  await page.route("**/api/status", route => route.fulfill({ json: {
+    ...info, update: { available: true }, ai_check: { reason: "signin" },
+  }}));
+  await page.route("**/api/updates", route => route.fulfill({ json: {
+    available: true, latest: { version: "9.9.9" }, ready: true,
+  }}));
   await page.route("**/api/today", (route) => route.fulfill({ json: today }));
   await page.reload();
   await first.getByText(open.text).waitFor();
+  await page.getByText("Azure sign-in needed", { exact: true }).waitFor();
+  await page.getByText("Version 9.9.9 is ready", { exact: true }).waitFor();
+  assert.equal(await menu.getAttribute("aria-expanded"), "false");
   assert(await first.getByText("Due next week").isVisible());
   assert.equal(await rows.nth(1).getByText(/^Due /).count(), 0);
   assert.equal(await rows.nth(2).getByText(/^Due /).count(), 0);
@@ -80,6 +98,8 @@ export default async function checkNeedsYou(page, base = "http://127.0.0.1:8836"
   const localDay = await page.evaluate(() =>
     new Date("2026-12-09T01:30:00Z").toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" }));
   assert((await rows.nth(4).getByText(/^Due /).innerText()).includes(localDay));
+  assert(await rows.nth(4).getByText("Send the plan", { exact: true }).isVisible());
+  assert(await rows.nth(5).getByText("Check the earlier task", { exact: true }).isVisible());
   await checkWidth();
   await page.getByRole("button", { name: "Comfortable", exact: true }).click();
   await panel.getByText(open.text).waitFor();

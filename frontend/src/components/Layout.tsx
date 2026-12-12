@@ -196,7 +196,7 @@ export default function Layout({ children }: { children: ReactNode }) {
             </div>
           ))}
         </nav>
-        <div className={`space-y-3 border-t border-slate-200 px-4 py-4 text-sm dark:border-slate-700 ${menu}`}>
+        <div className={`space-y-3 px-4 pt-4 empty:hidden ${today ? "max-sm:basis-full max-sm:py-2" : ""}`}>
           {status?.update?.available && <UpdateNote />}
           {status?.ai_check?.reason === "signin" && (
             <div className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100">
@@ -207,6 +207,8 @@ export default function Layout({ children }: { children: ReactNode }) {
               </NavLink>
             </div>
           )}
+        </div>
+        <div className={`space-y-3 border-t border-slate-200 px-4 py-4 text-sm dark:border-slate-700 ${menu}`}>
           <CreditMeters />
           <div className="text-xs text-slate-500 dark:text-slate-400">
             {run ? (

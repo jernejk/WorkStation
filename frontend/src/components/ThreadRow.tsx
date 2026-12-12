@@ -1,6 +1,6 @@
 import { useState, type KeyboardEvent, type MouseEvent } from "react";
 import { api, threadPath, topicPatch } from "../api/client";
-import type { Status, Thread } from "../api/types";
+import type { Ask, Status, Thread } from "../api/types";
 import { ago, CLOSE_HINT, dateTime, ENGAGE_WHY, importanceDots, SOURCE_APP, STATUS_LABEL, stillOpen } from "../lib/format";
 import { dayLabel } from "../lib/schedule";
 import { Avatars, Edge, moveFocus, short, useDensity, useMeName } from "../lib/ui";
@@ -35,14 +35,29 @@ function people(t: Thread, me: string | null): string[] {
   return [...new Set(names.filter((n): n is string => !!n && n !== me && !(me && n.replace(/,.*$/, "").trim() === me.split(" ").pop())))].slice(0, 6);
 }
 
-/** An ask can name a calendar day, an instant, or just say "next week". */
-function askDue(due: string): string {
-  if (/^\d{4}-\d{2}-\d{2}$/.test(due)) {
-    const day = new Date(`${due}T00:00:00Z`);
-    return !Number.isNaN(day.getTime()) && day.toISOString().startsWith(due) ? dayLabel(due) : due;
+/** Prefer the earliest concrete deadline. Keep phrases like "next week" as a fallback. */
+function nextRequest(asks: Ask[]) {
+  let ask = asks[0];
+  let due = "";
+  let earliest = Infinity;
+  for (const item of asks) {
+    const value = item.due?.trim();
+    if (!value || /^(none|null)$/i.test(value)) continue;
+    if (!due) {
+      ask = item;
+      due = value;
+    }
+    if (!/^\d{4}-\d{2}-\d{2}(T|$)/.test(value)) continue;
+    const day = /^\d{4}-\d{2}-\d{2}$/.test(value);
+    // A calendar day starts at local midnight, including west of UTC.
+    const time = Date.parse(day ? value + "T00:00:00" : value);
+    if (!Number.isFinite(time) || time >= earliest) continue;
+    if (day && !new Date(value).toISOString().startsWith(value)) continue;
+    earliest = time;
+    ask = item;
+    due = day ? dayLabel(value) : dateTime(value);
   }
-  if (/^\d{4}-\d{2}-\d{2}T/.test(due) && !Number.isNaN(Date.parse(due))) return dateTime(due);
-  return due;
+  return { ask, due };
 }
 
 function AskLine({ text, due }: { text: string; due: string }) {
@@ -127,10 +142,7 @@ export default function ThreadRow({
   const title = t.title || "(no subject)";
   const needs = todayPanel === "needs-you";
   // Keep the date with its own request, even if an undated ask comes first.
-  const asks = needs ? stillOpen(t.asks) : [];
-  const dated = asks.find((a) => a.due?.trim() && !/^(none|null)$/i.test(a.due.trim()));
-  const ask = dated ?? asks[0];
-  const due = dated?.due ? askDue(dated.due.trim()) : "";
+  const { ask, due } = nextRequest(needs ? stillOpen(t.asks) : []);
 
   async function setStatus(status: Status) {
     setBusy(true);
