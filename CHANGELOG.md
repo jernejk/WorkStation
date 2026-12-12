@@ -4,6 +4,10 @@ Key changes in each version, newest first. Shown on WorkStation's **About** page
 
 ## Next version
 
+### Everyday use
+
+- **Needs you on Today**: See what you're asked to do and when it's due without opening the conversation.
+
 ### Fixes
 
 - **Switching meetings and conversations**: When you switch quickly, a slow reply can no longer replace the brief or conversation you're reading.
