@@ -121,8 +121,6 @@ def test_collection_distinguishes_queue_and_worker_and_names_missed_sources(s):
 
 
 def test_worker_names_failed_calendar_planner_and_to_do_reads(s, monkeypatch):
-    from api.main import app
-    from saw.collect.base import Me
     from saw.mcp import McpError
 
     class Offline:
@@ -138,9 +136,58 @@ def test_worker_names_failed_calendar_planner_and_to_do_reads(s, monkeypatch):
         def close(self):
             pass
 
-    monkeypatch.setattr(pipeline, "McpClient", lambda url: Offline())
+    last = _collect(s, monkeypatch, Offline(), [("calendar", pipeline.collect_calendar), ("tasks", pipeline.collect_tasks)])
+    assert last["status"] == "partial"
+    assert set(last["failed_sources"]) == {"Calendar", "Planner", "To Do"}
+
+
+@pytest.mark.parametrize("failure", ["non_json", "plans", "details", "bad_details", "page", "todo"])
+def test_task_connector_errors_name_the_source_and_keep_the_other(s, monkeypatch, failure):
+    from json import JSONDecodeError
+
+    from saw.mcp import McpError
+    from saw.models import Task
+
+    class Tasks:
+        calls = 0
+
+        def rest(self, server, path, queries=None):
+            if server == "todo":
+                if failure == "todo":
+                    return {"error": "Unavailable"}
+                return [{"id": "list"}] if path == "/lists" else [{"id": "t1", "title": "Review dates"}]
+            if failure == "non_json":
+                raise JSONDecodeError("Invalid JSON", "", 0)
+            if failure == "page":
+                if queries:
+                    raise McpError("Second page unavailable")
+                return {"value": [], "@odata.nextLink": "?$skiptoken=two"}
+            if path.endswith("/plans"):
+                if failure == "plans":
+                    raise McpError("Plan names unavailable")
+                return {"value": []}
+            if path.endswith("/details"):
+                if failure == "details":
+                    raise McpError("Notes unavailable")
+                return {"error": "Unavailable"} if failure == "bad_details" else {"description": "Agenda"}
+            return {"value": [{"id": "p1", "title": "Confirm times", "hasDescription": True}]}
+
+        def close(self):
+            pass
+
+    last = _collect(s, monkeypatch, Tasks(), [("tasks", pipeline.collect_tasks)])
+    assert last["status"] == "partial"
+    assert last["failed_sources"] == (["To Do"] if failure == "todo" else ["Planner"])
+    assert s.get(Task, "planner:p1" if failure == "todo" else "todo:t1").status == "open"
+
+
+def _collect(s, monkeypatch, client, steps):
+    from api.main import app
+    from saw.collect.base import Me
+
+    monkeypatch.setattr(pipeline, "McpClient", lambda url: client)
     monkeypatch.setattr(pipeline, "load_identity", lambda *_: Me("1", "alex@kestrel.example", "Alex", "Alex"))
-    monkeypatch.setattr(pipeline, "STEPS", [("calendar", pipeline.collect_calendar), ("tasks", pipeline.collect_tasks)])
+    monkeypatch.setattr(pipeline, "STEPS", steps)
     for name in ("analyse_threads", "run_followup_rules", "run_followup_check", "suggest_topics", "reflect",
                  "refresh_copilot_usage", "refresh_azure_usage", "refresh_updates", "refresh_ai_model"):
         monkeypatch.setattr(pipeline, name, lambda *_: {})
@@ -149,6 +196,4 @@ def test_worker_names_failed_calendar_planner_and_to_do_reads(s, monkeypatch):
     s.add(run)
     s.commit()
     pipeline.run_once(run.id)
-    last = TestClient(app).get("/api/status").json()["last_run"]
-    assert last["status"] == "partial"
-    assert set(last["failed_sources"]) == {"Calendar", "Planner", "To Do"}
+    return TestClient(app).get("/api/status").json()["last_run"]

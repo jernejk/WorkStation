@@ -9,8 +9,6 @@ import logging
 from datetime import datetime, timedelta
 from urllib.parse import parse_qsl, urlsplit
 
-import httpx
-
 from ..assign import active_clients, active_projects
 from ..config import settings
 from ..mcp import McpError
@@ -50,11 +48,14 @@ def collect_tasks(ctx: Ctx) -> None:
     complete = True
     for name, label, fn in (("planner", "Planner", _planner), ("todo", "To Do", _todo)):
         try:
-            fn(ctx, topics, clients, domain)
-        except (McpError, httpx.HTTPError) as e:
+            # A malformed row or failed description can arrive after earlier tasks were written.
+            # Roll back just this connector and still collect the other one.
+            with ctx.s.begin_nested():
+                fn(ctx, topics, clients, domain)
+        except Exception as e:
             complete = False
             ctx.failures[label] = str(e)[:300] or "Task list unavailable"
-            log.warning("%s tasks failed: %s", name, str(e)[:300])
+            log.exception("%s tasks failed", name)
             ctx.bump(f"tasks_{name}_failed")
     if complete:  # retry missed sources next run without expiring any cached tasks
         ctx.s.query(Task).filter(Task.status == "completed", Task.completed_at < ctx.now - KEEP_COMPLETED).delete(
@@ -72,10 +73,7 @@ def _pages(ctx: Ctx, server: str, path: str, queries: dict | None = None) -> lis
     rows = []
     seen = set()
     while True:
-        try:
-            body = ctx.client.rest(server, path, queries) if queries else ctx.client.rest(server, path)
-        except ValueError as exc:
-            raise McpError("The connector returned an unreadable page.") from exc
+        body = ctx.client.rest(server, path, queries) if queries else ctx.client.rest(server, path)
         page = body.get("value") if isinstance(body, dict) and body.get("error") is None else body
         if not isinstance(page, list) or not all(isinstance(row, dict) and row.get("id") for row in page):
             raise McpError("The connector did not return a readable list.")
@@ -117,15 +115,14 @@ def _planner(ctx: Ctx, topics, clients, domain: str) -> None:
         t.web_url = f"https://tasks.office.com/{domain}/Home/Task/{p['id']}" if domain else None
         # Descriptions only for open tasks, and only once (or when the task reopens).
         if t.status != "completed" and p.get("hasDescription") and (t.notes is None or not was_open):
-            try:
-                d = ctx.client.rest("planner", f"/v1.0/planner/tasks/{p['id']}/details")
-                t.notes = (d.get("description") or "")[:4000] if isinstance(d, dict) else None
-            except McpError:
-                pass
+            d = ctx.client.rest("planner", f"/v1.0/planner/tasks/{p['id']}/details")
+            if not isinstance(d, dict) or d.get("error") is not None or not isinstance(d.get("description"), str):
+                raise McpError("The task description could not be read.")
+            t.notes = d["description"][:4000]
         t.seen_at = ctx.now
         _assign(t, topics, clients)
         ctx.s.merge(t)
-        ctx.bump("tasks_planner")
+    ctx.stats["tasks_planner"] = len(seen)
     # No longer assigned to me.
     q = ctx.s.query(Task).filter(Task.source == "planner")
     if seen:
@@ -166,7 +163,7 @@ def _todo(ctx: Ctx, topics, clients, domain: str) -> None:
             t.seen_at = ctx.now
             _assign(t, topics, clients)
             ctx.s.merge(t)
-            ctx.bump("tasks_todo")
+    ctx.stats["tasks_todo"] = len(seen)
     # Only open To Do tasks are fetched, so anything missing was completed (or deleted).
     gone = ctx.s.query(Task).filter(Task.source == "todo", Task.status != "completed")
     if seen:
