@@ -7,6 +7,7 @@ from fastapi.testclient import TestClient
 
 from api.main import app
 from saw import cowork_usage
+from saw.config import settings
 from saw.db import Base, SessionLocal, engine
 
 USAGE = {
@@ -139,7 +140,12 @@ def test_last_period_totals_are_ignored():
     assert unsplit == [{"from": "2026-11-01", "to": "2026-11-02", "days": 2, "credits": 700}] and days == []
 
 
-def test_reports_record_my_total_by_local_day(s):
+@pytest.fixture()
+def sydney_time(monkeypatch):
+    monkeypatch.setattr(settings, "timezone", "Australia/Sydney")
+
+
+def test_reports_record_my_total_by_local_day(s, sydney_time):
     late = datetime(2026, 10, 23, 13, 30, tzinfo=timezone.utc)  # 00:30 on 24 Oct in Sydney
     cowork_usage.ingest(s, {**USAGE, "daily": {}}, now=datetime(2026, 10, 22, 21, 0, tzinfo=timezone.utc))
     cowork_usage.ingest(s, {**USAGE, "daily": {}, "user": {"consumed": 9000, "limit": -1}}, now=late)
@@ -152,7 +158,7 @@ def test_reports_record_my_total_by_local_day(s):
     assert out["me_unsplit"][0]["to"] == "2026-10-23"
 
 
-def test_starts_from_the_last_total_before_totals_were_kept(s):
+def test_starts_from_the_last_total_before_totals_were_kept(s, sydney_time):
     from saw.state import get_state, set_state
 
     set_state(s, cowork_usage.KEY, {"group": {"name": "x", "consumed": 1, "limit": 10, "remaining": 9},
@@ -162,7 +168,7 @@ def test_starts_from_the_last_total_before_totals_were_kept(s):
     assert get_state(s, cowork_usage.ME_TOTALS_KEY) == {"2026-10-13": 10773, "2026-10-23": 32460}
 
 
-def test_works_from_the_current_total_before_the_next_report(s):
+def test_works_from_the_current_total_before_the_next_report(s, sydney_time):
     from saw.state import set_state
 
     set_state(s, cowork_usage.KEY, {"group": {"name": "x", "consumed": 271625, "limit": 726000, "remaining": 454375},
