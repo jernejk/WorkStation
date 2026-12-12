@@ -28,7 +28,7 @@ from .text import aware, iso_z
 
 log = logging.getLogger(__name__)
 
-SOURCE_VERSION = 3  # both kinds of brief must use the same client and series checks
+SOURCE_VERSION = 4  # both kinds of brief must use the same client and series checks
 MAX_PEOPLE = 12
 LOOKUPS = 8
 CLOSED = ("done", "dismissed", "acknowledged")
@@ -128,12 +128,16 @@ def _earlier_meetings(s: Session, event: Event, me: str):
                                     Event.client_id == event.client_id, Event.cancelled.is_(False), Event.personal.is_(False))
     count = 0
     for previous in earlier.order_by(Event.start.desc()).yield_per(25):
-        if event.series_master_id or previous.series_master_id:
+        if event.series_master_id and previous.series_master_id:
             related = event.series_master_id == previous.series_master_id
         else:
-            same_organiser = organiser and organiser != me and organiser == (previous.organizer_email or "").strip().lower()
+            # Older cached invitations may have no series ID. My own address alone proves nothing.
+            same_organiser = organiser and organiser == (previous.organizer_email or "").strip().lower()
             shared_guest = not attendees.isdisjoint(guests(previous))
-            related = (same_organiser or shared_guest) if event.client_id is not None else (same_organiser and shared_guest)
+            if event.client_id is None:
+                related = same_organiser and shared_guest
+            else:
+                related = shared_guest or (same_organiser and organiser != me)
         if related and not is_background(previous):
             yield previous
             count += 1

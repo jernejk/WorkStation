@@ -338,7 +338,23 @@ def test_unassigned_meetings_need_more_than_one_shared_person(s):
     current.series_master_id = "weekly"
     s.get(Event, "series").series_master_id = "weekly"
     s.commit()
-    assert [e.id for e in prep._earlier_meetings(s, current, ME.email)] == ["series"]
+    assert [e.id for e in prep._earlier_meetings(s, current, ME.email)] == ["both", "series"]
+
+
+@pytest.mark.parametrize("current_id,previous_id", [("reviews", None), (None, "reviews")])
+def test_semiannual_brief_finds_a_cached_occurrence_with_one_unknown_series(s, monkeypatch, current_id, previous_id):
+    monkeypatch.setattr(settings, "llm_base_url", "")
+    for key, days, series in (("next", 0, current_id), ("previous", 180, previous_id)):
+        start = NOW - timedelta(days=days)
+        s.add(Event(id=key, subject="Half-year review", organizer_email=ME.email,
+                    start=start, end=start + timedelta(hours=1), series_master_id=series,
+                    attendees=[{"email": "alex@meridian.example"}]))
+    s.add(Thread(key="event:previous", source="recap", title="Half-year review", last_ts=NOW - timedelta(days=180),
+                 summary="Review progress in six months."))
+    s.commit()
+    out = prep.prepare(s, "next")
+    assert [m["summary"] for m in out["brief"]["earlier"]] == ["Review progress in six months."]
+    assert out["sources"]["e1"]["key"] == "event:previous"
 
 
 def test_shared_host_and_guest_cannot_join_different_series(s, monkeypatch):

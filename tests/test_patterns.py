@@ -164,10 +164,11 @@ def test_upgrade_backfills_self_organised_series_once(s, monkeypatch):
             lo, hi = map(datetime.fromisoformat, self.windows[-1])
             for key, start in (("next", now), ("previous", last), ("one-off", last + timedelta(days=1))):
                 if lo <= start < hi:
+                    guest = "sam@kestrel.example" if key == "one-off" else "alex@meridian.example"
                     page["value"].append({
                         "id": key, "seriesMasterId": "monthly" if key != "one-off" else None,
                         "subject": "Monthly plan", "organizer": {"emailAddress": {"address": ME}},
-                        "attendees": [{"emailAddress": {"address": "alex@meridian.example"}}],
+                        "attendees": [{"emailAddress": {"address": guest}}],
                         "start": {"dateTime": start.isoformat()}, "end": {"dateTime": (start + timedelta(hours=1)).isoformat()},
                         "webLink": f"https://calendar.example/{key}",
                     })
