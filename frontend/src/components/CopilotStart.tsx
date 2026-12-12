@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { api } from "../api/client";
+import { copilotUrls } from "../lib/copilotUrls";
 import Waiting from "./Waiting";
 
 type Tool = "chat" | "cowork";
@@ -21,13 +22,6 @@ export interface CopilotTask {
 }
 
 const TOOL_LABEL: Record<Tool, string> = { chat: "Copilot Chat", cowork: "Cowork" };
-
-// As in copilot_prompt._with_links, a longer path, query or file name isn't the same link.
-function hasLink(text: string, url: string) {
-  if (text.includes(`](${url})`) || text.includes(`<${url}>`)) return true;
-  const literal = url.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return new RegExp(String.raw`(?:^|[\s\["']|(?<!\])\()${literal}(?=[)>\]"'.,;:!?]*(?:\s|$))`).test(text);
-}
 
 async function writePrompt(text: string) {
   try {
@@ -131,7 +125,8 @@ function PromptEditor({ draft, rewrite }: { draft: Drafted; rewrite: () => void 
   const [copyState, setCopyState] = useState<"idle" | "copying" | "copied" | "failed">("idle");
   const [tab, setTab] = useState<{ tool: Tool; opened: boolean } | null>(null);
   const editor = useRef<HTMLTextAreaElement>(null);
-  const missing = draft.links.filter((link) => !hasLink(prompt, link.url));
+  const present = copilotUrls(prompt, draft.links.map(link => link.url));
+  const missing = draft.links.filter(link => !present.has(link.url));
   const included = addMissing ? draft.links : draft.links.filter((link) => !missing.includes(link));
   const busy = copyState === "copying";
   const other = draft.tool === "cowork" ? "chat" : "cowork";
@@ -151,7 +146,7 @@ function PromptEditor({ draft, rewrite }: { draft: Drafted; rewrite: () => void 
 
   async function copy(tool?: Tool) {
     const refs = addMissing ? missing.map((link) => `- ${link.name}: ${link.url}`) : [];
-    const heading = prompt.includes("\nSources:\n") ? "\n" : "\n\nSources:\n";
+    const heading = /\nSources:\n(?:- [^\n]*\n)*- [^\n]*\n?$/.test(prompt) ? "\n" : "\n\nSources:\n";
     const text = refs.length ? prompt + heading + refs.join("\n") : prompt;
     setPrompt(text);
     setCopyState("copying");

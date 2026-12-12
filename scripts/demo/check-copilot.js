@@ -42,6 +42,14 @@ export default async function checkCopilot() {
     await waitFor(() => result().includes("Prompt copied"));
     check(lastCopy === original && !lastUrl && !result().includes("tab"), "Copy alone changed the draft or opened a tab");
 
+    // A titled link and a quoted link both count. New references must follow their own heading.
+    const notes = `Read [the email](${urls[0]} "Source")\n\nSources:\n- File: “${urls[1]}”\n\nInclude a short summary.`;
+    edit(notes);
+    check(dialog.innerText.includes("2 missing links"), "Missed a quoted or titled link");
+    click("Copy");
+    await waitFor(() => result().includes("Prompt copied"));
+    check(lastCopy.startsWith(notes + "\n\nSources:\n- "), "Appended references under the user's last instruction");
+
     const changed = `Read [the email](${urls[0]}), ${urls[1]}?extra=1, [prices](${urls[2]}!) and <${urls[3]}?>`;
     edit(changed);
     const include = dialog.querySelector("input[type=checkbox]");

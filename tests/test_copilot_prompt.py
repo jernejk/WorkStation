@@ -1,11 +1,14 @@
 """Start in Copilot, with fictional sources and offline model replies."""
 
+import json
+from pathlib import Path
+
 import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
 from saw.config import settings
-from saw.copilot_prompt import draft
+from saw.copilot_prompt import _with_links, draft
 from saw.db import Base
 from saw.models import File, FileShare, Project, Thread
 
@@ -13,6 +16,20 @@ TASK = {"thread": "mail:rates", "text": "Review the pricing", "from": "Ari McKay
 CONVERSATION = "https://mail.kestrel.example/item/12"
 PRICING = "https://files.kestrel.example/price"
 RATES = "https://files.kestrel.example/Rate card.pdf?view=1&section=2"
+EXAMPLES = json.loads(Path(__file__).with_name("copilot-urls.json").read_text(encoding="utf-8"))
+
+
+@pytest.mark.parametrize("text,present", EXAMPLES["cases"])
+def test_source_matching_agrees_with_the_editor(text, present):
+    for url in EXAMPLES["urls"]:
+        prompt = text.replace("URL", url)
+        result = _with_links(prompt, [{"name": "Plan", "url": url}])
+        assert result == (prompt if present else f"{prompt}\n\nSources:\n- Plan: {url}")
+
+
+def test_longer_known_link_wins_over_sentence_punctuation():
+    links = [{"name": "Plan", "url": PRICING}, {"name": "Other", "url": PRICING + "!"}]
+    assert _with_links(PRICING + "!", links) == f"{PRICING}!\n\nSources:\n- Plan: {PRICING}"
 
 
 @pytest.fixture()

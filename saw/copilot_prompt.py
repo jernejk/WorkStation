@@ -6,8 +6,10 @@ opens: the ask, who asked and by when, the conversation, the files shared in it 
 with links. WorkStation supplies the links even when the model leaves them out.
 """
 
+import json
 import logging
 import re
+from pathlib import Path
 
 from sqlalchemy.orm import Session
 
@@ -118,16 +120,18 @@ def _context(s: Session, thread: Thread | None, a: dict) -> tuple[str, list[dict
     return "\n".join(lines), links
 
 
+# Use the same rules as the prompt editor. Each alternative captures a whole source URL.
+_URL_PATTERNS = json.loads((Path(__file__).parent / "data" / "copilot_urls.json").read_text(encoding="utf-8"))
+
+
 def _with_links(prompt: str, links: list[dict]) -> str:
-    """Keep inline links, including Markdown, but don't count a prefix of a longer URL."""
-    missing = []
-    for link in links:
-        url = link["url"]
-        # Inside a Markdown destination or autolink, final punctuation belongs to the URL.
-        if f"]({url})" in prompt or f"<{url}>" in prompt:
-            continue
-        if not re.search(rf"""(?:^|[\s\["']|(?<!\])\(){re.escape(url)}(?=[)>\]"'.,;:!?]*(?:\s|$))""", prompt):
-            missing.append(f"- {link['name']}: {url}")
+    """Preserve inline links, including names with spaces and titled Markdown links."""
+    if not links:
+        return prompt
+    urls = sorted({link["url"] for link in links}, key=len, reverse=True)
+    pattern = "|".join(_URL_PATTERNS.values()).replace("URL", "|".join(map(re.escape, urls)))
+    present = {match[match.lastindex] for match in re.finditer(pattern, prompt)}
+    missing = [f"- {link['name']}: {link['url']}" for link in links if link["url"] not in present]
     return prompt + "\n\nSources:\n" + "\n".join(missing) if missing else prompt
 
 
