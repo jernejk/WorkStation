@@ -21,6 +21,9 @@ def person(email, name=None):
 
 @pytest.fixture()
 def client():
+    # Register the API's tables before creating them, even when this module runs alone.
+    from api.main import app
+
     Base.metadata.drop_all(engine)
     Base.metadata.create_all(engine)
     with SessionLocal() as s:
@@ -47,8 +50,6 @@ def client():
             s.add(Item(id=key, source="mail", thread_key=key, title=key, sender_email="x@y.com",
                        ts=NOW - timedelta(hours=hours), participants=[]))
         s.commit()
-    from api.main import app
-
     yield TestClient(app)
     Base.metadata.drop_all(engine)
 
@@ -99,3 +100,13 @@ def test_counts_and_acknowledged(client):
     c = client.get("/api/today").json()["counts"]
     assert (c["needs_me"], c["asks_of_me"], c["recent"]) == (0, 0, 1)
     assert client.patch("/api/threads/e", json={"status": "bogus"}).status_code == 422
+
+
+def test_calendar_instants_do_not_shift_with_the_host_clock():
+    from api.main import _iso
+
+    # The same stored instant before and after SQLite strips the timezone, just across local midnight.
+    stored = datetime(2026, 12, 11, 14, 5)
+    local = datetime(2026, 12, 12, 0, 5, tzinfo=timezone(timedelta(hours=10)))
+    assert _iso(stored) == _iso(local) == "2026-12-11T14:05:00+00:00"
+    assert _iso(None) is None
