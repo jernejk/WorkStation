@@ -6,6 +6,7 @@ Key changes in each version, newest first. Shown on WorkStation's **About** page
 
 ### Your lists
 
+- **Done all** leaves older AI suggestions for individual review. The next check revisits them even when the evidence hasn't changed.
 - **Needs you**: Today shows the full request and its deadline above the conversation subject and topic.
 - **Due today**: Asked of me keeps deadlines on their local date and groups today’s work separately from the rest of this week.
 - **Check the source**: Looks done puts the suggestion beside the original quote, with a link to the conversation.

@@ -24,6 +24,7 @@ Check what I've done (#191, ``check_now``) runs the rules and this check straigh
 wait for new items, at most MAX_PER_RUN items a click. One run at a time (followup_rules.BUSY), with the collection's.
 """
 
+import hashlib
 import json
 import logging
 import re
@@ -63,6 +64,8 @@ SWEEP_KEY = "followup.check.sweep"
 EVIDENCE_KEYS = ("id", "kind", "thread_key", "item_id", "event_id", "when", "who", "quote", "title")
 
 SYSTEM = (Path(__file__).resolve().parent / "data" / "looks-done.txt").read_text(encoding="utf-8").rstrip()
+# Version the shared instructions, independent of the person's name, feedback and current evidence.
+PROMPT_VERSION = hashlib.sha256(SYSTEM.encode("utf-8")).hexdigest()
 
 STRICT = """Be strict: "done" needs evidence that this specific thing happened, not
   just that the people talked. An item with no relevant evidence is "unclear"."""
@@ -105,6 +108,17 @@ def _when(iso: str | None) -> str:
     return f"{_day(dt)} {dt:%H:%M}"
 
 
+def _older_suggestion(f: Followup) -> bool:
+    p = f.proposal or {}
+    return (f.state == "proposed" and p.get("verdict") in MODEL_VERDICTS
+            and p.get("prompt_version") != PROMPT_VERSION)
+
+
+def _needs_recheck(f: Followup) -> bool:
+    check = (f.proposal or {}).get("check") or {}
+    return _older_suggestion(f) or (bool(check) and check.get("prompt_version") != PROMPT_VERSION)
+
+
 def eligible(f: Followup, now: datetime, after: timedelta | None = None) -> bool:
     """Still listed, old enough (``after``: the level's wait unless given), and not already suggested by this check
     (the rules' questions are checked too)."""
@@ -113,7 +127,8 @@ def eligible(f: Followup, now: datetime, after: timedelta | None = None) -> bool
     after = LEVELS[level()]["after"] if after is None else after
     if _aware(f.first_seen) and _aware(f.first_seen) > now - after:
         return False
-    return not (f.state == "proposed" and (f.proposal or {}).get("verdict") in MODEL_VERDICTS)
+    p = f.proposal or {}
+    return not (f.state == "proposed" and p.get("verdict") in MODEL_VERDICTS and p.get("prompt_version") == PROMPT_VERSION)
 
 
 def _keener(c: dict, lv: str) -> bool:
@@ -176,7 +191,7 @@ def prepare(s: Session, rows: list[Followup], now: datetime, force: bool = False
         h = evidence_hash(ev, [o.id for o in same])
         c = p.get("check") or {}
         # Background checks wait for new evidence. A manual check can retry an unusable reply.
-        retry = retry_invalid and c.get("invalid")
+        retry = _needs_recheck(f) or (retry_invalid and c.get("invalid"))
         changed = c.get("basis") and c["basis"] != f"{f.fingerprint}|{f.due or ''}"
         if not force and not retry and not changed and c.get("hash") == h and not _keener(c, lv):
             continue
@@ -285,6 +300,8 @@ def _cancellation(x: dict, res: dict) -> tuple[dict, bool] | None:
 
 def check_notice(f: Followup) -> dict | None:
     """Expose the actionable part of the last check, never a raw model reply or an old item's warning."""
+    if _older_suggestion(f):
+        return {"kind": "older_prompt"}
     p = f.proposal or {}
     c = p.get("check") or {}
     if c.get("basis") != f"{f.fingerprint}|{f.due or ''}":
@@ -347,11 +364,15 @@ def _apply(s: Session, x: dict, res: dict, now: datetime, lv: str | None = None)
     f = x["row"]
     p = dict(f.proposal or {})
     check = {"at": now.isoformat(), "hash": x["hash"], "verdict": res["verdict"], "confidence": res.get("confidence"),
-             "level": lv}
+             "level": lv, "prompt_version": PROMPT_VERSION}
     if res.get("invalid") or res.get("cancellation"):
         check["basis"] = f"{f.fingerprint}|{f.due or ''}"
         check.update({k: res[k] for k in ("invalid", "cancellation") if k in res})
     if not res.get("propose"):
+        if _older_suggestion(f):
+            # The new check no longer backs the old suggestion. Never give it the new version.
+            decide(s, f, "open", by="auto", now=now, action="changed", reason="The latest check left this item open.")
+            p = {k: p[k] for k in KEEP if k in p}
         f.proposal = {**p, "check": check}
         return False
     res = {k: v for k, v in res.items() if k not in ("propose", "cancellation")}
@@ -365,7 +386,7 @@ def _apply(s: Session, x: dict, res: dict, now: datetime, lv: str | None = None)
                     for src in (source(s, f, x["thread"]), source(s, o, s.get(Thread, o.thread_key)))]
     f.proposal = {**{k: p[k] for k in KEEP if k in p}, **res, "evidence": evidence, "checked_at": now.isoformat(),
                   "evidence_hash": x["hash"], "basis": f"{f.fingerprint}|{f.due or ''}", "source": "model",
-                  "check": check, "level": lv,
+                  "check": check, "level": lv, "prompt_version": PROMPT_VERSION,
                   **({"was": p["verdict"]} if p.get("verdict") in ("overdue", "did_it_happen") else {})}
     if f.state != "proposed":
         entry = decide(s, f, "proposed", by="auto", now=now, action="proposed", reason=res["reason"], evidence=evidence)
@@ -469,7 +490,7 @@ def _run(s: Session, now: datetime | None = None) -> dict:
 
 def _touched(s: Session, rows: list[Followup], since: datetime, now: datetime) -> list[Followup]:
     """Items that are new, or that something collected since `since` could be evidence for."""
-    fresh = [f for f in rows if _aware(f.last_seen) and _aware(f.last_seen) >= since]
+    fresh = [f for f in rows if _needs_recheck(f) or (_aware(f.last_seen) and _aware(f.last_seen) >= since)]
     rest = [f for f in rows if f not in fresh and eligible(f, now)]
     if not rest:
         return fresh

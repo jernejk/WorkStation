@@ -1381,7 +1381,7 @@ def usage(b: Builder) -> None:
     set_state(b.s, "setup.target", {"subscription": sub, "resource_group": "WorkStation", "location": "australiaeast"})
 
 def followups(b: Builder, threads: list, done_bg: list[tuple[str, datetime]]) -> None:
-    from saw import followup
+    from saw import followup, followup_check
     from saw.followup import Followup, decide
     from saw.models import Item
     from saw.state import set_state
@@ -1414,10 +1414,11 @@ def followups(b: Builder, threads: list, done_bg: list[tuple[str, datetime]]) ->
                "when": it.ts.replace(tzinfo=UTC).isoformat() if it.ts.tzinfo is None else it.ts.isoformat(),
                "who": "You" if it.from_me else it.sender_name, "quote": it.body[:220], "title": it.title or b.s.get(Thread, evidence_key).title}]
         at = c.ago(hours=2)
-        check = {"at": at.isoformat(), "hash": _h(it.id), "verdict": verdict, "confidence": "high", "level": "balanced"}
+        check = {"at": at.isoformat(), "hash": _h(it.id), "verdict": verdict, "confidence": "high", "level": "balanced",
+                 "prompt_version": followup_check.PROMPT_VERSION}
         f.proposal = {"verdict": verdict, "reason": reason, "evidence": ev, "confidence": "high",
                       "checked_at": at.isoformat(), "evidence_hash": _h(it.id), "basis": f"{f.fingerprint}|{f.due or ''}",
-                      "source": "model", "check": check, "level": "balanced"}
+                      "source": "model", "check": check, "level": "balanced", "prompt_version": followup_check.PROMPT_VERSION}
         entry = decide(b.s, f, "proposed", by="auto", now=at, action="proposed", reason=reason, evidence=ev)
         if entry is not None:
             entry.subject = {**(entry.subject or {}), "check": {"level": "balanced", "confidence": "high"}}
@@ -1428,8 +1429,6 @@ def followups(b: Builder, threads: list, done_bg: list[tuple[str, datetime]]) ->
             "Jordan — prepared the estimate for you.", "not_needed", "Sized the shift-hours fix")
 
     # Exercise the real check with a bare cancellation and a missing reply. A manual retry can resolve the latter.
-    from saw import followup_check
-
     def initial_check(system, user):
         return {"items": [it for it in fake_complete_json(system, user)["items"] if it["id"] != forecast.id]}
 

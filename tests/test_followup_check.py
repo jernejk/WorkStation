@@ -9,6 +9,7 @@ import pytest
 os.environ.setdefault("SAW_DATABASE_URL", "sqlite:///./saw-check-test.db")
 
 from fastapi.testclient import TestClient  # noqa: E402
+from api import main  # noqa: E402
 
 from saw import followup_check as fc  # noqa: E402
 from saw import followup_rules as rules  # noqa: E402
@@ -160,7 +161,9 @@ def seed_ground_truth(s):
     s.commit()
 
 
-def test_ground_truth(s, model_on):
+def test_ground_truth(s, model_on, monkeypatch):
+    # The list is checked on Tuesday here. In Los Angeles the same instant is still Monday.
+    monkeypatch.setattr(settings, "timezone", "Australia/Brisbane")
     seed_ground_truth(s)
     rules.apply(s, s.query(Followup).all(), NOW)
     s.commit()
@@ -175,6 +178,7 @@ def test_ground_truth(s, model_on):
         f = row(s, text)
         assert (f.state, f.decided_by, f.proposal["verdict"]) == ("proposed", "auto", verdict), text
         assert f.proposal["confidence"] == "high" and f.proposal["evidence_hash"]
+        assert f.proposal["prompt_version"] == f.proposal["check"]["prompt_version"] == fc.PROMPT_VERSION
         assert any(words in e["quote"] for e in f.proposal["evidence"]), text
         # the evidence says who and when, and links its conversation
         assert all(e["when"] and e["who"] for e in f.proposal["evidence"])
@@ -627,6 +631,47 @@ def job(monkeypatch):
                                      "finished_at": None, "outcome": None})
     yield
     assert fc.wait_checked()
+
+
+@pytest.mark.parametrize("old_version", [None, "previous"])
+def test_old_prompt_cannot_confirm_and_rechecks_unchanged_items(s, model_on, monkeypatch, job, old_version):
+
+    monkeypatch.setattr(main, "_now", lambda: NOW)
+    listed(s, "training", NOW - timedelta(days=3), ["Dana Whitfield"],
+           mine=["Send Dana the training dates", "Send Dana the training plan"])
+    msg(s, "training", NOW - timedelta(days=1), "Dana, here are the training dates and the training plan.",
+        people=["Dana Whitfield"])
+    s.commit()
+    dates, plan = s.query(Followup).order_by(Followup.id)
+    fc.check(s, [dates, plan], NOW, complete=stub({"dates": ("done", "training dates")}, []))
+    assert dates.state == "proposed" and plan.state == "open"
+    for item in (dates, plan):
+        old = dict(item.proposal)
+        old["check"] = dict(old["check"])
+        for record in (old, old["check"]):
+            if old_version is None:
+                record.pop("prompt_version", None)
+            else:
+                record["prompt_version"] = old_version
+        item.proposal = old
+    s.commit()
+
+    api = TestClient(main.app)
+    assert api.post("/api/followups/done-all", json={"ids": [dates.id]}).json()["count"] == 0
+    assert next(a for a in api.get("/api/asks").json()["mine"] if a["id"] == dates.id)["check_notice"] == {"kind": "older_prompt"}
+    assert set(fc._touched(s, [dates, plan], NOW - timedelta(minutes=1), NOW)) == {dates, plan}
+
+    calls = []
+    monkeypatch.setattr(fc, "_complete", stub({"plan": ("done", "training plan")}, calls))
+    fc.check_now(NOW)
+    assert fc.wait_checked()
+    s.expire_all()
+    assert {item["id"] for call in calls for item in call["items"]} == {dates.id, plan.id}
+    assert dates.state == "open" and "verdict" not in dates.proposal
+    assert plan.state == "proposed" and plan.proposal["prompt_version"] == fc.PROMPT_VERSION
+    assert all(item.proposal["check"]["prompt_version"] == fc.PROMPT_VERSION for item in (dates, plan))
+    assert not fc.prepare(s, [dates, plan], NOW)
+    assert len(fc.done_all(s, [dates.id, plan.id], NOW)) == 1 and plan.state == "done"
 
 
 def test_check_what_ive_done_runs_the_rules_and_the_check_now(s, model_on, monkeypatch, job):

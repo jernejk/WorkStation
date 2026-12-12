@@ -42,6 +42,7 @@ export function CheckEvidence({ item }: { item: AskRef }) {
           <strong className="text-brand-800 dark:text-brand-200">{done ? "Looks done" : "May no longer be needed"}</strong>
           <span className="text-xs muted">AI suggestion</span>
         </div>
+        {item.check_notice?.kind === "older_prompt" && <CheckNotice notice={item.check_notice} />}
         {item.check_notice?.kind === "meeting_cancelled" && (
           <p className="mb-2 font-medium text-amber-800 dark:text-amber-200">Meeting cancelled. Check the work separately before you decide.</p>
         )}
@@ -65,6 +66,13 @@ export function CheckEvidence({ item }: { item: AskRef }) {
 }
 
 export function CheckNotice({ notice }: { notice: NonNullable<AskRef["check_notice"]> }) {
+  if (notice.kind === "older_prompt") {
+    return (
+      <p className="mb-2 text-sm text-amber-900 dark:text-amber-100">
+        <strong>Earlier suggestion.</strong> Review it individually or run <strong>Check what I've done</strong> again.
+      </p>
+    );
+  }
   if (notice.kind === "invalid") {
     return (
       <div className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-900/30 dark:text-amber-100">
