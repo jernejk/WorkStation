@@ -93,9 +93,9 @@ def _context(s: Session, thread: Thread | None, a: dict) -> tuple[str, list[dict
         lines.append(f"Conversation: {thread.title or '(no subject)'} ({thread.source})")
         if thread.summary:
             lines.append(f"Where it stands: {thread.summary}")
-        seen = set()
+        seen_urls, seen_files = set(), set()
         if url := (thread.web_url or "").strip():
-            seen.add(url)
+            seen_urls.add(url)
             links.append({"name": thread.title or "The conversation", "url": url, "kind": "conversation"})
         shared = (s.query(File).join(FileShare, FileShare.file_id == File.id)
                   .filter(FileShare.thread_key == thread.key, File.web_url.isnot(None))
@@ -106,10 +106,14 @@ def _context(s: Session, thread: Thread | None, a: dict) -> tuple[str, list[dict
                       .order_by(File.modified_at.desc().nullslast()).limit(4).all())
         for f, how in [(f, "shared in the conversation") for f in shared] + [(f, "recent for the topic") for f in recent]:
             url = (f.web_url or "").strip()
-            if not url or url in seen:
+            if not url or f.id in seen_files:
                 continue
-            seen.add(url)
+            # Several attachments can share a message URL. Keep each name in the model's context.
+            seen_files.add(f.id)
             lines.append(f"File ({how}): {f.name}")
+            if url in seen_urls:
+                continue
+            seen_urls.add(url)
             links.append({"name": f.name, "url": url, "kind": "file"})
     return "\n".join(lines), links
 
@@ -119,7 +123,10 @@ def _with_links(prompt: str, links: list[dict]) -> str:
     missing = []
     for link in links:
         url = link["url"]
-        if not re.search(rf"""(?:^|[\s(<\["']){re.escape(url)}(?=[)>\]"'.,;:!?]*(?:\s|$))""", prompt):
+        # Inside a Markdown destination or autolink, final punctuation belongs to the URL.
+        if f"]({url})" in prompt or f"<{url}>" in prompt:
+            continue
+        if not re.search(rf"""(?:^|[\s\["']|(?<!\])\(){re.escape(url)}(?=[)>\]"'.,;:!?]*(?:\s|$))""", prompt):
             missing.append(f"- {link['name']}: {url}")
     return prompt + "\n\nSources:\n" + "\n".join(missing) if missing else prompt
 

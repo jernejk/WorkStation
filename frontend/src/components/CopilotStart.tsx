@@ -24,8 +24,9 @@ const TOOL_LABEL: Record<Tool, string> = { chat: "Copilot Chat", cowork: "Cowork
 
 // As in copilot_prompt._with_links, a longer path, query or file name isn't the same link.
 function hasLink(text: string, url: string) {
+  if (text.includes(`](${url})`) || text.includes(`<${url}>`)) return true;
   const literal = url.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return new RegExp(String.raw`(?:^|[\s(<\["'])${literal}(?=[)>\]"'.,;:!?]*(?:\s|$))`).test(text);
+  return new RegExp(String.raw`(?:^|[\s\["']|(?<!\])\()${literal}(?=[)>\]"'.,;:!?]*(?:\s|$))`).test(text);
 }
 
 async function writePrompt(text: string) {

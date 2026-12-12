@@ -51,6 +51,32 @@ def test_model_drops_every_link(s):
     assert "Ari McKay" in requests[0] and TASK["due"] in requests[0]
 
 
+def test_files_on_the_same_message_keep_their_names_and_share_a_link(s):
+    for i, name in enumerate(["Costs.xlsx", "Options.docx"]):
+        file_id = f"attachment:{i}"
+        s.add(File(id=file_id, name=name, source="mail", web_url=CONVERSATION))
+        s.add(FileShare(file_id=file_id, item_id="first", thread_key=TASK["thread"]))
+    s.flush()
+    contexts = []
+
+    def complete(system, context):
+        contexts.append(context)
+        return {"prompt": "Compare the two attachments."}
+
+    result = draft(s, TASK, complete)
+    for name in ("Costs.xlsx", "Options.docx", "Pricing again"):
+        assert contexts[0].count(name) == 1
+    assert result["prompt"].count(CONVERSATION) == 1
+    assert sum(link["url"] == CONVERSATION for link in result["links"]) == 1
+
+
+@pytest.mark.parametrize("destination", ["[Costs]({}!)", "<{}?>"])
+def test_punctuation_inside_a_link_is_part_of_the_destination(s, destination):
+    body = f"Read <{CONVERSATION}> and [rates]({RATES}). Compare with " + destination.format(PRICING)
+    result = draft(s, TASK, lambda *_: {"prompt": body})
+    assert result["prompt"] == f"{body}\n\nSources:\n- Pricing: {PRICING}"
+
+
 @pytest.mark.parametrize("suffix", ["2", ".xlsx", "/other", "?view=1", "#page", "-old"])
 def test_inline_link_is_preserved_but_a_longer_url_does_not_count(s, suffix):
     body = f"Read [the email]({CONVERSATION}) and {RATES}.\nCompare with {PRICING}{suffix}"

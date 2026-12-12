@@ -42,7 +42,7 @@ export default async function checkCopilot() {
     await waitFor(() => result().includes("Prompt copied"));
     check(lastCopy === original && !lastUrl && !result().includes("tab"), "Copy alone changed the draft or opened a tab");
 
-    const changed = `Read [the email](${urls[0]}) and ${urls[1]}?extra=1`;
+    const changed = `Read [the email](${urls[0]}), ${urls[1]}?extra=1, [prices](${urls[2]}!) and <${urls[3]}?>`;
     edit(changed);
     const include = dialog.querySelector("input[type=checkbox]");
     check(!result() && include?.checked && dialog.innerText.includes("3 missing links"), "Missed a prefix URL or kept a stale result");
