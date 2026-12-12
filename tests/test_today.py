@@ -57,6 +57,16 @@ def client(today_clock, monkeypatch):
     Base.metadata.drop_all(engine)
 
 
+def test_meeting_times_round_trip_as_utc(client):
+    start = datetime(2026, 11, 12, 1, tzinfo=timezone.utc)
+    end = start + timedelta(hours=1)
+    with SessionLocal() as s:
+        s.add(Event(id="review", subject="Review", start=start, end=end))
+        s.commit()
+    meeting = next(e for e in client.get("/api/today").json()["agenda"] if e["id"] == "review")
+    assert (meeting["start"], meeting["end"]) == (start.isoformat(), end.isoformat())
+
+
 def test_events_solo_and_organisations(client):
     today = client.get("/api/today").json()
     ev = {e["id"]: e for e in today["agenda"]}

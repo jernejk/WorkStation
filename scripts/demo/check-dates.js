@@ -1,6 +1,7 @@
-/** Run on a fictional demo in a browser west of UTC, for example America/Los_Angeles. */
+/** Keep the same local Wednesday in every browser time zone. */
 export default async function checkDates(page, base, shot = async () => {}, before = false) {
-  await page.clock.setFixedTime(new Date("2026-12-09T20:00:00Z"));
+  const noon = await page.evaluate(() => new Date(2026, 11, 9, 12).getTime());
+  await page.clock.setFixedTime(noon);
   await page.addInitScript(() => localStorage.setItem("saw_week_start", "0"));
   await page.route((url) => url.pathname === "/api/asks", async route => {
     const data = await (await route.fetch()).json();
