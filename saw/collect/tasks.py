@@ -7,7 +7,6 @@ notes and plan or list name.
 
 import logging
 from datetime import datetime, timedelta
-from urllib.parse import parse_qsl, urlsplit
 
 from ..assign import active_clients, active_projects
 from ..config import settings
@@ -68,38 +67,19 @@ def _assign(t: Task, topics, clients) -> None:
     t.project_id, t.client_id = m.topic_id, m.client_id
 
 
-def _pages(ctx: Ctx, server: str, path: str, queries: dict | None = None) -> list[dict]:
-    """Collect a whole list before treating an absent task as completed or unassigned."""
-    rows = []
-    seen = set()
-    while True:
-        # Compare the actual query sent to this fixed path. Fragments and parameter order don't change it.
-        query = tuple(sorted((queries or {}).items()))
-        if query in seen:
-            raise McpError("The connector repeated a page.")
-        seen.add(query)
-        body = ctx.client.rest(server, path, queries) if queries else ctx.client.rest(server, path)
-        page = body.get("value") if isinstance(body, dict) and body.get("error") is None else body
-        if not isinstance(page, list) or not all(isinstance(row, dict) and row.get("id") for row in page):
-            raise McpError("The connector did not return a readable list.")
-        rows.extend(page)
-        link = body.get("@odata.nextLink") if isinstance(body, dict) else None
-        if link is None:
-            return rows
-        # The connector takes a fixed relative path and a separate query. Keep the continuation's query intact.
-        if not isinstance(link, str):
-            raise McpError("The connector returned an invalid next page.")
-        try:
-            queries = dict(parse_qsl(urlsplit(link).query, keep_blank_values=True, strict_parsing=True))
-        except ValueError as exc:
-            raise McpError("The next page could not be read.") from exc
-        if not queries:
-            raise McpError("The next page has no query.")
+def _rows(body) -> list:
+    """An error response is not an empty list. Only a valid read can retire missing tasks."""
+    if isinstance(body, dict) and body.get("error") is None:
+        body = body.get("value")
+    if not isinstance(body, list) or not all(isinstance(row, dict) and row.get("id") for row in body):
+        raise McpError("The connector did not return a readable list.")
+    return body
 
 
 def _planner(ctx: Ctx, topics, clients, domain: str) -> None:
-    tasks = _pages(ctx, "planner", "/v1.0/me/planner/tasks")
-    plans = {p["id"]: p.get("title") or "Planner" for p in _pages(ctx, "planner", "/v1.0/me/planner/plans")}
+    tasks = _rows(ctx.client.rest("planner", "/v1.0/me/planner/tasks"))
+    plan_rows = _rows(ctx.client.rest("planner", "/v1.0/me/planner/plans"))
+    plans = {p["id"]: p.get("title") or "Planner" for p in plan_rows}
     seen = set()
     for p in tasks:
         tid = f"planner:{p['id']}"
@@ -136,14 +116,12 @@ def _planner(ctx: Ctx, topics, clients, domain: str) -> None:
 
 
 def _todo(ctx: Ctx, topics, clients, domain: str) -> None:
-    lists = _pages(ctx, "todo", "/lists")
-    query = {"$filter": "status ne 'completed'", "$top": "200"}
-    # Stage all lists first. A failure in the final list must also leave earlier lists unchanged.
-    batches = [(lst, _pages(ctx, "todo", f"/lists/{lst['id']}/tasks", query)) for lst in lists]
+    lists = _rows(ctx.client.rest("todo", "/lists"))
     seen = set()
-    for lst, rows in batches:
+    for lst in lists:
         flagged = lst.get("wellknownListName") == "flaggedEmails"
-        for r in rows:
+        rows = ctx.client.rest("todo", f"/lists/{lst['id']}/tasks", {"$filter": "status ne 'completed'", "$top": "200"})
+        for r in _rows(rows):
             tid = f"todo:{r['id']}"
             seen.add(tid)
             t = ctx.s.get(Task, tid) or Task(id=tid, source="todo")

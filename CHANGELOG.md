@@ -34,7 +34,6 @@ Key changes in each version, newest first. Shown on WorkStation's **About** page
 
 - **Saved follow-ups** stay in place when an AI reply is incomplete. WorkStation tries the conversation again next time.
 - **Calendar times** stay correct on a computer outside the UTC time zone when WorkStation reads a meeting from SQLite.
-- **Task lists and calendar history** keep their place when a page is missing. WorkStation retries the read before removing tasks.
 
 ## 0.9.4 – 11 December 2026
 

@@ -141,7 +141,7 @@ def test_worker_names_failed_calendar_planner_and_to_do_reads(s, monkeypatch):
     assert set(last["failed_sources"]) == {"Calendar", "Planner", "To Do"}
 
 
-@pytest.mark.parametrize("failure", ["non_json", "plans", "details", "bad_details", "page", "todo"])
+@pytest.mark.parametrize("failure", ["non_json", "plans", "details", "bad_details", "bad_list", "todo"])
 def test_task_connector_errors_name_the_source_and_keep_the_other(s, monkeypatch, failure):
     from json import JSONDecodeError
 
@@ -158,10 +158,8 @@ def test_task_connector_errors_name_the_source_and_keep_the_other(s, monkeypatch
                 return [{"id": "list"}] if path == "/lists" else [{"id": "t1", "title": "Review dates"}]
             if failure == "non_json":
                 raise JSONDecodeError("Invalid JSON", "", 0)
-            if failure == "page":
-                if queries:
-                    raise McpError("Second page unavailable")
-                return {"value": [], "@odata.nextLink": "?$skiptoken=two"}
+            if failure == "bad_list":
+                return {"value": "Unavailable"}
             if path.endswith("/plans"):
                 if failure == "plans":
                     raise McpError("Plan names unavailable")
