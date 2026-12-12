@@ -28,7 +28,7 @@ from .text import aware, iso_z
 
 log = logging.getLogger(__name__)
 
-PLAIN_BRIEF_VERSION = 3  # never join different series through people they have in common
+SOURCE_VERSION = 3  # both kinds of brief must use the same client and series checks
 MAX_PEOPLE = 12
 LOOKUPS = 8
 CLOSED = ("done", "dismissed", "acknowledged")
@@ -72,8 +72,8 @@ def _legacy_key(event_id: str) -> str:
 
 
 def current_brief(saved: dict) -> bool:
-    # Older model briefs predate the model flag. Plain briefs always have it.
-    return saved.get("model") is not False or saved.get("plain_version") == PLAIN_BRIEF_VERSION
+    # Old model prose can repeat material from an unrelated meeting even if its link is removed.
+    return saved.get("source_version") == SOURCE_VERSION
 
 
 def get_prep(s: Session, event_id: str) -> dict | None:
@@ -311,12 +311,11 @@ def prepare(s: Session, event_id: str, client: McpClient | None = None, complete
         "start": iso_z(aware(e.start)),
         "generated_at": iso_z(datetime.now(timezone.utc)),
         "model": use_model,
+        "source_version": SOURCE_VERSION,
         "brief": brief,
         "sources": {k: v for k, v in refs.items()},
         "counts": {t: sum(1 for r in refs.values() if r["type"] == t) for t in ("conversation", "file", "note", "meeting")},
     }
-    if not use_model:
-        out["plain_version"] = PLAIN_BRIEF_VERSION
     # Retire only this meeting's old brief so the index cannot show its stale timestamp.
     legacy = s.get(SyncState, _legacy_key(e.id))
     if legacy and isinstance(legacy.value, dict) and legacy.value.get("event_id") == e.id:

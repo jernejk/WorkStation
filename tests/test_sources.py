@@ -376,6 +376,29 @@ def test_cached_plain_brief_from_before_client_matching_is_not_served(s, monkeyp
     assert "sync" in api.get("/api/prep").json()
 
 
+@pytest.mark.parametrize("legacy", [False, True])
+def test_cached_model_briefs_from_before_source_checks_are_not_served(s, monkeypatch, legacy):
+    monkeypatch.setattr(settings, "proxy_url", "")
+    monkeypatch.setattr(type(settings), "llm_enabled", property(lambda _: True))
+    monkeypatch.setattr("saw.analyse.complete_json", lambda *_: {"headline": "Review delivery",
+                       "talking_points": [{"text": "Discuss timing", "ref": "e1"}]})
+    s.add(Event(id="sync", subject="Weekly sync", start=NOW, end=NOW + timedelta(hours=1)))
+    saved = {"event_id": "sync", "brief": {"talking_points": [{"text": "Meridian pricing", "ref": "e1"}]},
+             "sources": {"e1": {"type": "meeting", "key": "event:other"}}}
+    if not legacy:
+        saved["model"] = True
+    set_state(s, prep._legacy_key("sync") if legacy else prep._key("sync"), saved)
+    s.commit()
+    api = TestClient(app)
+    path = "/api/events/sync/prep"
+    assert api.get(path).json()["prep"] is None
+    assert "sync" not in api.get("/api/prep").json()
+    rebuilt = api.post(path).json()["prep"]
+    assert rebuilt["model"] and rebuilt["brief"]["talking_points"] == [{"text": "Discuss timing", "ref": None}]
+    assert api.get(path).json()["prep"] == rebuilt
+    assert "sync" in api.get("/api/prep").json()
+
+
 def test_prep_points_only_link_to_sources_in_the_meeting():
     refs = {
         "c1": {"type": "conversation", "key": "pilot"},
@@ -409,9 +432,9 @@ def test_prep_keeps_both_briefs_when_long_ids_share_a_prefix(s):
     for event_id in (first, second):
         s.add(Event(id=event_id, subject="Review", start=NOW, end=NOW + timedelta(hours=1)))
     s.commit()
-    # A previously saved brief is still readable, but only for its exact owner.
+    # Even a current brief stored under a short key is only readable by its exact owner.
     legacy = "prep:" + first[:507]
-    set_state(s, legacy, {"event_id": first, "brief": {"headline": "Saved"}})
+    set_state(s, legacy, {"event_id": first, "source_version": prep.SOURCE_VERSION, "brief": {"headline": "Saved"}})
     s.commit()
     assert prep.get_prep(s, first)["brief"]["headline"] == "Saved"
     assert prep.get_prep(s, second) is None
