@@ -109,6 +109,7 @@ export interface TodayCounts {
   waiting_on_others: number;
   asks_of_me: number;
   my_commitments: number;
+  their_commitments: number;
   meetings: number;
   meetings_left: number;
   meeting_minutes_left: number;
@@ -332,6 +333,7 @@ export interface ProjectDetail {
   client: string | null;
   topics?: { id: number; name: string; kind: TopicKind; active: boolean }[];
   summary: ProjectSummary;
+  parked: string[];
   threads: Thread[];
   events: CalEvent[];
   people: { email: string; name: string; threads: number; sources: Record<string, number> }[];

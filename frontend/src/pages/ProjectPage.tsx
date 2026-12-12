@@ -22,8 +22,11 @@ import { LOCALE } from "../lib/locale";
 
 const AskPage = lazy(() => import("./AskPage"));
 
-const FILTERS: { label: string; value: Status | "all" }[] = [
+type Filter = Status | "all" | "attention";
+
+const FILTERS: { label: string; value: Filter }[] = [
   { label: "All", value: "all" },
+  { label: "Needs attention", value: "attention" },
   { label: "Needs you", value: "waiting_on_me" },
   { label: "Waiting on others", value: "waiting_on_others" },
   { label: "FYI", value: "fyi" },
@@ -60,31 +63,21 @@ function More({ onClick, children }: { onClick: () => void; children: ReactNode 
 /** Asked of me, I said I'd and Waiting on others, three short lists side by side. */
 function OpenLoops({ loops, seeAll }: { loops: ProjectDetail["loops"]; seeAll: string }) {
   const { open } = useDrawer();
-  const cols: { title: string; items: LoopRef[]; who?: "from" | "who"; accent: string }[] = [
-    { title: "Asked of me", items: loops.asks, who: "from", accent: "border-amber-500 dark:border-amber-400" },
-    { title: "I said I'd", items: loops.mine, accent: "border-brand-600 dark:border-brand-400" },
-    { title: "Waiting on others", items: loops.theirs, who: "who", accent: "border-slate-400 dark:border-slate-500" },
+  const cols: { view: string; title: string; items: LoopRef[]; who?: "from" | "who"; accent: string }[] = [
+    { view: "asks", title: "Requests", items: loops.asks, who: "from", accent: "border-amber-500 dark:border-amber-400" },
+    { view: "mine", title: "My promises", items: loops.mine, accent: "border-brand-600 dark:border-brand-400" },
+    { view: "theirs", title: "Waiting on others", items: loops.theirs, who: "who", accent: "border-slate-400 dark:border-slate-500" },
   ];
   const total = cols.reduce((n, c) => n + c.items.length, 0);
   return (
-    <Card
-      title="Open loops"
-      count={total}
-      action={
-        total > 0 ? (
-          <Link to={seeAll} className="text-xs font-medium text-brand-700 hover:underline dark:text-brand-300">
-            See all in Asked of me
-          </Link>
-        ) : undefined
-      }
-    >
+    <Card title="Open loops" action={<span className="text-xs muted">Last 30 days</span>}>
       {total ? (
         <div className="grid gap-4 md:grid-cols-3">
           {cols.map((c) => (
             <div key={c.title} className={`border-l-2 pl-3 ${c.accent}`}>
-              <div className="eyebrow mb-1">
-                {c.title} ({c.items.length})
-              </div>
+              <Link to={`${seeAll}&view=${c.view}`} className="mb-1 block text-sm font-semibold text-brand-700 hover:underline dark:text-brand-300">
+                {c.title} · {c.items.length} item{c.items.length === 1 ? "" : "s"}
+              </Link>
               {c.items.length ? (
                 <ul className="space-y-1.5 text-sm">
                   {c.items.slice(0, 3).map((l, i) => (
@@ -101,7 +94,7 @@ function OpenLoops({ loops, seeAll }: { loops: ProjectDetail["loops"]; seeAll: s
                       </button>
                     </li>
                   ))}
-                  {c.items.length > 3 && <li className="text-xs muted">+{c.items.length - 3} more</li>}
+                  {c.items.length > 3 && <li><Link className="text-xs muted hover:underline" to={`${seeAll}&view=${c.view}`}>+{c.items.length - 3} more</Link></li>}
                 </ul>
               ) : (
                 <p className="text-sm muted">Nothing.</p>
@@ -189,13 +182,18 @@ export default function ProjectPage({ client = false }: { client?: boolean }) {
   const tab = (params.get("tab") as Tab) || "overview";
   const { version } = useDrawer();
   const { data, error, reload } = useApi<ProjectDetail>(client ? `/api/clients/${id}` : `/api/projects/${id}`);
-  const [filter, setFilter] = useState<Status | "all">("all");
+  const [filter, setFilter] = useState<Filter>("all");
   const tabsRef = useRef<HTMLDivElement>(null);
+  const parked = new Set(data?.parked);
+  const open = (data?.threads ?? []).filter((t) =>
+    (t.status === "waiting_on_me" || t.status === "waiting_on_others") && !parked.has(t.key));
   const threads = !data
     ? []
     : filter === "all"
       ? data.threads.filter((t) => t.status !== "dismissed")
-      : data.threads.filter((t) => t.status === filter);
+      : filter === "attention"
+        ? open
+        : (filter === "waiting_on_me" || filter === "waiting_on_others" ? open : data.threads).filter((t) => t.status === filter);
   const sel = useSelection(threads.map((t) => t.key));
   useEffect(() => {
     if (version) reload();
@@ -210,10 +208,10 @@ export default function ProjectPage({ client = false }: { client?: boolean }) {
   const kind = data.kind && data.kind !== "client" ? data.kind : null;
   // On a client or theme page, conversations belong to different topics, so show them.
   const showTopic = client || kind === "theme" || data.id === 0;
-  const open = data.threads.filter((t) => t.status === "waiting_on_me" || t.status === "waiting_on_others");
+  const needs = open.filter((t) => t.status === "waiting_on_me").length;
   const active = data.threads.filter((t) => t.status !== "dismissed");
 
-  const go = (t: Tab, status?: Status | "all") => {
+  const go = (t: Tab, status?: Filter) => {
     if (status) setFilter(status);
     setParams(t === "overview" ? {} : { tab: t }, { replace: true });
     tabsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -266,14 +264,14 @@ export default function ProjectPage({ client = false }: { client?: boolean }) {
         )}
         <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1 text-sm">
           <Stat
-            value={s.waiting_on_me}
-            label="need you"
-            tone={s.waiting_on_me ? "text-amber-700 dark:text-amber-300" : undefined}
+            value={needs}
+            label={needs === 1 ? "conversation needs you" : "conversations need you"}
+            tone={needs ? "text-amber-700 dark:text-amber-300" : undefined}
             onClick={() => go("conversations", "waiting_on_me")}
           />
-          <Stat value={s.waiting_on_others} label="waiting on others" onClick={() => go("conversations", "waiting_on_others")} />
-          {data.tasks.length > 0 && <Stat value={data.tasks.length} label={data.tasks.length === 1 ? "task" : "tasks"} />}
-          <Stat value={s.active_threads} label="active (14 days)" onClick={() => go("conversations", "all")} />
+          <Stat value={open.length - needs} label={open.length - needs === 1 ? "conversation waiting on others" : "conversations waiting on others"} onClick={() => go("conversations", "waiting_on_others")} />
+          {data.tasks.length > 0 && <Link to={`${asksLink}&view=tasks`} className="hover:underline"><Stat value={data.tasks.length} label={data.tasks.length === 1 ? "task" : "tasks"} /></Link>}
+          <Stat value={active.length} label="conversations (30 days)" onClick={() => go("conversations", "all")} />
           <Stat value={upcoming.length} label={upcoming.length === 1 ? "meeting coming up" : "meetings coming up"} onClick={() => go("meetings")} />
           <span className="text-slate-500 dark:text-slate-400">Last activity {ago(s.last_activity)}</span>
         </div>
@@ -310,8 +308,7 @@ export default function ProjectPage({ client = false }: { client?: boolean }) {
               <OpenLoops loops={data.loops} seeAll={asksLink} />
               <Card
                 title="Needs attention"
-                count={open.length}
-                action={<More onClick={() => go("conversations", "all")}>All {active.length} conversations</More>}
+                action={<More onClick={() => go("conversations", "attention")}>{open.length} conversation{open.length === 1 ? "" : "s"}</More>}
               >
                 {open.length ? (
                   <div className="-mx-3 divide-y divide-slate-100 dark:divide-slate-700/60">
@@ -324,7 +321,7 @@ export default function ProjectPage({ client = false }: { client?: boolean }) {
                 )}
                 {open.length > 6 && (
                   <div className="mt-2">
-                    <More onClick={() => go("conversations", "all")}>+{open.length - 6} more</More>
+                    <More onClick={() => go("conversations", "attention")}>+{open.length - 6} more</More>
                   </div>
                 )}
               </Card>
@@ -346,10 +343,10 @@ export default function ProjectPage({ client = false }: { client?: boolean }) {
                 )}
               </Card>
               {data.tasks.length > 0 && (
-                <Card title="Tasks" count={data.tasks.length} accent="border-l-violet-500 dark:border-l-violet-400">
+                <Card title="Tasks" action={<Link className="text-xs hover:underline" to={`${asksLink}&view=tasks`}>All tasks ({data.tasks.length})</Link>} accent="border-l-violet-500 dark:border-l-violet-400">
                   <TaskList tasks={data.tasks.slice(0, 4)} showWhere={client || kind === "theme"} />
                   {data.tasks.length > 4 && (
-                    <Link to={asksLink} className="text-xs font-medium text-brand-700 hover:underline dark:text-brand-300">
+                    <Link to={`${asksLink}&view=tasks`} className="text-xs font-medium text-brand-700 hover:underline dark:text-brand-300">
                       +{data.tasks.length - 4} more in Asked of me
                     </Link>
                   )}

@@ -35,7 +35,7 @@ function Stats({ p }: { p: ProjectSummary }) {
         </span>
       )}
       <span className="rounded-full bg-slate-100 px-2 py-0.5 text-slate-600 dark:bg-slate-700 dark:text-slate-300">
-        {p.active_threads} active (14d)
+        {p.active_threads} active (30d)
       </span>
       {(p.tasks ?? 0) > 0 && (
         <span className="rounded-full bg-violet-100 px-2 py-0.5 font-medium text-violet-800 dark:bg-violet-900/40 dark:text-violet-200">

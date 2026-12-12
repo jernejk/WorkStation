@@ -525,7 +525,14 @@ export default function AsksPage() {
   const { data: tasks, loading: tasksLoading, error: tasksError, reload: reloadTasks } = useApi<TaskItem[]>(taskPath);
   const { data: app } = useApi<{ schedule?: ScheduleSettings }>("/api/settings/app");
   const estimates = !!app?.schedule?.time_estimates;
-  const [view, setView] = useState<View>(() => (localStorage.getItem("saw_asks_view") as View) || "asks");
+  const requested = params.get("view") ?? localStorage.getItem("saw_asks_view");
+  const view: View = requested === "mine" || requested === "theirs" || requested === "tasks" ? requested : "asks";
+  const setView = (v: View) => {
+    setClosedGroups(new Set());
+    const next = new URLSearchParams(params);
+    next.set("view", v);
+    setParams(next, { replace: true });
+  };
   const [groupBy, setGroupBy0] = useState<Group>(() => (localStorage.getItem("saw_asks_group") as Group) || "due");
   const setGroupBy = (g: Group) => (localStorage.setItem("saw_asks_group", g), setGroupBy0(g));
   useEffect(() => localStorage.setItem("saw_asks_view", view), [view]);
@@ -607,7 +614,6 @@ export default function AsksPage() {
     theirs: data ? shown(data.theirs).length : undefined,
     tasks: tasksLoading || tasksError ? undefined : tasks?.length,
   };
-  const overdue = data ? shown(data.asks).filter((a) => dueBucket(a.due)[0] === 0).length : 0;
   const items = view === "tasks" || !data ? [] : shown(data[view]);
   const hidden = view === "tasks" ? "" : hiddenLine(data?.hidden?.[view]);
   const groups = (() => {
@@ -620,7 +626,7 @@ export default function AsksPage() {
     }
     return [...m.values()].sort((x, y) => (typeof x.order === "number" && typeof y.order === "number" ? x.order - y.order : String(x.order).localeCompare(String(y.order))));
   })();
-  const [closedGroups, setClosedGroups] = useState<Set<string>>(new Set(["No date"]));
+  const [closedGroups, setClosedGroups] = useState<Set<string>>(new Set());
   const [checked, setChecked] = useState<{ text: string; bad: boolean } | null>(null);
 
   // Everything WorkStation has a suggestion or question about, across the three lists, "looks done" first.
@@ -660,8 +666,7 @@ export default function AsksPage() {
         <div>
           <h1 className="text-2xl font-semibold text-slate-900 dark:text-slate-100">Asked of me</h1>
           <p className="muted text-sm">
-            {data && <>{counts.asks} open{overdue ? ` · ${overdue} overdue` : ""} · {counts.mine} I said I'd · </>}
-            {counts.tasks !== undefined && `${plural(counts.tasks, "task")} · `}last 30 days
+            Requests, promises and waiting items from the last 30 days · All open tasks
           </p>
         </div>
         <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
@@ -672,7 +677,8 @@ export default function AsksPage() {
             value={client ? `c${client}` : project}
             onChange={(e) => {
               const v = e.target.value;
-              setParams(!v ? {} : v.startsWith("c") ? { client: v.slice(1) } : { project: v });
+              setClosedGroups(new Set());
+              setParams(!v ? { view } : v.startsWith("c") ? { view, client: v.slice(1) } : { view, project: v });
             }}
           >
             <option value="">Everything</option>
@@ -715,9 +721,9 @@ export default function AsksPage() {
           value={view}
           onChange={setView}
           options={[
-            ["asks", "Asked of me", counts.asks, "Requests people have made of you that you haven't answered yet"],
-            ["mine", "I said I'd", counts.mine, "Things you said you'd do, from your own messages"],
-            ["theirs", "Waiting on others", counts.theirs, "Things others said they'd do, or you asked for and haven't had"],
+            ["asks", "Requests", counts.asks, "Requests people have made of you that you haven't answered yet"],
+            ["mine", "My promises", counts.mine, "Things you said you'd do, from your own messages"],
+            ["theirs", "Waiting on others · items", counts.theirs, "Things others said they'd do, or you asked for and haven't had"],
             ["tasks", "Tasks", counts.tasks, "Your Planner tasks and To Do items, soonest due first"],
           ]}
         />
