@@ -13,7 +13,7 @@ import { useApi } from "../lib/useApi";
 import { Avatars, moveFocus, short } from "../lib/ui";
 import HoverCard from "../components/HoverCard";
 import TopicChip from "../components/TopicChip";
-import { LOCALE } from "../lib/locale";
+import { dueBucket, dueLabel, hasDue } from "../lib/due";
 import { useToast } from "../components/Toast";
 import { CheckEvidence, CheckNotice } from "../components/CheckEvidence";
 import ReviewProposals, { PROPOSAL_TAG, SUGGESTED, bucket as reviewBucket } from "../components/ReviewProposals";
@@ -129,37 +129,8 @@ const SECTIONS: { kind: Kind; title: string; blurb: string; accent: string; who?
   },
 ];
 
-function hasDue(d?: string | null) {
-  return !!d && !["null", "none"].includes(d.trim().toLowerCase());
-}
-
 type Group = "due" | "client" | "person";
 type View = Kind | "tasks";
-
-/** A due date as a date, if it is one ("2026-10-12", "12 Oct 2026"); free text stays text. */
-function dueDate(d?: string | null): Date | null {
-  if (!hasDue(d)) return null;
-  const t = Date.parse(d!);
-  return Number.isNaN(t) ? null : new Date(t);
-}
-
-function dueBucket(d?: string | null): [number, string] {
-  if (!hasDue(d)) return [4, "No date"];
-  const when = dueDate(d);
-  if (!when) return [3, "Later"];
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const days = Math.round((when.getTime() - today.getTime()) / 86400000);
-  if (days < 0) return [0, "Overdue"];
-  if (days <= 7) return [1, "Due this week"];
-  return [2, "Later"];
-}
-
-function dueLabel(d?: string | null): string {
-  const when = dueDate(d);
-  if (!when) return d ?? "";
-  return when.toLocaleDateString(LOCALE, { weekday: "short", day: "numeric", month: "short" });
-}
 
 function AskDetail({ a, who }: { a: AskRef; who?: "from" | "who" }) {
   const person = who ? a[who] : null;
