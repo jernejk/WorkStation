@@ -398,6 +398,7 @@ export default function TodayPage() {
   const all = data ? [...data.needs_me, ...data.waiting_on_others, ...data.recent] : [];
   const sel = useSelection([...new Set(all.map((t) => t.key))]);
   const layout = useLayout();
+  const [allNeeds, setAllNeeds] = useState(false);
   const [needsOpen, setNeedsOpen] = useStoredToggle("saw_today_needs_open", true, layout.start("needs"));
   const [waitingOpen, setWaitingOpen] = useStoredToggle("saw_today_waiting_open", false, layout.start("waiting"));
   const [recentOpen, setRecentOpen] = useStoredToggle("saw_today_recent_open", true, layout.start("recent"));
@@ -460,43 +461,34 @@ export default function TodayPage() {
     numbers: (
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <KpiCard
-          label="Needs you"
+          label="Needs you · conversations"
           value={c.needs_me}
-          hint="Replies or actions you owe, last 14 days"
+          hint="Replies or actions you owe · 30 days"
           attention={c.needs_me > 0}
-          onClick={hidden.has("needs") ? undefined : () => goTo("needs-you", setNeedsOpen)}
-          to={hidden.has("needs") ? "/conversations" : undefined}
+          onClick={() => {
+            setAllNeeds(true);
+            goTo("needs-you", setNeedsOpen);
+          }}
         />
+        <section aria-label="Asked of me" className="card flex flex-col justify-center gap-1 px-5 py-4 text-sm">
+          <h3 className="font-medium muted">Asked of me</h3>
+          {([
+            ["asks", c.asks_of_me, "request"],
+            ["mine", c.my_commitments, "promise"],
+            ["tasks", c.tasks, "task"],
+          ] as const).map(([view, n, unit]) => (
+            <Link key={view} to={`/asks?view=${view}`} className="flex items-baseline gap-2 rounded text-brand-700 hover:underline dark:text-brand-300">
+              <strong className="min-w-6 text-right text-base leading-tight tabular-nums">{n}</strong>
+              {unit}{n === 1 ? "" : "s"}
+              {view === "tasks" && c.tasks_overdue > 0 && <span className="text-xs text-red-700 dark:text-red-300">Overdue</span>}
+            </Link>
+          ))}
+        </section>
         <KpiCard
-          label="Asked of me"
-          value={c.asks_of_me + c.tasks}
-          hint={
-            <span
-              className="block truncate"
-              title={`${c.asks_of_me} asked of me in conversations, ${c.tasks} To Do task${c.tasks === 1 ? "" : "s"}${
-                c.tasks_overdue ? ` (${c.tasks_overdue} overdue)` : c.tasks_due ? ` (${c.tasks_due} due this week)` : ""
-              }, and ${c.my_commitments} thing${c.my_commitments === 1 ? "" : "s"} I said I'd do`}
-            >
-              {c.asks_of_me} asks · {c.tasks} task{c.tasks === 1 ? "" : "s"}
-              {c.tasks_overdue > 0 ? (
-                <span className="font-semibold text-red-600 dark:text-red-400"> ({c.tasks_overdue} overdue)</span>
-              ) : c.tasks_due > 0 ? (
-                ` (${c.tasks_due} due)`
-              ) : (
-                ""
-              )}{" "}
-              · {c.my_commitments} I promised
-            </span>
-          }
-          attention={c.tasks_overdue > 0}
-          to="/asks"
-        />
-        <KpiCard
-          label="Waiting on others"
-          value={c.waiting_on_others}
-          hint="The ball's in their court"
-          onClick={hidden.has("waiting") ? undefined : () => goTo("waiting", setWaitingOpen)}
-          to={hidden.has("waiting") ? "/conversations" : undefined}
+          label="Waiting on others · items"
+          value={c.their_commitments}
+          hint="Requests and promises · 30 days"
+          to="/asks?view=theirs"
         />
         <KpiCard
           label="Meetings today"
@@ -527,21 +519,22 @@ export default function TodayPage() {
     needs: (
       <Panel
         id="needs-you"
-        title="Needs you"
-        sub="last 14 days"
+        title="Needs you · conversations"
+        sub="last 30 days"
         threads={data.needs_me}
         empty="Nothing is waiting on you. Nice."
         sel={sel}
         open={needsOpen}
-        onToggle={setNeedsOpen}
-        limit={6}
+        onToggle={(open) => { setNeedsOpen(open); setAllNeeds(false); }}
+        limit={allNeeds ? undefined : 6}
         compact={layout.zone("needs") === "right"}
       />
     ),
     waiting: (
       <Panel
         id="waiting"
-        title="Waiting on others"
+        title="Waiting on others · conversations"
+        sub="last 30 days"
         threads={data.waiting_on_others}
         empty="You're not waiting on anyone."
         sel={sel}
@@ -649,8 +642,7 @@ export default function TodayPage() {
             {status?.me?.given ? `, ${status.me.given}` : ""}
           </h1>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-            {day(new Date().toISOString())} · {c.meetings_left ? `${c.meetings_left} meeting${c.meetings_left === 1 ? "" : "s"} left` : "no more meetings"} · {c.needs_me} need
-            {c.needs_me === 1 ? "s" : ""} you
+            {day(new Date().toISOString())} · {c.meetings_left ? `${c.meetings_left} meeting${c.meetings_left === 1 ? "" : "s"} left` : "no more meetings"} · {c.needs_me} conversation{c.needs_me === 1 ? " needs" : "s need"} you
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -668,6 +660,7 @@ export default function TodayPage() {
       {/* Reminders whose time has come go above everything else, until they're dealt with. */}
       {lists && lists.due.length > 0 && <DueNow lists={lists} />}
 
+      {hidden.has("needs") && allNeeds && blocks.needs}
       {col(top)}
       {/* Two columns when both have something; a short right column stays in view while scrolling. */}
       {left.length > 0 && right.length > 0 ? (

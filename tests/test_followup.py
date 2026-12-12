@@ -7,7 +7,7 @@ os.environ.setdefault("SAW_DATABASE_URL", "sqlite:///./saw-followup-test.db")
 
 from fastapi.testclient import TestClient  # noqa: E402
 
-from saw import analyse  # noqa: E402
+from saw import analyse, schedule  # noqa: E402,F401 - register reminder tables before creating the test database
 from saw.collect.base import Me  # noqa: E402
 from saw.config import settings  # noqa: E402
 from saw.db import Base, SessionLocal, engine  # noqa: E402
@@ -224,3 +224,22 @@ def test_rows_for_deleted_conversations_are_cleared(s):
     sync_all(s)
     s.commit()
     assert rows(s) == []
+
+
+def test_topic_item_change_and_undo_leave_its_sibling_open(s):
+    from api.main import app
+
+    sync_all(s)
+    s.commit()
+    api = TestClient(app)
+
+    def promises():
+        return [row["id"] for row in api.get("/api/projects/0").json()["loops"]["mine"]]
+
+    first, second = promises()
+    for state in ("done", "on_hold"):
+        action = api.patch(f"/api/followups/{first}", json={"state": state}).json()["action_id"]
+        assert promises() == [second]
+        assert api.post(f"/api/actions/{action}/undo").is_success
+        assert promises() == [first, second]
+        assert api.get("/api/projects/0").json()["threads"][0]["status"] == "waiting_on_me"

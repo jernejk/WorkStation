@@ -46,10 +46,12 @@ def test_save_applies_now_and_keeps_the_key_secret(client):
     # In use straight away.
     assert settings.llm_base_url == "https://new.example.com/openai/v1" and settings.llm_model == "gpt-new"
     assert settings.llm_api_key == "new-key-abcdefgh2222" and settings.llm_reasoning_effort == "medium"
-    # Stored protected, not as typed.
+    # Only Windows uses DPAPI.
     with SessionLocal() as s:
         stored = get_state(s, llmconfig.KEY)
-    assert "new-key-abcdefgh2222" not in json.dumps(stored)
+    assert secret.unprotect(stored["api_key"]) == settings.llm_api_key
+    if secret.encrypted():
+        assert settings.llm_api_key not in json.dumps(stored)
     assert stored["api_key"].startswith(secret.DPAPI if secret.encrypted() else secret.PLAIN)
 
 

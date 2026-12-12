@@ -43,6 +43,9 @@ Rules:
 - Open loops: things still open that are likely to come up: asked of {given}, promised by {given}, or
   waiting on others. Say who owns each.
 - Talking points: what {given} should raise, ask or decide, in priority order. At most 6.
+- For each talking point and each thing to do before the meeting, cite the id of the conversation,
+  document, note or earlier meeting that supports it. Use only ids in this material. If you have no
+  direct source, use null. Put the id in "ref", never in the text. Do not supply links.
 - Watch-outs: risks, tensions, sensitivities or anything that changed since last time. Can be empty.
 - Documents: the few worth having open, and why. Use the ids.
 - {english}. Plain, direct sentences.
@@ -52,10 +55,10 @@ Respond with JSON only:
   "context": "2-4 sentences: where things stand going in",
   "people": [{{"name": "...", "role": "title, organisation", "note": "what's live with them", "new": false}}],
   "open_loops": [{{"text": "...", "owner": "me | them | a name", "ref": "c1"}}],
-  "talking_points": ["..."],
+  "talking_points": [{{"text": "...", "ref": "c1"}}],
   "watch_outs": ["..."],
   "documents": [{{"ref": "f1", "why": "..."}}],
-  "before": ["anything to do or read before it starts"]}}"""
+  "before": [{{"text": "anything to do or read before it starts", "ref": "f1"}}]}}"""
 
 
 def _key(event_id: str) -> str:
@@ -63,7 +66,11 @@ def _key(event_id: str) -> str:
 
 
 def get_prep(s: Session, event_id: str) -> dict | None:
-    return get_state(s, _key(event_id))
+    saved = get_state(s, _key(event_id))
+    # Long event ids can share a truncated cache key. Never open another meeting's sources.
+    if not saved or saved.get("event_id") != event_id:
+        return None
+    return saved
 
 
 def _clip(text: str | None, n: int) -> str:
@@ -92,13 +99,23 @@ def _people_profiles(s: Session, emails: list[str], client: McpClient | None) ->
 
 def gather(s: Session, e: Event, me_email: str, client: McpClient | None = None) -> tuple[str, dict]:
     """The material for the brief, as prompt text, and the id -> source map."""
+    text, refs, _ = _gather(s, e, me_email, client)
+    return text, refs
+
+
+def _gather(s: Session, e: Event, me_email: str, client: McpClient | None) -> tuple[str, dict, dict]:
+    """Keep the structured facts alongside the prompt so the plain brief needs no model or second query."""
+    plain = _clean({}, {})
+    plain["invitation"] = e.web_link
+    plain["context"] = _clip(e.body_preview, 1200)
+    plain["earlier"] = []
     now = datetime.now(timezone.utc)
     me = me_email.lower()
     refs: dict[str, dict] = {}
     topic = s.get(Project, e.project_id) if e.project_id else None
     client_row = s.get(Client, e.client_id) if e.client_id else None
     attendees = [a for a in (e.attendees or []) if isinstance(a, dict) and (a.get("email") or "").lower() != me]
-    emails = [(a.get("email") or "").lower() for a in attendees if a.get("email")][:MAX_PEOPLE]
+    emails = list(dict.fromkeys(a["email"].lower() for a in attendees if a.get("email")))[:MAX_PEOPLE]
     if e.organizer_email and e.organizer_email.lower() not in emails and e.organizer_email.lower() != me:
         emails.insert(0, e.organizer_email.lower())
     known = _people_profiles(s, emails, client)
@@ -140,26 +157,36 @@ def gather(s: Session, e: Event, me_email: str, client: McpClient | None = None)
     people = []
     for x in emails:
         prof = known.get(x) or {}
-        name = prof.get("displayName") or next((a.get("name") for a in attendees if (a.get("email") or "").lower() == x), x)
+        fallback = e.organizer_name if x == (e.organizer_email or "").lower() else None
+        name = prof.get("displayName") or next((a.get("name") for a in attendees if (a.get("email") or "").lower() == x), None) or fallback or x
         role = ", ".join(v for v in (prof.get("jobTitle"), prof.get("department"), prof.get("companyName")) if v) or (
             "outside my organisation" if prof.get("external") else "")
         mgr = f"; manager {prof['manager']}" if prof.get("manager") else ""
         recent = sorted(threads_by_person.get(x, {}).items(), key=lambda kv: kv[1], reverse=True)[:4]
         with_them = "; ".join(f"[{cid[k]}] {threads[k].title} ({aware(ts).date()})" for k, ts in recent if k in threads)
         resp = next((a.get("response") for a in attendees if (a.get("email") or "").lower() == x), None)
+        plain["people"].append({"name": name or x, "role": role, "note": "", "new": False})
         people.append(f"- {name} <{x}> {role}{mgr}" + (f" | RSVP {resp}" if resp else "")
                       + (f" | recent with me: {with_them}" if with_them else " | no recent conversations with me"))
+    for a in attendees:
+        if (a.get("email") or "").lower() not in emails and (a.get("name") or a.get("email")):
+            plain["people"].append({"name": a.get("name") or a["email"], "role": "", "note": "", "new": False})
     parts.append("People:\n" + ("\n".join(people) or "just me"))
 
     conv = []
     lists = open_lists(s, list(threads.values()))  # leaves out what I've marked done, no longer needed or on hold
-    for k, t in threads.items():
+    for k, t in sorted(threads.items(), key=lambda pair: aware(pair[1].last_ts) or since, reverse=True):
         loops = []
         for label, arr in (("asked of me", lists[k]["asks"]), ("I said I'd", lists[k]["mine"]),
                            ("they said they'd", lists[k]["theirs"])):
             texts = [a.get("text") for a in arr if a.get("text")]
             if texts:
                 loops.append(f"{label}: " + "; ".join(texts[:3]))
+        if t.status not in CLOSED and not t.automated:
+            for kind, owner in (("asks", "You"), ("mine", "You"), ("theirs", "Others")):
+                for a in lists[k][kind]:
+                    if a.get("text"):
+                        plain["open_loops"].append({"text": a["text"], "owner": a.get("who") or owner, "ref": cid[k]})
         if t.decisions:
             loops.append("decided: " + "; ".join(d for d in t.decisions[:3] if isinstance(d, str)))
         conv.append(f"[{cid[k]}] {t.title} | {t.source} | status {t.status} | last {aware(t.last_ts).date() if t.last_ts else '?'}\n"
@@ -176,13 +203,16 @@ def gather(s: Session, e: Event, me_email: str, client: McpClient | None = None)
 
     # Earlier meetings in the series (same subject), with recaps if there are any.
     if e.subject:
-        earlier = [pe for pe in s.query(Event).filter(Event.subject == e.subject, Event.start < e.start, Event.cancelled.is_(False))
+        earlier = [pe for pe in s.query(Event).filter(Event.subject == e.subject, Event.start < e.start,
+                                                      Event.cancelled.is_(False), Event.personal.is_(False))
                    .order_by(Event.start.desc()).limit(6).all() if not is_background(pe)][:3]
         lines = []
         for i, pe in enumerate(earlier):
             rid = f"e{i + 1}"
             recap = s.get(Thread, f"event:{pe.ical_uid or pe.id}")
-            refs[rid] = {"type": "meeting", "title": pe.subject, "start": iso_z(aware(pe.start))}
+            refs[rid] = {"type": "meeting", "title": pe.subject, "start": iso_z(aware(pe.start)),
+                         "url": pe.web_link, "key": recap.key if recap else None}
+            plain["earlier"].append({"ref": rid, "summary": _clip(recap.summary, 500) if recap else ""})
             lines.append(f"[{rid}] {_local(pe.start)}" + (f": recap: {_clip(recap.summary, 500)}" if recap and recap.summary else ""))
         if lines:
             parts.append("Earlier meetings in this series:\n" + "\n".join(lines))
@@ -210,7 +240,14 @@ def gather(s: Session, e: Event, me_email: str, client: McpClient | None = None)
             docs.append(f"[{nid}] OneNote: {n.notebook} > {n.section} > {n.title} ({aware(n.modified_at).date() if n.modified_at else '?'}): "
                         f"{_clip(n.text, 500)}")
     parts.append("Documents and notes:\n" + ("\n".join(docs) or "none found"))
-    return "\n\n".join(parts), refs
+    seen = set()
+    for rid, src in refs.items():
+        if src["type"] in ("file", "note"):
+            key = src.get("url") or rid
+            if key not in seen:
+                plain["documents"].append({"ref": rid, "why": ""})
+                seen.add(key)
+    return "\n\n".join(parts), refs, plain
 
 
 def prepare(s: Session, event_id: str, client: McpClient | None = None, complete=None) -> dict:
@@ -220,22 +257,44 @@ def prepare(s: Session, event_id: str, client: McpClient | None = None, complete
     if not e:
         raise LookupError("Meeting not found")
     me = get_state(s, "me") or {}
-    material, refs = gather(s, e, me.get("email") or "", client)
-    given = me.get("given") or "the user"
-    known = profile_text(s, ("role", "work", "client", "person", "preference"), limit=30, chars=2000)
-    system = SYSTEM.format(english=settings.english, given=given) + (f"\n\nWhat you know about {given}:\n{known}" if known else "")
-    with llm_usage.task("prep"):
-        data = (complete or complete_json)(system, material)
+    material, refs, brief = _gather(s, e, me.get("email") or "", client)
+    use_model = settings.llm_enabled or complete is not None
+    if use_model:
+        given = me.get("given") or "the user"
+        known = profile_text(s, ("role", "work", "client", "person", "preference"), limit=30, chars=2000)
+        system = SYSTEM.format(english=settings.english, given=given) + (f"\n\nWhat you know about {given}:\n{known}" if known else "")
+        with llm_usage.task("prep"):
+            data = (complete or complete_json)(system, material)
+        brief = _clean(data, refs)
     out = {
         "event_id": e.id,
         "subject": e.subject,
         "start": iso_z(aware(e.start)),
         "generated_at": iso_z(datetime.now(timezone.utc)),
-        "brief": _clean(data, refs),
+        "model": use_model,
+        "brief": brief,
         "sources": {k: v for k, v in refs.items()},
         "counts": {t: sum(1 for r in refs.values() if r["type"] == t) for t in ("conversation", "file", "note", "meeting")},
     }
     set_state(s, _key(e.id), out)
+    return out
+
+
+def _points(rows, refs: dict, limit: int) -> list:
+    """Only a reference from this prompt can supply a link. Older strings remain unsourced suggestions."""
+    out = []
+    for row in rows if isinstance(rows, list) else []:
+        if isinstance(row, str) and row.strip():
+            out.append(row.strip()[:500])
+        elif isinstance(row, dict) and isinstance(row.get("text"), str) and row["text"].strip():
+            ref = row.get("ref")
+            source = refs.get(ref) if isinstance(ref, str) else None
+            linked = source and (
+                (source["type"] in ("conversation", "meeting") and source.get("key"))
+                or (source["type"] in ("file", "note", "meeting") and source.get("url")))
+            out.append({"text": row["text"].strip()[:500], "ref": ref if linked else None})
+        if len(out) == limit:
+            break
     return out
 
 
@@ -252,10 +311,10 @@ def _clean(data: dict, refs: dict) -> dict:
         "people": [{"name": str(p.get("name") or "")[:120], "role": str(p.get("role") or "")[:200],
                     "note": str(p.get("note") or "")[:400], "new": bool(p.get("new"))} for p in objs(data.get("people"), 15)],
         "open_loops": [{"text": str(o.get("text") or "")[:400], "owner": str(o.get("owner") or "")[:60],
-                        "ref": o.get("ref") if o.get("ref") in refs else None} for o in objs(data.get("open_loops"))],
-        "talking_points": strs(data.get("talking_points"), 6),
+                        "ref": o.get("ref") if isinstance(o.get("ref"), str) and o["ref"] in refs else None} for o in objs(data.get("open_loops"))],
+        "talking_points": _points(data.get("talking_points"), refs, 6),
         "watch_outs": strs(data.get("watch_outs"), 5),
         "documents": [{"ref": d["ref"], "why": str(d.get("why") or "")[:300]} for d in objs(data.get("documents"), 8)
-                      if d.get("ref") in refs],
-        "before": strs(data.get("before"), 5),
+                      if isinstance(d.get("ref"), str) and d["ref"] in refs],
+        "before": _points(data.get("before"), refs, 5),
     }

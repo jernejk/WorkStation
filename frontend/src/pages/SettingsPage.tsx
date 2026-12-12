@@ -2,6 +2,7 @@ import ManagedModelPanel from "../components/ManagedModel";
 import { createContext, useContext, useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { api } from "../api/client";
+import { collectionText, RUN_REQUESTED, runLabel } from "../components/CollectionStatus";
 import type { ClientConfig, DoneCheckLevel, ModelConfig, ModelTest, OrgConfig, ProjectConfig, RunInfo, ScheduleSettings, StatusInfo, TopicKind } from "../api/types";
 import CollapsibleCard, { setAllSections } from "../components/CollapsibleCard";
 import HistoryBackfill from "../components/HistoryBackfill";
@@ -1164,6 +1165,7 @@ export default function SettingsPage() {
   async function runNow() {
     setBusy(true);
     await api.post("/api/run");
+    window.dispatchEvent(new Event(RUN_REQUESTED));
     await Promise.all([reloadStatus(), reloadRuns()]);
     setBusy(false);
   }
@@ -1224,12 +1226,12 @@ export default function SettingsPage() {
           summary={
             status &&
             `${status.proxy_configured ? "Connected" : "Proxy not configured"} as ${status.me?.email ?? "unknown"} · ${
-              status.active_run ? "running now" : status.last_run ? `last run ${ago(status.last_run.finished_at)}` : "no runs yet"
+              collectionText(status)
             }`
           }
           action={
-            <button className="btn-primary" onClick={runNow} disabled={busy || !!status?.active_run}>
-              {status?.active_run ? "Running…" : "Run now"}
+            <button className="btn-primary" onClick={runNow} disabled={busy || !!status?.running_run || !!status?.queued_run}>
+              {status?.running_run ? "Running…" : status?.queued_run ? "Queued" : "Run now"}
             </button>
           }
         >
@@ -1377,7 +1379,7 @@ export default function SettingsPage() {
                                   : "muted"
                           }
                         >
-                          {r.status}
+                          {runLabel(r)}
                         </span>
                         {r.error && <div className="mt-1 max-w-md whitespace-pre-wrap text-xs text-red-600">{r.error}</div>}
                       </td>

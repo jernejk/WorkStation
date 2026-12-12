@@ -109,6 +109,7 @@ export interface TodayCounts {
   waiting_on_others: number;
   asks_of_me: number;
   my_commitments: number;
+  their_commitments: number;
   meetings: number;
   meetings_left: number;
   meeting_minutes_left: number;
@@ -152,6 +153,10 @@ export interface ProjectSummary {
   tasks?: number;
 }
 
+export interface DecisionRef extends LoopRef {
+  decided_at: string | null;
+}
+
 export interface LoopRef {
   text: string;
   thread: string;
@@ -187,7 +192,7 @@ export interface Proposal {
 }
 
 export interface AskRef extends LoopRef {
-  /** The item's own id (Asked of me page only), for marking just this item done, not needed or on hold. */
+  /** The item's own id, for marking just this item done, not needed or on hold. */
   id: number;
   state: ItemState | "proposed";
   source: Source;
@@ -332,10 +337,11 @@ export interface ProjectDetail {
   client: string | null;
   topics?: { id: number; name: string; kind: TopicKind; active: boolean }[];
   summary: ProjectSummary;
+  parked: string[];
   threads: Thread[];
   events: CalEvent[];
   people: { email: string; name: string; threads: number; sources: Record<string, number> }[];
-  loops: { asks: LoopRef[]; mine: LoopRef[]; theirs: LoopRef[]; decisions: LoopRef[] };
+  loops: { asks: AskRef[]; mine: AskRef[]; theirs: AskRef[]; decisions: DecisionRef[] };
   files: DocFile[];
   tasks: TaskItem[];
   copilot?: CopilotSession[];
@@ -413,6 +419,8 @@ export interface PersonRow {
 }
 
 export interface RunInfo {
+  failed_sources: string[];
+  sign_in_required: boolean;
   id: number;
   trigger: string;
   status: string;
@@ -459,7 +467,8 @@ export interface StatusInfo {
   llm: { enabled: boolean; model: string | null };
   interval_minutes: number;
   last_run: RunInfo | null;
-  active_run: RunInfo | null;
+  running_run: RunInfo | null;
+  queued_run: RunInfo | null;
   counts: { items: number; threads: number; events: number; projects: number };
   earliest_item: string | null;
   latest_item: string | null;
@@ -765,20 +774,26 @@ export interface PrepSource {
   start?: string;
 }
 
+/** Briefs saved before source references contain plain strings. */
+export type PrepPoint = string | { text: string; ref: string | null };
+
 export interface Prep {
+  model?: boolean;
   event_id: string;
   subject: string | null;
   start: string;
   generated_at: string;
   brief: {
+    invitation?: string | null;
+    earlier?: { ref: string; summary: string }[];
     headline: string;
     context: string;
     people: { name: string; role: string; note: string; new: boolean }[];
     open_loops: { text: string; owner: string; ref: string | null }[];
-    talking_points: string[];
+    talking_points: PrepPoint[];
     watch_outs: string[];
     documents: { ref: string; why: string }[];
-    before: string[];
+    before: PrepPoint[];
   };
   sources: Record<string, PrepSource>;
   counts: Record<string, number>;

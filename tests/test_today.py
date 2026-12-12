@@ -8,10 +8,11 @@ os.environ.setdefault("SAW_DATABASE_URL", "sqlite:///./saw-today-test.db")
 from fastapi.testclient import TestClient  # noqa: E402
 
 from saw.db import Base, SessionLocal, engine  # noqa: E402
-from saw.models import Client, Event, Item, Thread  # noqa: E402
+from saw.followup import sync_all  # noqa: E402
+from saw.models import Client, Event, Item, Project, Task, Thread  # noqa: E402
 from saw.state import set_state  # noqa: E402
 
-NOW = datetime.now(timezone.utc)
+NOW = datetime(2026, 11, 12, 0, tzinfo=timezone.utc)
 ME = "me@strantheavy.example"
 
 
@@ -20,7 +21,10 @@ def person(email, name=None):
 
 
 @pytest.fixture()
-def client():
+def client(today_clock, monkeypatch):
+    from api import main
+
+    monkeypatch.setattr(main, "_now", lambda: NOW)
     Base.metadata.drop_all(engine)
     Base.metadata.create_all(engine)
     with SessionLocal() as s:
@@ -46,10 +50,10 @@ def client():
                          my_commitments=[{"text": "Send deck"}, {"text": "Book room"}] if key == "b" else []))
             s.add(Item(id=key, source="mail", thread_key=key, title=key, sender_email="x@y.com",
                        ts=NOW - timedelta(hours=hours), participants=[]))
+        s.flush()
+        sync_all(s)
         s.commit()
-    from api.main import app
-
-    yield TestClient(app)
+    yield TestClient(main.app)
     Base.metadata.drop_all(engine)
 
 
@@ -99,3 +103,33 @@ def test_counts_and_acknowledged(client):
     c = client.get("/api/today").json()["counts"]
     assert (c["needs_me"], c["asks_of_me"], c["recent"]) == (0, 0, 1)
     assert client.patch("/api/threads/e", json={"status": "bogus"}).status_code == 422
+
+
+def test_open_items_match_their_lists_including_fyi_and_older_threads(client):
+    with SessionLocal() as s:
+        s.add(Project(id=1, name="Wave 2", kind="engagement"))
+        s.flush()
+        s.add_all([
+            Thread(key="plan", source="mail", title="Plan", project_id=1, status="fyi", last_ts=NOW - timedelta(days=20),
+                   asks=[{"text": "Review the plan"}], my_commitments=[{"text": "Send the dates"}],
+                   their_commitments=[{"text": "Confirm rooms"}, {"text": "Book catering"}]),
+            Thread(key="old", source="mail", title="Old", project_id=1, status="waiting_on_me",
+                   last_ts=NOW - timedelta(days=31), asks=[{"text": "Expired"}]),
+            Task(id="todo:1", source="todo", title="Check in", project_id=1),
+            Task(id="todo:2", source="todo", title="Finished", project_id=1, status="completed"),
+        ])
+        s.flush()
+        sync_all(s)
+        s.commit()
+
+    counts = client.get("/api/today").json()["counts"]
+    everything = client.get("/api/asks").json()
+    topic = client.get("/api/projects/1").json()
+    scoped = client.get("/api/asks?project_id=1").json()
+    for key, name, total, local in [("asks", "asks_of_me", 2, 1), ("mine", "my_commitments", 3, 1),
+                                    ("theirs", "their_commitments", 2, 2)]:
+        assert counts[name] == len(everything[key]) == total
+        assert topic["loops"][key] == scoped[key]
+        assert len(scoped[key]) == local
+    assert counts["tasks"] == len(client.get("/api/tasks").json()) == len(topic["tasks"]) == 1
+    assert counts["waiting_on_others"] == 1  # One conversation, two separate items.

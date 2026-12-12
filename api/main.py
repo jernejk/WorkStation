@@ -13,7 +13,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
-from sqlalchemy import or_
+from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
 from saw import APP_VERSION
@@ -33,10 +33,10 @@ from saw.followup import HIDDEN as FOLLOWUP_HIDDEN
 from saw.followup import SHOWN as FOLLOWUP_SHOWN
 from saw.followup import STATES as FOLLOWUP_STATES
 from saw.followup import TIDIED as FOLLOWUP_TIDIED
-from saw.followup import Followup, decide, hidden_items, is_hidden, marked_lists, sync_all as sync_followups
+from saw.followup import Followup, decide, hidden_items, marked_lists, sync_all as sync_followups
 from saw.mcp import McpClient
 from saw.models import KINDS, Client, Event, File, FileShare, Item, PersonPhoto, Project, Run, Task, Thread, TopicItem
-from saw.pipeline import seed_projects_if_empty
+from saw.pipeline import STEPS, seed_projects_if_empty
 from saw.purge import other_participants, purge_excluded
 from saw.rules import PERSONAL_KEY, load_exclusions_for, personal_addresses
 from saw.rules import _keyword_hits
@@ -546,8 +546,10 @@ def _open_threads(s: Session, project_id: int | None, days: int = 14, limit: int
 @app.get("/api/status")
 def status(s: Session = Depends(db)):
     me = get_state(s, "me") or {}
-    last = s.query(Run).filter(Run.status.in_(("ok", "partial", "error"))).order_by(Run.finished_at.desc()).first()
-    active = s.query(Run).filter(Run.status.in_(("requested", "running"))).order_by(Run.requested_at).first()
+    last = s.query(Run).filter(Run.status.in_(("ok", "partial", "error"))).order_by(Run.finished_at.desc(), Run.id.desc()).first()
+    running = s.query(Run).filter_by(status="running").order_by(Run.started_at).first()
+    queued = s.query(Run).filter_by(status="requested").order_by(Run.requested_at).first()
+    active = running or queued
     first_item = s.query(Item.ts).order_by(Item.ts).first()
     last_item = s.query(Item.ts).order_by(Item.ts.desc()).first()
     return {
@@ -557,7 +559,9 @@ def status(s: Session = Depends(db)):
         "llm": {"enabled": settings.llm_enabled, "model": settings.llm_model or None},
         "interval_minutes": settings.collect_interval_minutes,
         "last_run": run_out(last) if last else None,
-        "active_run": run_out(active) if active else None,
+        "active_run": run_out(active) if active else None,  # retained for older clients
+        "running_run": run_out(running) if running else None,
+        "queued_run": run_out(queued) if queued else None,
         "counts": {
             "items": s.query(Item).count(),
             "threads": s.query(Thread).count(),
@@ -720,7 +724,12 @@ def take_oath(body: OathIn, s: Session = Depends(db)):
 
 
 def run_out(r: Run) -> dict:
+    # The worker records one "step: detail" line per failure. Never put raw connector errors in the sidebar.
+    failed = {line.partition(":")[0] for line in (r.error or "").splitlines() if ":" in line}
+    sources = [name[0].upper() + name[1:] for name in [*(name for name, _ in STEPS), "analysis"] if name in failed]
     return {
+        "failed_sources": sources,
+        "sign_in_required": bool(connection_health.SIGNIN.search(r.error or "")),
         "id": r.id,
         "trigger": r.trigger,
         "status": r.status,
@@ -967,6 +976,25 @@ def extension_download():
 # ---------------------------------------------------------------- today
 
 
+WORK_DAYS = 30
+
+
+def _work_threads(s: Session, now: datetime, days: int = WORK_DAYS):
+    """The same window and reminder exclusions for conversation counts and follow-up lists."""
+    from saw.schedule import parked
+
+    q = s.query(Thread).filter(Thread.automated.is_(False), Thread.last_ts >= now - timedelta(days=days))
+    if aside := parked(s, now):
+        q = q.filter(Thread.key.notin_(aside))
+    return q
+
+
+def _listed_items(threads):
+    # FYI conversations can contain promises. Count the actual items, including pending suggestions.
+    return threads.join(Followup, Followup.thread_key == Thread.key).filter(
+        Thread.status.notin_(CLOSED), Followup.gone_at.is_(None))
+
+
 @app.get("/api/today")
 def today(s: Session = Depends(db)):
     names = _project_names(s)
@@ -994,46 +1022,26 @@ def today(s: Session = Depends(db)):
         )
         agenda.append(out)
 
-    from saw.schedule import parked
-
-    base = s.query(Thread).filter(Thread.automated.is_(False))
-    if aside := parked(s, now):  # put aside until a reminder (Schedule, #11): back when it's due or someone writes
-        base = base.filter(Thread.key.notin_(list(aside)))
-    needs_me = (
-        base.filter(Thread.status == "waiting_on_me", Thread.last_ts >= now - timedelta(days=14))
-        .order_by(Thread.importance.desc(), Thread.last_ts.desc())
-        .limit(30)
-        .all()
-    )
-    waiting = (
-        base.filter(Thread.status == "waiting_on_others", Thread.last_ts >= now - timedelta(days=14))
-        .order_by(Thread.importance.desc(), Thread.last_ts.desc())
-        .limit(20)
-        .all()
-    )
+    base = _work_threads(s, now)
+    needs_me = base.filter(Thread.status == "waiting_on_me").order_by(Thread.importance.desc(), Thread.last_ts.desc()).all()
+    waiting = base.filter(Thread.status == "waiting_on_others").order_by(Thread.importance.desc(), Thread.last_ts.desc()).all()
     recent = (
         base.filter(Thread.last_ts >= now - timedelta(hours=24), Thread.status.notin_(CLOSED))
         .order_by(Thread.last_ts.desc())
         .limit(40)
         .all()
     )
-    # Headline numbers: true counts, not the length of the (capped) lists.
-    fortnight = base.filter(Thread.last_ts >= now - timedelta(days=14))
-    asks_of_me = mine = 0
-    listed = (base.filter(Thread.status.notin_(CLOSED), Thread.last_ts >= now - timedelta(days=30))
-              .with_entities(Thread.key, Thread.asks, Thread.my_commitments).all())
-    hidden = hidden_items(s, [k for k, _, _ in listed])  # items I've marked done, not needed or on hold
-    for k, a, m in listed:
-        asks_of_me += sum(1 for x in (a or []) if isinstance(x, dict) and x.get("text") and not is_hidden(hidden, k, "asks", x))
-        mine += sum(1 for x in (m or []) if isinstance(x, dict) and x.get("text") and not is_hidden(hidden, k, "mine", x))
-    open_tasks = s.query(Task).filter(Task.status != "completed").all()
+    counts_by_list = dict(_listed_items(base).filter(Followup.state.in_(FOLLOWUP_SHOWN))
+                          .with_entities(Followup.list, func.count()).group_by(Followup.list).all())
+    open_tasks = _open_tasks(s)
     meetings = [o for o in agenda if not o["personal"] and not o["solo"] and not o["all_day"] and not o["background"]]
     left = [o for o in meetings if datetime.fromisoformat(o["end"]) > now]
     counts = {
-        "needs_me": fortnight.filter(Thread.status == "waiting_on_me").count(),
-        "waiting_on_others": fortnight.filter(Thread.status == "waiting_on_others").count(),
-        "asks_of_me": asks_of_me,
-        "my_commitments": mine,
+        "needs_me": len(needs_me),
+        "waiting_on_others": len(waiting),
+        "asks_of_me": counts_by_list.get("asks", 0),
+        "my_commitments": counts_by_list.get("mine", 0),
+        "their_commitments": counts_by_list.get("theirs", 0),
         "meetings": len(meetings),
         "meetings_left": len(left),
         "meeting_minutes_left": round(sum(
@@ -1096,7 +1104,7 @@ def _summary(s: Session, p: Project | None, now: datetime, client: Client | None
     cid = client.id if client else None
     base = s.query(Thread).filter(Thread.automated.is_(False))
     recent = _scoped_threads(
-        base.filter(Thread.last_ts >= now - timedelta(days=14), Thread.status.notin_(CLOSED)), p, cid)
+        base.filter(Thread.last_ts >= now - timedelta(days=WORK_DAYS), Thread.status.notin_(CLOSED)), p, cid)
     last = next(iter(_scoped_threads(base.order_by(Thread.last_ts.desc()), p, cid, limit=1)), None)
     eq = s.query(Event).filter(Event.start >= now, Event.cancelled.is_(False), Event.personal.is_(False)).order_by(Event.start)
     nxt = next((e for e in _scoped_events(s, eq, p, cid) if not is_background(e)), None)
@@ -1168,11 +1176,13 @@ def find_topics():
 
 
 def _detail(s: Session, p: Project | None, client: Client | None, days: int) -> dict:
+    from saw.schedule import parked
+
     names = _project_names(s)
     now = _now()
     cid = client.id if client else None
     tq = s.query(Thread).filter(Thread.automated.is_(False), Thread.last_ts >= now - timedelta(days=days))
-    threads = _scoped_threads(tq.order_by(Thread.last_ts.desc()), p, cid, limit=150)
+    threads = _scoped_threads(tq.order_by(Thread.last_ts.desc()), p, cid)
     eq = s.query(Event).filter(
         Event.start >= now - timedelta(days=7), Event.cancelled.is_(False), Event.personal.is_(False)
     ).order_by(Event.start)
@@ -1192,14 +1202,15 @@ def _detail(s: Session, p: Project | None, client: Client | None, days: int) -> 
     for r in people_out:
         r["sources"] = dict(r["sources"])
 
-    loops = {"asks": [], "mine": [], "theirs": [], "decisions": []}
-    hidden = hidden_items(s, [t.key for t in threads if t.status in OPEN])
+    listed = _ask_lists(s, names, now, p.id if p else 0, cid, days)
+    loops = {key: listed[key] for key in ("asks", "mine", "theirs")}
+    loops["decisions"] = []
     for t in threads:
-        ref = {"thread": t.key, "title": t.title, "ts": _iso(t.last_ts)}
-        if t.status in OPEN:
-            for lst, field in (("asks", t.asks), ("mine", t.my_commitments), ("theirs", t.their_commitments)):
-                loops[lst] += [{**a, **ref} for a in (field or []) if isinstance(a, dict) and not is_hidden(hidden, t.key, lst, a)]
-        loops["decisions"] += [{"text": d, **ref} for d in (t.decisions or []) if isinstance(d, str)]
+        ref = {"thread": t.key, "title": t.title, "ts": _iso(_aware_dt(t.last_ts)) if t.last_ts else None}
+        dates = (t.meta or {}).get("decision_dates", {})
+        loops["decisions"] += [{"text": d, **ref, "decided_at": dates.get(d)}
+                               for d in (t.decisions or []) if isinstance(d, str)]
+    loops["decisions"].sort(key=lambda d: d["decided_at"] or d["ts"] or "", reverse=True)
     summary = _summary(s, p, now, client=client)
     out = {
         "id": summary["id"],
@@ -1209,13 +1220,14 @@ def _detail(s: Session, p: Project | None, client: Client | None, days: int) -> 
         "client_id": summary["client_id"],
         "client": names.clients.get(summary["client_id"]) if summary["client_id"] else None,
         "summary": summary,
+        "parked": sorted(parked(s, now).intersection(t.key for t in threads)),
         "threads": threads_out(s, threads, names),
         "events": [event_out(e, names) for e in events],
         "people": people_out,
         "loops": loops,
         "files": _related_files(s, p, cid),
         "copilot": _copilot_for(s, p, cid, names),
-        "tasks": [task_out(t, names) for t in _open_tasks(s, p, cid)] if (p or cid) else [],
+        "tasks": [task_out(t, names) for t in _open_tasks(s, p, cid) if p or cid or t.project_id is None],
     }
     if client:
         topics = s.query(Project).filter(Project.client_id == client.id, Project.suggested.is_(False)).order_by(Project.name)
@@ -1332,32 +1344,25 @@ def _due_key(r: dict) -> tuple:
 
 
 @app.get("/api/asks")
-def asks(project_id: int | None = None, client_id: int | None = None, days: int = 30, s: Session = Depends(db)):
+def asks(project_id: int | None = None, client_id: int | None = None, days: int = WORK_DAYS, s: Session = Depends(db)):
     """The three lists, one row per item (saw/followup.py). Items I've marked done, no longer needed or on hold are
     left out and counted in `hidden`; closing a conversation still takes all its items off."""
-    names = _project_names(s)
-    q = s.query(Thread).filter(
-        Thread.automated.is_(False),
-        Thread.status.notin_(CLOSED),
-        Thread.last_ts >= _now() - timedelta(days=days),
-    ).order_by(Thread.last_ts.desc())
-    if client_id:
-        rows = _scoped_threads(q, None, client_id, limit=500)
-    elif project_id is not None:
-        rows = _scoped_threads(q, s.get(Project, project_id) if project_id else None, limit=500)
-    else:
-        rows = q.limit(500).all()
-    items: dict[str, list[Followup]] = defaultdict(list)
-    keys = [t.key for t in rows]
-    for i in range(0, len(keys), 500):
-        for f in (s.query(Followup).filter(Followup.thread_key.in_(keys[i:i + 500]), Followup.gone_at.is_(None))
-                  .order_by(Followup.position, Followup.id)):
-            items[f.thread_key].append(f)
+    return _ask_lists(s, _project_names(s), _now(), project_id, client_id, days)
+
+
+def _ask_lists(s: Session, names: Names, now: datetime, project_id: int | None, client_id: int | None, days: int):
+    q = _listed_items(_work_threads(s, now, days)).add_entity(Followup)
+    keep = None
+    if client_id or project_id is not None:
+        q, keep = _thread_scope(q, s.get(Project, project_id) if project_id else None, client_id)
+    rows = q.order_by(Thread.last_ts.desc(), Thread.key, Followup.position, Followup.id)
     out: dict[str, list] = {"asks": [], "mine": [], "theirs": []}
     hidden = {lst: {st: 0 for st in FOLLOWUP_HIDDEN} for lst in out}
     tidied: dict[str, list] = {lst: [] for lst in out}
     shown: dict[int, dict] = {}
-    for t in rows:
+    for t, f in rows:
+        if keep and not keep(t):
+            continue
         ref = {
             "thread": t.key,
             "title": t.title,
@@ -1369,20 +1374,19 @@ def asks(project_id: int | None = None, client_id: int | None = None, days: int 
             "client": names.clients.get(t.client_id) if t.client_id else None,
             "ts": _iso(t.last_ts),
         }
-        for f in items.get(t.key, []):
-            if f.state in FOLLOWUP_SHOWN:
-                row = {**followup_out(f), **ref}
-                if f.state == "proposed" and f.proposal:
-                    row["proposal"] = {k: f.proposal.get(k) for k in PROPOSAL_FIELDS if k in f.proposal}
-                notice = followup_check.check_notice(f)
-                if notice:
-                    row["check_notice"] = notice
-                out[f.list].append(row)
-                shown[f.id] = row
-            elif f.state in FOLLOWUP_TIDIED:
-                tidied[f.list].append((f, ref))
-            elif f.state in hidden[f.list]:
-                hidden[f.list][f.state] += 1
+        if f.state in FOLLOWUP_SHOWN:
+            row = {**followup_out(f), **ref}
+            if f.state == "proposed" and f.proposal:
+                row["proposal"] = {k: f.proposal.get(k) for k in PROPOSAL_FIELDS if k in f.proposal}
+            notice = followup_check.check_notice(f)
+            if notice:
+                row["check_notice"] = notice
+            out[f.list].append(row)
+            shown[f.id] = row
+        elif f.state in FOLLOWUP_TIDIED:
+            tidied[f.list].append((f, ref))
+        elif f.state in hidden[f.list]:
+            hidden[f.list][f.state] += 1
     _tidied_and_similar(s, tidied, shown)
     for rows_ in out.values():
         rows_.sort(key=_due_key)  # stable: keeps most-recent-first within the same due date

@@ -3,7 +3,7 @@ import { NavLink, useNavigate } from "react-router-dom";
 import { useApi } from "../lib/useApi";
 import { usePinned } from "./Pins";
 import type { StatusInfo } from "../api/types";
-import { ago } from "../lib/format";
+import CollectionStatus, { RUN_REQUESTED } from "./CollectionStatus";
 import { CreditMeters } from "./Credits";
 import { PageHelp } from "./Help";
 import { helpFor } from "../lib/help";
@@ -96,8 +96,10 @@ function Section({ children }: { children: ReactNode }) {
 export default function Layout({ children }: { children: ReactNode }) {
   const { data: status, reload: reloadStatus } = useApi<StatusInfo>("/api/status", 30000);
   const { data: pinned } = usePinned(120000);
-  const run = status?.active_run;
-  const last = status?.last_run;
+  useEffect(() => {
+    window.addEventListener(RUN_REQUESTED, reloadStatus);
+    return () => window.removeEventListener(RUN_REQUESTED, reloadStatus);
+  }, [reloadStatus]);
   const navigate = useNavigate();
   const [navQ, setNavQ] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
@@ -248,24 +250,7 @@ export default function Layout({ children }: { children: ReactNode }) {
             </div>
           )}
           <CreditMeters />
-          <div className="text-xs text-slate-500 dark:text-slate-400">
-            {run ? (
-              <span className="inline-flex items-center gap-1.5">
-                <span className="h-2 w-2 animate-pulse rounded-full bg-brand-500" /> Run in progress…
-              </span>
-            ) : last ? (
-              <span className="inline-flex items-center gap-1.5">
-                <span
-                  className={`h-2 w-2 rounded-full ${
-                    last.status === "ok" ? "bg-emerald-500" : last.status === "partial" ? "bg-amber-500" : "bg-red-500"
-                  }`}
-                />
-                Last run {last.status === "error" ? "failed" : ""} {ago(last.finished_at)}
-              </span>
-            ) : (
-              "No runs yet"
-            )}
-          </div>
+          {status && <CollectionStatus status={status} reload={reloadStatus} />}
         </div>
       </aside>
       <main ref={main} tabIndex={-1} className="min-h-0 min-w-0 flex-1 overflow-auto focus:outline-none">

@@ -1,5 +1,5 @@
 import { CopilotChip, StartInCopilot, type CopilotTask } from "../components/CopilotStart";
-import { createRef, useEffect, useRef, useState, type KeyboardEvent, type RefObject } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { api, threadPath, topicPatch } from "../api/client";
 import type { AskRef, AsksResponse, FollowupCheckJob, HiddenCounts, ItemState, ScheduleSettings, TaskItem, TidiedRef } from "../api/types";
@@ -15,7 +15,8 @@ import HoverCard from "../components/HoverCard";
 import TopicChip from "../components/TopicChip";
 import { dueBucket, dueLabel, hasDue } from "../lib/due";
 import { useToast } from "../components/Toast";
-import { CheckEvidence, CheckNotice } from "../components/CheckEvidence";
+import { DONE_ITEM, ItemActions, ItemEvidence, useItemActions } from "../components/ItemActions";
+import { CheckEvidence } from "../components/CheckEvidence";
 import ReviewProposals, { PROPOSAL_TAG, SUGGESTED, bucket as reviewBucket } from "../components/ReviewProposals";
 import { ReplyChip, TeamsReply } from "../components/TeamsReply";
 import Schedule, { type ScheduleMode } from "../components/Schedule";
@@ -148,14 +149,6 @@ function AskDetail({ a, who }: { a: AskRef; who?: "from" | "who" }) {
     </div>
   );
 }
-
-const DONE_ITEM = { state: "done" as const, label: "Mark item done", tip: "Mark this item done (c)", said: "Item marked done" };
-const ITEM_ACTIONS: { state: ItemState; label: string; tip: string; said: string }[] = [
-  { state: "not_needed", label: "No longer needed", tip: "Mark this item no longer needed (n)", said: "Item marked no longer needed" },
-  { state: "on_hold", label: "On hold", tip: "Put this item on hold (h)", said: "Item put on hold" },
-];
-const STILL_NEEDED = { state: "open" as const, label: "Still needed", tip: "Keep this item on the list and stop asking (s)", said: "Item kept on the list" };
-const itemActions = (a: AskRef) => (a.proposal ? [STILL_NEEDED, ...ITEM_ACTIONS] : ITEM_ACTIONS);
 
 /** "3 done · 1 on hold (hidden)", or nothing. */
 function hiddenLine(h?: HiddenCounts): string {
@@ -392,16 +385,7 @@ function AskRow({ a, kind, onClose, onItem, onReview, onChanged, estimates }: { 
           )}
         </div>
       )}
-      {a.check_notice && !(expanded && reviewBucket(a.proposal?.verdict) === "done") && (
-        <div className="px-3 pb-2 sm:pl-8"><CheckNotice notice={a.check_notice} /></div>
-      )}
-      {expanded && a.proposal && (
-        <div className="px-3 pb-2 sm:pl-8">
-          {a.proposal.verdict === "done" || a.proposal.verdict === "not_needed"
-            ? <CheckEvidence item={a} />
-            : <p className="text-xs text-amber-800 dark:text-amber-200">{a.proposal.reason}</p>}
-        </div>
-      )}
+      <ItemEvidence item={a} expanded={expanded} />
       {expanded && !!a.similar?.length && (
         <div className="px-3 pb-2 text-xs muted sm:pl-8">
           Also said in{" "}
@@ -417,13 +401,7 @@ function AskRow({ a, kind, onClose, onItem, onReview, onChanged, estimates }: { 
       )}
       {expanded && (
         <div className="space-y-2 px-3 pb-3 text-xs sm:pl-8">
-          <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="This item">
-            {itemActions(a).map((x) => (
-              <button key={x.state} className="btn-secondary px-2.5 py-0.5 text-xs" title={x.tip} onClick={() => changeItem(x.state)}>
-                {x.label}
-              </button>
-            ))}
-          </div>
+          <ItemActions item={a} onChange={changeItem} />
           <details>
             <summary className="w-fit cursor-pointer font-medium muted hover:text-brand-700">Conversation actions</summary>
             <p className="mb-1.5 mt-1 muted">These actions clear all this conversation’s items from your lists.</p>
@@ -496,7 +474,14 @@ export default function AsksPage() {
   const { data: tasks, loading: tasksLoading, error: tasksError, reload: reloadTasks } = useApi<TaskItem[]>(taskPath);
   const { data: app } = useApi<{ schedule?: ScheduleSettings }>("/api/settings/app");
   const estimates = !!app?.schedule?.time_estimates;
-  const [view, setView] = useState<View>(() => (localStorage.getItem("saw_asks_view") as View) || "asks");
+  const requested = params.get("view") ?? localStorage.getItem("saw_asks_view");
+  const view: View = requested === "mine" || requested === "theirs" || requested === "tasks" ? requested : "asks";
+  const setView = (v: View) => {
+    setClosedGroups(new Set());
+    const next = new URLSearchParams(params);
+    next.set("view", v);
+    setParams(next, { replace: true });
+  };
   const [groupBy, setGroupBy0] = useState<Group>(() => (localStorage.getItem("saw_asks_group") as Group) || "due");
   const setGroupBy = (g: Group) => (localStorage.setItem("saw_asks_group", g), setGroupBy0(g));
   useEffect(() => localStorage.setItem("saw_asks_view", view), [view]);
@@ -520,65 +505,13 @@ export default function AsksPage() {
     }
   }
 
-  // Items I've just marked, hidden straight away rather than waiting for the reload.
-  const [marked, setMarked] = useState<Set<number>>(new Set());
-  const unmark = (id: number) => setMarked((m) => {
-    const n = new Set(m);
-    n.delete(id);
-    return n;
-  });
-  // Use the notice's actual button so dismissal and expiry also retire the shortcut.
-  const latestUndo = useRef<RefObject<HTMLButtonElement> | null>(null);
-  function undoKey(e: KeyboardEvent<HTMLElement>) {
-    if (e.key !== "u" || e.repeat || e.ctrlKey || e.altKey || e.metaKey) return;
-    if (e.target !== e.currentTarget && !(e.target as HTMLElement).matches("[data-row]")) return;
-    latestUndo.current?.current?.click();
-  }
-  async function markItem(a: AskRef, state: ItemState) {
-    // Replies can arrive out of order. Never redirect u to a previous action.
-    const undo = createRef<HTMLButtonElement>();
-    latestUndo.current = undo;
-    const keep = state === "open"; // "Still needed": stays on the list, just without the question
-    if (!keep) setMarked((m) => new Set(m).add(a.id));
-    let action: number | null = null;
-    try {
-      action = (await api.patch<{ action_id: number | null }>(`/api/followups/${a.id}`, { state })).action_id;
-    } catch {
-      unmark(a.id);
-      notify("Couldn't change that item. Try again.", { kind: "error" });
-      return;
-    }
-    reload();
-    const said = [DONE_ITEM, STILL_NEEDED, ...ITEM_ACTIONS].find((x) => x.state === state)?.said;
-    notify(`${said}: ${a.text.length > 80 ? `${a.text.slice(0, 79)}…` : a.text}`, {
-      id: `item-${a.id}`,
-      ms: 12000,
-      action: action === null ? undefined : {
-        label: "Undo",
-        buttonRef: undo,
-        // Same undo as on Done for you, so the log shows it too.
-        run: async () => {
-          try {
-            await api.post(`/api/actions/${action}/undo`);
-            unmark(a.id);
-            refresh();
-            notify("Item restored", { id: `item-${a.id}` });
-          } catch (e) {
-            notify(`Couldn't undo that. ${(e as Error).message}`, { kind: "error" });
-          }
-        },
-      },
-    });
-  }
-
-  const shown = (rows: AskRef[] = []) => rows.filter((a) => !marked.has(a.id));
+  const { shown, markItem, undoKey } = useItemActions(reload);
   const counts = {
     asks: data ? shown(data.asks).length : undefined,
     mine: data ? shown(data.mine).length : undefined,
     theirs: data ? shown(data.theirs).length : undefined,
     tasks: tasksLoading || tasksError ? undefined : tasks?.length,
   };
-  const overdue = data ? shown(data.asks).filter((a) => dueBucket(a.due)[0] === 0).length : 0;
   const items = view === "tasks" || !data ? [] : shown(data[view]);
   const hidden = view === "tasks" ? "" : hiddenLine(data?.hidden?.[view]);
   const groups = (() => {
@@ -591,7 +524,7 @@ export default function AsksPage() {
     }
     return [...m.values()].sort((x, y) => (typeof x.order === "number" && typeof y.order === "number" ? x.order - y.order : String(x.order).localeCompare(String(y.order))));
   })();
-  const [closedGroups, setClosedGroups] = useState<Set<string>>(new Set(["No date"]));
+  const [closedGroups, setClosedGroups] = useState<Set<string>>(new Set());
   const [checked, setChecked] = useState<{ text: string; bad: boolean } | null>(null);
 
   // Everything WorkStation has a suggestion or question about, across the three lists, "looks done" first.
@@ -631,8 +564,7 @@ export default function AsksPage() {
         <div>
           <h1 className="text-2xl font-semibold text-slate-900 dark:text-slate-100">Asked of me</h1>
           <p className="muted text-sm">
-            {data && <>{counts.asks} open{overdue ? ` · ${overdue} overdue` : ""} · {counts.mine} I said I'd · </>}
-            {counts.tasks !== undefined && `${plural(counts.tasks, "task")} · `}last 30 days
+            Requests, promises and waiting items from the last 30 days · All open tasks
           </p>
         </div>
         <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
@@ -643,7 +575,8 @@ export default function AsksPage() {
             value={client ? `c${client}` : project}
             onChange={(e) => {
               const v = e.target.value;
-              setParams(!v ? {} : v.startsWith("c") ? { client: v.slice(1) } : { project: v });
+              setClosedGroups(new Set());
+              setParams(!v ? { view } : v.startsWith("c") ? { view, client: v.slice(1) } : { view, project: v });
             }}
           >
             <option value="">Everything</option>
@@ -686,9 +619,9 @@ export default function AsksPage() {
           value={view}
           onChange={setView}
           options={[
-            ["asks", "Asked of me", counts.asks, "Requests people have made of you that you haven't answered yet"],
-            ["mine", "I said I'd", counts.mine, "Things you said you'd do, from your own messages"],
-            ["theirs", "Waiting on others", counts.theirs, "Things others said they'd do, or you asked for and haven't had"],
+            ["asks", "Requests", counts.asks, "Requests people have made of you that you haven't answered yet"],
+            ["mine", "My promises", counts.mine, "Things you said you'd do, from your own messages"],
+            ["theirs", "Waiting on others · items", counts.theirs, "Things others said they'd do, or you asked for and haven't had"],
             ["tasks", "Tasks", counts.tasks, "Your Planner tasks and To Do items, soonest due first"],
           ]}
         />

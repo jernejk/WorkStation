@@ -1,7 +1,8 @@
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { usePrep } from "../components/MeetingPrep";
 import { Link, useParams, useSearchParams } from "react-router-dom";
-import type { CalEvent, LoopRef, ProjectDetail, Status } from "../api/types";
+import { ItemActions, ItemEvidence, useItemActions } from "../components/ItemActions";
+import type { AskRef, CalEvent, DecisionRef, ItemState, ProjectDetail, Status } from "../api/types";
 import BulkBar, { useSelection } from "../components/BulkBar";
 import EmptyState from "../components/EmptyState";
 import EventCard from "../components/EventCard";
@@ -22,8 +23,11 @@ import { LOCALE } from "../lib/locale";
 
 const AskPage = lazy(() => import("./AskPage"));
 
-const FILTERS: { label: string; value: Status | "all" }[] = [
+type Filter = Status | "all" | "attention";
+
+const FILTERS: { label: string; value: Filter }[] = [
   { label: "All", value: "all" },
+  { label: "Needs attention", value: "attention" },
   { label: "Needs you", value: "waiting_on_me" },
   { label: "Waiting on others", value: "waiting_on_others" },
   { label: "FYI", value: "fyi" },
@@ -59,59 +63,91 @@ function More({ onClick, children }: { onClick: () => void; children: ReactNode 
 
 /** Asked of me, I said I'd and Waiting on others, three short lists side by side. */
 function OpenLoops({ loops, seeAll }: { loops: ProjectDetail["loops"]; seeAll: string }) {
-  const { open } = useDrawer();
-  const cols: { title: string; items: LoopRef[]; who?: "from" | "who"; accent: string }[] = [
-    { title: "Asked of me", items: loops.asks, who: "from", accent: "border-amber-500 dark:border-amber-400" },
-    { title: "I said I'd", items: loops.mine, accent: "border-brand-600 dark:border-brand-400" },
-    { title: "Waiting on others", items: loops.theirs, who: "who", accent: "border-slate-400 dark:border-slate-500" },
+  const { open, refresh } = useDrawer();
+  const { shown, markItem, undoKey } = useItemActions(refresh);
+  const [selected, setSelected] = useState<number | null>(null);
+  const [showAll, setShowAll] = useState(false);
+  const panel = useRef<HTMLDivElement>(null);
+  const detail = useRef<HTMLDivElement>(null);
+  useEffect(() => { detail.current?.focus(); }, [selected]);
+  const cols: { view: string; title: string; items: AskRef[]; who?: "from" | "who"; accent: string }[] = [
+    { view: "asks", title: "Requests", items: shown(loops.asks), who: "from", accent: "border-amber-500 dark:border-amber-400" },
+    { view: "mine", title: "My promises", items: shown(loops.mine), accent: "border-brand-600 dark:border-brand-400" },
+    { view: "theirs", title: "Waiting on others", items: shown(loops.theirs), who: "who", accent: "border-slate-400 dark:border-slate-500" },
   ];
+  const item = cols.flatMap(c => c.items).find(a => a.id === selected);
+  function changeItem(state: ItemState) {
+    if (!item) return;
+    if (state !== "open") {
+      setSelected(null);
+      panel.current?.focus({ preventScroll: true });
+    }
+    markItem(item, state);
+  }
   const total = cols.reduce((n, c) => n + c.items.length, 0);
   return (
-    <Card
-      title="Open loops"
-      count={total}
-      action={
-        total > 0 ? (
-          <Link to={seeAll} className="text-xs font-medium text-brand-700 hover:underline dark:text-brand-300">
-            See all in Asked of me
-          </Link>
-        ) : undefined
-      }
-    >
-      {total ? (
-        <div className="grid gap-4 md:grid-cols-3">
-          {cols.map((c) => (
-            <div key={c.title} className={`border-l-2 pl-3 ${c.accent}`}>
-              <div className="eyebrow mb-1">
-                {c.title} ({c.items.length})
+    <Card title="Open loops" action={<span className="text-xs muted">Last 30 days</span>}>
+      <div ref={panel} tabIndex={-1} onKeyDown={undoKey} className="rounded focus-visible:ring-2 focus-visible:ring-brand-400">
+        {total ? (
+          <div className="grid gap-4 md:grid-cols-3">
+            {cols.map((c) => (
+              <div key={c.title} className={`border-l-2 pl-3 ${c.accent}`}>
+                <Link to={`${seeAll}&view=${c.view}`} className="mb-1 block text-sm font-semibold text-brand-700 hover:underline dark:text-brand-300">
+                  {c.title} · {c.items.length} item{c.items.length === 1 ? "" : "s"}
+                </Link>
+                {c.items.length ? (
+                  <ul className="space-y-1.5 text-sm">
+                    {(showAll ? c.items : c.items.slice(0, 3)).map((l) => (
+                      <li key={l.id}>
+                        <button
+                          type="button"
+                          aria-expanded={selected === l.id}
+                          className="line-clamp-2 text-left hover:text-brand-700 aria-expanded:font-semibold aria-expanded:text-brand-700 dark:hover:text-brand-300 dark:aria-expanded:text-brand-300"
+                          onClick={() => setSelected(selected === l.id ? null : l.id)}
+                          title={`${l.text}${c.who && l[c.who] ? ` — ${l[c.who]}` : ""} (${l.title})`}
+                        >
+                          {l.text}
+                          {c.who && l[c.who] && <span className="muted"> — {l[c.who]}</span>}
+                          {l.due && <span className="text-amber-700 dark:text-amber-300"> (due {l.due})</span>}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="text-sm muted">Nothing.</p>
+                )}
               </div>
-              {c.items.length ? (
-                <ul className="space-y-1.5 text-sm">
-                  {c.items.slice(0, 3).map((l, i) => (
-                    <li key={i}>
-                      <button
-                        type="button"
-                        className="line-clamp-2 text-left hover:text-brand-700 dark:hover:text-brand-300"
-                        onClick={() => open(l.thread)}
-                        title={`${l.text}${c.who && l[c.who] ? ` — ${l[c.who]}` : ""} (${l.title})`}
-                      >
-                        {l.text}
-                        {c.who && l[c.who] && <span className="muted"> — {l[c.who]}</span>}
-                        {l.due && <span className="text-amber-700 dark:text-amber-300"> (due {l.due})</span>}
-                      </button>
-                    </li>
-                  ))}
-                  {c.items.length > 3 && <li className="text-xs muted">+{c.items.length - 3} more</li>}
-                </ul>
-              ) : (
-                <p className="text-sm muted">Nothing.</p>
-              )}
-            </div>
-          ))}
-        </div>
-      ) : (
-        <p className="text-sm muted">No open asks or promises.</p>
-      )}
+            ))}
+          </div>
+        ) : (
+          <p className="text-sm muted">No open asks or promises.</p>
+        )}
+        {cols.some(c => c.items.length > 3) && (
+          <button type="button" className="mt-2 text-xs muted hover:underline" aria-expanded={showAll}
+            onClick={() => { setShowAll(!showAll); setSelected(null); }}>
+            {showAll ? "Show fewer" : "Show all open loops"}
+          </button>
+        )}
+        {item && (
+          <div key={item.id} role="region" aria-label="Open item" tabIndex={-1}
+            ref={detail} className="mt-3 space-y-2 rounded-lg bg-slate-50 p-3 text-sm outline-none dark:bg-slate-700/40"
+            onKeyDown={(e) => {
+              if (e.key === "Escape") { setSelected(null); panel.current?.focus(); }
+              if (e.target !== e.currentTarget || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+              if (e.key === "c") changeItem("done");
+              if (e.key === "h") changeItem("on_hold");
+              if (e.key === "n") changeItem("not_needed");
+              if (e.key === "s" && item.proposal) changeItem("open");
+            }}>
+            <p className="font-medium [overflow-wrap:anywhere]">{item.text}</p>
+            <button type="button" onClick={() => open(item.thread)} className="text-left text-xs text-brand-700 hover:underline dark:text-brand-300">
+              {item.title || "Open conversation"} →
+            </button>
+            <ItemEvidence item={item} expanded />
+            <ItemActions item={item} includeDone onChange={changeItem} />
+          </div>
+        )}
+      </div>
     </Card>
   );
 }
@@ -189,13 +225,18 @@ export default function ProjectPage({ client = false }: { client?: boolean }) {
   const tab = (params.get("tab") as Tab) || "overview";
   const { version } = useDrawer();
   const { data, error, reload } = useApi<ProjectDetail>(client ? `/api/clients/${id}` : `/api/projects/${id}`);
-  const [filter, setFilter] = useState<Status | "all">("all");
+  const [filter, setFilter] = useState<Filter>("all");
   const tabsRef = useRef<HTMLDivElement>(null);
+  const parked = new Set(data?.parked);
+  const open = (data?.threads ?? []).filter((t) =>
+    (t.status === "waiting_on_me" || t.status === "waiting_on_others") && !parked.has(t.key));
   const threads = !data
     ? []
     : filter === "all"
       ? data.threads.filter((t) => t.status !== "dismissed")
-      : data.threads.filter((t) => t.status === filter);
+      : filter === "attention"
+        ? open
+        : (filter === "waiting_on_me" || filter === "waiting_on_others" ? open : data.threads).filter((t) => t.status === filter);
   const sel = useSelection(threads.map((t) => t.key));
   useEffect(() => {
     if (version) reload();
@@ -210,10 +251,10 @@ export default function ProjectPage({ client = false }: { client?: boolean }) {
   const kind = data.kind && data.kind !== "client" ? data.kind : null;
   // On a client or theme page, conversations belong to different topics, so show them.
   const showTopic = client || kind === "theme" || data.id === 0;
-  const open = data.threads.filter((t) => t.status === "waiting_on_me" || t.status === "waiting_on_others");
+  const needs = open.filter((t) => t.status === "waiting_on_me").length;
   const active = data.threads.filter((t) => t.status !== "dismissed");
 
-  const go = (t: Tab, status?: Status | "all") => {
+  const go = (t: Tab, status?: Filter) => {
     if (status) setFilter(status);
     setParams(t === "overview" ? {} : { tab: t }, { replace: true });
     tabsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -266,14 +307,14 @@ export default function ProjectPage({ client = false }: { client?: boolean }) {
         )}
         <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1 text-sm">
           <Stat
-            value={s.waiting_on_me}
-            label="need you"
-            tone={s.waiting_on_me ? "text-amber-700 dark:text-amber-300" : undefined}
+            value={needs}
+            label={needs === 1 ? "conversation needs you" : "conversations need you"}
+            tone={needs ? "text-amber-700 dark:text-amber-300" : undefined}
             onClick={() => go("conversations", "waiting_on_me")}
           />
-          <Stat value={s.waiting_on_others} label="waiting on others" onClick={() => go("conversations", "waiting_on_others")} />
-          {data.tasks.length > 0 && <Stat value={data.tasks.length} label={data.tasks.length === 1 ? "task" : "tasks"} />}
-          <Stat value={s.active_threads} label="active (14 days)" onClick={() => go("conversations", "all")} />
+          <Stat value={open.length - needs} label={open.length - needs === 1 ? "conversation waiting on others" : "conversations waiting on others"} onClick={() => go("conversations", "waiting_on_others")} />
+          {data.tasks.length > 0 && <Link to={`${asksLink}&view=tasks`} className="hover:underline"><Stat value={data.tasks.length} label={data.tasks.length === 1 ? "task" : "tasks"} /></Link>}
+          <Stat value={active.length} label="conversations (30 days)" onClick={() => go("conversations", "all")} />
           <Stat value={upcoming.length} label={upcoming.length === 1 ? "meeting coming up" : "meetings coming up"} onClick={() => go("meetings")} />
           <span className="text-slate-500 dark:text-slate-400">Last activity {ago(s.last_activity)}</span>
         </div>
@@ -316,11 +357,10 @@ export default function ProjectPage({ client = false }: { client?: boolean }) {
         {tab === "overview" && (
           <div className="grid items-start gap-5 xl:grid-cols-3">
             <div className="min-w-0 space-y-5 xl:col-span-2">
-              <OpenLoops loops={data.loops} seeAll={asksLink} />
+              <OpenLoops key={asksLink} loops={data.loops} seeAll={asksLink} />
               <Card
                 title="Needs attention"
-                count={open.length}
-                action={<More onClick={() => go("conversations", "all")}>All {active.length} conversations</More>}
+                action={<More onClick={() => go("conversations", "attention")}>{open.length} conversation{open.length === 1 ? "" : "s"}</More>}
               >
                 {open.length ? (
                   <div className="-mx-3 divide-y divide-slate-100 dark:divide-slate-700/60">
@@ -333,7 +373,7 @@ export default function ProjectPage({ client = false }: { client?: boolean }) {
                 )}
                 {open.length > 6 && (
                   <div className="mt-2">
-                    <More onClick={() => go("conversations", "all")}>+{open.length - 6} more</More>
+                    <More onClick={() => go("conversations", "attention")}>+{open.length - 6} more</More>
                   </div>
                 )}
               </Card>
@@ -355,10 +395,10 @@ export default function ProjectPage({ client = false }: { client?: boolean }) {
                 )}
               </Card>
               {data.tasks.length > 0 && (
-                <Card title="Tasks" count={data.tasks.length} accent="border-l-violet-500 dark:border-l-violet-400">
+                <Card title="Tasks" action={<Link className="text-xs hover:underline" to={`${asksLink}&view=tasks`}>All tasks ({data.tasks.length})</Link>} accent="border-l-violet-500 dark:border-l-violet-400">
                   <TaskList tasks={data.tasks.slice(0, 4)} showWhere={client || kind === "theme"} />
                   {data.tasks.length > 4 && (
-                    <Link to={asksLink} className="text-xs font-medium text-brand-700 hover:underline dark:text-brand-300">
+                    <Link to={`${asksLink}&view=tasks`} className="text-xs font-medium text-brand-700 hover:underline dark:text-brand-300">
                       +{data.tasks.length - 4} more in Asked of me
                     </Link>
                   )}
@@ -381,7 +421,7 @@ export default function ProjectPage({ client = false }: { client?: boolean }) {
                   <ul className="space-y-1.5 text-sm">
                     {data.loops.decisions.slice(0, 3).map((d, i) => (
                       <li key={i} className="line-clamp-2">
-                        {d.text} <span className="text-xs muted">({ago(d.ts)})</span>
+                        {d.text} <span className="text-xs muted">({decisionDate(d)})</span>
                       </li>
                     ))}
                   </ul>
@@ -484,7 +524,12 @@ export default function ProjectPage({ client = false }: { client?: boolean }) {
   );
 }
 
-function DecisionList({ decisions }: { decisions: LoopRef[] }) {
+function decisionDate(d: DecisionRef) {
+  if (!d.decided_at) return d.ts ? `conversation active ${ago(d.ts)}` : "date unknown";
+  return new Date(d.decided_at).toLocaleDateString(LOCALE, { day: "numeric", month: "short", year: "numeric" });
+}
+
+function DecisionList({ decisions }: { decisions: DecisionRef[] }) {
   const { open } = useDrawer();
   return (
     <ul className="card divide-y divide-slate-100 px-4 dark:divide-slate-700/60">
@@ -492,7 +537,7 @@ function DecisionList({ decisions }: { decisions: LoopRef[] }) {
         <li key={i} className="py-2.5 text-sm">
           <span className="reading block">{d.text}</span>
           <button type="button" className="mt-0.5 text-xs text-brand-700 hover:underline dark:text-brand-300" onClick={() => open(d.thread)}>
-            {d.title} · {ago(d.ts)}
+            {d.title} · {decisionDate(d)}
           </button>
         </li>
       ))}
