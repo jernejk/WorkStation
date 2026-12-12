@@ -23,6 +23,12 @@ export interface CopilotTask {
 
 const TOOL_LABEL: Record<Tool, string> = { chat: "Copilot Chat", cowork: "Cowork" };
 
+// Match whole links, including in Markdown and at the end of a sentence (see _with_links).
+function hasLink(prompt: string, url: string) {
+  const literal = url.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`(?:^|[^\\w])${literal}(?=$|\\s|[)>\\]]|[.,;!](?:\\s|$))`).test(prompt);
+}
+
 /** "✨ Copilot" chip for an ask WorkStation thinks Copilot could help with. */
 export function CopilotChip({ tool, onClick }: { tool: Tool; onClick: () => void }) {
   return (
@@ -50,7 +56,7 @@ export function StartInCopilot({ task, onClose }: { task: CopilotTask; onClose: 
   const [copyState, setCopyState] = useState<"idle" | "pending" | "copied" | "manual">("idle");
   const [destination, setDestination] = useState<Tool | null>(null);
   const pending = copyState === "pending";
-  const included = d?.links.filter(link => prompt.includes(link.url)) ?? [];
+  const included = d?.links.filter(link => hasLink(prompt, link.url)) ?? [];
   const [n, setN] = useState(0);
   const key = JSON.stringify(task);
 

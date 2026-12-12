@@ -29,6 +29,17 @@ export default async function checkCopilotLinks(page, base, shot = async () => {
   check(links.length > 1, "Demo lacks references");
   const value = await prompt.inputValue();
   check(links.every(l => value.includes(l.url)), "Draft omitted a listed URL");
+  const references = dialog.getByText(/Links in this prompt/).locator("..");
+  const original = links[0];
+  for (const suffix of ["-edited", "?changed=1", "#other"]) {
+    await prompt.fill(value.split(original.url).join(original.url + suffix));
+    const labels = await references.innerText();
+    check(!labels.includes(original.name) && links.slice(1).every(l => labels.includes(l.name)),
+      "An edited URL still lists the original reference or hides an unchanged one");
+  }
+  await prompt.fill(value.split(original.url).join("(" + original.url + ")."));
+  check((await references.innerText()).includes(original.name), "Punctuation hid an intact reference");
+  await prompt.fill(value);
   await action.click();
   await dialog.getByRole("alert").waitFor();
   check(await prompt.evaluate(el => el === document.activeElement && el.selectionStart === 0 && el.selectionEnd === el.value.length),
@@ -48,5 +59,5 @@ export default async function checkCopilotLinks(page, base, shot = async () => {
   await dialog.getByRole("button", { name: "Copy", exact: true }).click();
   check(await page.evaluate(() => window.demoCopy.value === "Summarise the conversation." && window.demoCopy.opened === 1),
     "Copy alone should respect edits and leave windows alone");
-  return { passed: 9 };
+  return { passed: 13 };
 }
