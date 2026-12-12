@@ -1,10 +1,11 @@
-/** Use a fresh demo with a morning --tz and the canned meeting brief. */
+/** Use a fresh demo with the canned meeting brief. */
 export default async function checkPrepSources(page, base = "http://127.0.0.1:8765") {
   const get = async path => (await page.request.get(base + path)).json();
   if ((await get("/api/status")).me?.email !== "alex.morgan@strantheavy.example") throw Error("This check needs the fictional demo");
   const { id } = (await get("/api/projects")).projects.find(p => p.name === "Copilot pilot: wave 2");
   const path = "/api/events/demo-evt-wave2-planning/prep";
   const { prep } = await get(path);
+  await page.clock.setFixedTime(Date.parse(prep.start) - 3600000);
   const open = async () => {
     await page.goto(`${base}/topics/${id}?tab=meetings`);
     await page.getByRole("button", { name: "✓ Brief" }).click();

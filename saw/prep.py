@@ -103,6 +103,28 @@ def gather(s: Session, e: Event, me_email: str, client: McpClient | None = None)
     return text, refs
 
 
+def _earlier_meetings(s: Session, event: Event, me: str):
+    """A common title alone, or my own presence on both invitations, is not evidence of a series."""
+    def guests(e):
+        return {(a.get("email") or "").strip().lower() for a in (e.attendees or [])
+                if isinstance(a, dict)} - {"", me}
+
+    attendees = guests(event)
+    organiser = (event.organizer_email or "").strip().lower()
+    earlier = s.query(Event).filter(Event.subject == event.subject, Event.start < event.start,
+                                    Event.cancelled.is_(False), Event.personal.is_(False))
+    count = 0
+    for previous in earlier.order_by(Event.start.desc()).yield_per(25):
+        if event.client_id and previous.client_id and event.client_id != previous.client_id:
+            continue
+        same_organiser = organiser and organiser != me and organiser == (previous.organizer_email or "").strip().lower()
+        if (same_organiser or attendees.intersection(guests(previous))) and not is_background(previous):
+            yield previous
+            count += 1
+            if count == 3:
+                break
+
+
 def _gather(s: Session, e: Event, me_email: str, client: McpClient | None) -> tuple[str, dict, dict]:
     """Keep the structured facts alongside the prompt so the plain brief needs no model or second query."""
     plain = _clean({}, {})
@@ -201,13 +223,9 @@ def _gather(s: Session, e: Event, me_email: str, client: McpClient | None) -> tu
         if tasks:
             parts.append("My open tasks here:\n" + "\n".join(tasks))
 
-    # Earlier meetings in the series (same subject), with recaps if there are any.
     if e.subject:
-        earlier = [pe for pe in s.query(Event).filter(Event.subject == e.subject, Event.start < e.start,
-                                                      Event.cancelled.is_(False), Event.personal.is_(False))
-                   .order_by(Event.start.desc()).limit(6).all() if not is_background(pe)][:3]
         lines = []
-        for i, pe in enumerate(earlier):
+        for i, pe in enumerate(_earlier_meetings(s, e, me)):
             rid = f"e{i + 1}"
             recap = s.get(Thread, f"event:{pe.ical_uid or pe.id}")
             refs[rid] = {"type": "meeting", "title": pe.subject, "start": iso_z(aware(pe.start)),
