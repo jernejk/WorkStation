@@ -243,3 +243,50 @@ def test_topic_item_change_and_undo_leave_its_sibling_open(s):
         assert api.post(f"/api/actions/{action}/undo").is_success
         assert promises() == [first, second]
         assert api.get("/api/projects/0").json()["threads"][0]["status"] == "waiting_on_me"
+
+
+def test_v3_refresh_keeps_work_on_timeout_and_only_backfills_decision_dates(s, monkeypatch):
+    t = s.get(Thread, "t1")
+    t.analysis_source, t.analysis_version, t.analysed_count = "llm", 3, t.item_count
+    t.decisions = ["Approve the plan"]
+    t.summary = "The plan was approved."
+    s.get(Item, "i1").body = "We approved the plan."
+    sync_all(s)
+    s.commit()
+    original = (t.asks, t.my_commitments, t.their_commitments, t.decisions, t.summary, t.analysed_at)
+    monkeypatch.setattr(settings, "llm_base_url", "https://model.example")
+    monkeypatch.setattr(settings, "llm_api_key", "demo")
+    monkeypatch.setattr(settings, "llm_model", "demo")
+    me = Me(id="me", email="me@strantheavy.example", name="Me", given="Me")
+
+    def timeout(*args):
+        raise TimeoutError("Timed out")
+
+    monkeypatch.setattr(analyse, "complete_json", timeout)
+    assert analyse.analyse_threads(s, me)["analysis_errors"] == 1
+    s.commit()
+    assert (t.asks, t.my_commitments, t.their_commitments, t.decisions, t.summary, t.analysed_at) == original
+    assert t.analysis_version == 3 and all(r.gone_at is None for r in rows(s))
+
+    def date_only(system, prompt):
+        assert "Approve the plan" in prompt
+        return {"decisions": [{"text": "Approve the plan", "msg": "m1", "quote": "approved the plan"},
+                              {"text": "Extra", "msg": "m1", "quote": "the plan"}], "asks_of_me": []}
+
+    monkeypatch.setattr(analyse, "complete_json", date_only)
+    assert analyse.analyse_threads(s, me)["analysed_llm"] == 1
+    s.commit()
+    assert t.analysis_version == 4 and set(t.meta["decision_dates"]) == {"Approve the plan"}
+    assert (t.asks, t.my_commitments, t.their_commitments, t.decisions, t.summary, t.analysed_at) == original
+    assert all(r.gone_at is None for r in rows(s))
+
+
+def test_v3_without_decisions_needs_no_refresh_call(s, monkeypatch):
+    t = s.get(Thread, "t1")
+    t.analysis_source, t.analysis_version, t.analysed_count = "llm", 3, t.item_count
+    monkeypatch.setattr(settings, "llm_base_url", "https://model.example")
+    monkeypatch.setattr(settings, "llm_api_key", "demo")
+    monkeypatch.setattr(settings, "llm_model", "demo")
+    monkeypatch.setattr(analyse, "complete_json", lambda *_: pytest.fail("No decisions to date"))
+    analyse.analyse_threads(s, Me(id="me", email="me@strantheavy.example", name="Me", given="Me"))
+    assert t.analysis_version == 4 and t.asks[0]["text"] == "Review the SOW for Kestrel"

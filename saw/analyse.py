@@ -93,6 +93,11 @@ Respond with JSON only:
   "importance": 1}}"""
 
 
+DATE_PROMPT = """Find the original message for each listed decision in this conversation.
+Return only JSON in the form {"decisions": [{"text": "exact listed decision", "msg": "m1", "quote": "exact words"}]}.
+Use a short verbatim quote from the message that made the decision. Omit decisions with no supporting message."""
+
+
 def analyse_threads(s: Session, me: Me, now: datetime | None = None) -> dict:
     now = now or datetime.now(timezone.utc)
     cutoff = now - timedelta(days=settings.analyse_window_days)
@@ -123,9 +128,15 @@ def analyse_threads(s: Session, me: Me, now: datetime | None = None) -> dict:
     profile = profile_text(s, ("role", "work", "client", "person", "preference", "pattern"), limit=30, chars=2500)
     if profile:
         system += f"\n\nWhat you know about {me.given or me.name} (use it to judge importance and what's theirs):\n{profile}"
-    jobs: list[tuple[Thread, list[Item], str]] = []
+    jobs: list[tuple[Thread, list[Item], str, str]] = []
     analysed: list[Thread] = []
     for t in pending:
+        # Version 4 only adds dates. Don't rewrite unchanged work or spend a call on an empty list.
+        dates_only = (ANALYSIS_VERSION == 4 and t.analysis_source == "llm" and t.analysis_version == 3
+                      and t.analysed_count == t.item_count)
+        if dates_only and not t.decisions:
+            t.analysis_version = ANALYSIS_VERSION
+            continue
         items = s.query(Item).filter(Item.thread_key == t.key).order_by(Item.ts).all()
         if not items:
             continue
@@ -133,7 +144,11 @@ def analyse_threads(s: Session, me: Me, now: datetime | None = None) -> dict:
         fyi_only = bystander(t.source, t.meta)
         if not t.automated and not fyi_only and settings.llm_enabled and budget > 0:
             budget -= 1
-            jobs.append((t, items, _prompt(t, items, me, _context(t, projects, clients))))
+            if dates_only:
+                prompt = f"Decisions: {json.dumps(t.decisions, ensure_ascii=False)}\n\n{_transcript(items, me)}"
+                jobs.append((t, items, DATE_PROMPT, prompt))
+            else:
+                jobs.append((t, items, system, _prompt(t, items, me, _context(t, projects, clients))))
             continue
         if settings.llm_enabled and not t.automated and not fyi_only:
             stats["analysis_backlog"] += 1
@@ -146,12 +161,23 @@ def analyse_threads(s: Session, me: Me, now: datetime | None = None) -> dict:
 
     if jobs:
         with ThreadPoolExecutor(max_workers=settings.llm_concurrency) as pool:
-            results = list(pool.map(lambda j: _safe_complete(system, j[2]), jobs))
-        for (t, items, _), (data, err) in zip(jobs, results):
-            if err:
+            results = list(pool.map(lambda j: _safe_complete(j[2], j[3]), jobs))
+        for (t, items, instruction, _), (data, err) in zip(jobs, results):
+            dates_only = instruction == DATE_PROMPT
+            if not isinstance(data, dict) or not data or (dates_only and not isinstance(data.get("decisions"), list)):
+                err = err or "Missing analysis"
+            if err is not None:
                 log.warning("LLM analysis failed for %s: %s", t.key[:60], err)
-                _heuristic(t, items, me)
                 stats["analysis_errors"] += 1
+                if t.analysis_source == "llm":
+                    continue  # leave the prior read, follow-ups and version intact for a retry
+                _heuristic(t, items, me)
+            elif dates_only:
+                dates = _decision_dates(_list(data["decisions"]), _refs(items))
+                t.meta = {**(t.meta or {}), "decision_dates": {d: dates[d] for d in t.decisions if isinstance(d, str) and d in dates}}
+                t.analysis_version = ANALYSIS_VERSION
+                stats["analysed_llm"] += 1
+                continue
             else:
                 _apply(t, data, items)
                 stats["analysed_llm"] += 1
@@ -288,22 +314,22 @@ def _plain(text: str) -> str:
 
 def _decisions(t: Thread, rows: list, refs: dict[str, Item]) -> None:
     """Keep the string list used throughout the app. Date only decisions grounded in this transcript."""
-    decisions, dates = [], {}
+    texts = [row.get("text") if isinstance(row, dict) else row for row in rows]
+    t.decisions = [text.strip() for text in texts if isinstance(text, str) and text.strip()]
+    t.meta = {**(getattr(t, "meta", None) or {}), "decision_dates": _decision_dates(rows, refs)}
+
+
+def _decision_dates(rows: list, refs: dict[str, Item]) -> dict[str, str]:
+    dates = {}
     for row in rows:
-        text = row.get("text") if isinstance(row, dict) else row
-        if not isinstance(text, str) or not text.strip():
-            continue
-        text = text.strip()
-        decisions.append(text)
-        if not isinstance(row, dict):
+        if not isinstance(row, dict) or not isinstance(row.get("text"), str):
             continue
         item = refs.get(str(row.get("msg") or "").strip().lower())
         quote = _plain(row["quote"]) if isinstance(row.get("quote"), str) else ""
         if item and quote and f" {quote} " in f" {_plain(item.body or '')} ":
             ts = item.ts if item.ts.tzinfo else item.ts.replace(tzinfo=timezone.utc)
-            dates[text] = ts.astimezone(timezone.utc).isoformat()
-    t.decisions = decisions
-    t.meta = {**(getattr(t, "meta", None) or {}), "decision_dates": dates}
+            dates[row["text"].strip()] = ts.astimezone(timezone.utc).isoformat()
+    return dates
 
 
 def _follow_up(raw, refs: dict[str, Item]) -> dict | None:
