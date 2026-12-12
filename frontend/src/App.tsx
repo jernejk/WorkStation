@@ -32,8 +32,12 @@ const PatternsPage = lazy(() => import("./pages/PatternsPage"));
 
 export default function App() {
   const { pathname } = useLocation();
+  // Leaving setup remounts the guard so it reads the completed profile.
+  return pathname === "/setup" ? <SetupPage /> : <ConfiguredApp />;
+}
+
+function ConfiguredApp() {
   const { data: setup } = useApi<{ needed: boolean }>("/api/setup");
-  if (pathname === "/setup") return <SetupPage />;
   // A new install has nothing to collect from until it's set up.
   if (setup?.needed) return <Navigate to="/setup" replace />;
   return (
