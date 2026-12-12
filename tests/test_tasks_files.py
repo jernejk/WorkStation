@@ -216,6 +216,31 @@ def test_unusable_continuation_does_not_retire_tasks(db, problem):
     assert db.get(Task, "planner:p1").status == "in_progress"
 
 
+@pytest.mark.parametrize("changing_token,limit", [(False, 2), (True, 4)])
+def test_endless_continuations_stop_and_keep_the_cache(db, monkeypatch, changing_token, limit):
+    collect_tasks(ctx(db, Fake()))
+    set_state(db, "tasks.last_run", None)
+    db.commit()
+    monkeypatch.setattr("saw.collect.tasks.MAX_PAGES", 4, raising=False)
+    calls = []
+
+    class Endless(Fake):
+        def rest(self, server, path, queries=None):
+            if server != "planner":
+                return super().rest(server, path, queries)
+            calls.append(queries)
+            assert len(calls) <= limit
+            token = len(calls) if changing_token else "again"
+            return {"value": [], "@odata.nextLink": f"?$skiptoken={token}#{len(calls)}"}
+
+    run = ctx(db, Endless())
+    collect_tasks(run)
+    db.commit()
+    assert len(calls) == limit and list(run.failures) == ["Planner"]
+    assert run.stats["tasks_todo"] == 2 and get_state(db, "tasks.last_run") is None
+    assert db.get(Task, "planner:p1").status == "in_progress"
+
+
 def test_client_folders(db):
     fake = Fake()
     collect_client_folders(ctx(db, fake))

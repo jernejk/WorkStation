@@ -2,7 +2,7 @@
 calendar_history_days of past meetings (a few weeks per run) for work patterns."""
 
 import logging
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from ..config import settings
 from ..models import Event
@@ -46,10 +46,12 @@ def _history(ctx: Ctx, recent_start) -> None:
         if until <= floor:
             break
         lo = max(floor, until - HISTORY_STEP)
-        if not _window(ctx, lo, until, history=True):
-            break  # retry this same stretch until every part has been read
-        until = lo
+        until = _window(ctx, lo, until, history=True)
+        if until is None:
+            break
         set_state(ctx.s, "calendar.history", {"until": iso_z(until)})
+        if until != lo:
+            break  # the next run resumes at the edge of the part read in full
         ctx.bump("calendar_history_windows")
 
 
@@ -75,8 +77,8 @@ def _read(ctx: Ctx, start, end, select: str) -> tuple[list | None, bool]:
     return res["value"], bool(res.get("@odata.nextLink"))
 
 
-def _window(ctx: Ctx, start, end, history: bool = False) -> bool:
-    """Return True only when every part was read in full, so history can safely move on.
+def _window(ctx: Ctx, start, end, history: bool = False) -> datetime | None:
+    """Return the start of continuous coverage back from the end, or None for no progress.
 
     An answer with more pages to come is read again in halves, down to SPLIT_MIN and at most MAX_READS reads, so each
     part is read in full. Only a part read in full can say an event has gone: cached events overlapping it that no read
@@ -106,9 +108,12 @@ def _window(ctx: Ctx, start, end, history: bool = False) -> bool:
         _store(ctx, rows, seen, history)
         if more and ok and rows and hi - lo >= 2 * SPLIT_MIN:
             mid = lo + (hi - lo) / 2
-            todo += [(mid, hi), (lo, mid)]  # the earlier half first
+            # Walk history backwards so the last complete part is a safe cursor even at the read limit.
+            todo += [(lo, mid), (mid, hi)] if history else [(mid, hi), (lo, mid)]
         elif more or not ok:
             complete = False  # what's missing may be on a later page, or in a row that couldn't be read
+            if history:
+                break  # never move the cursor past a gap
         else:
             whole.append((lo, hi))
     stale = {}
@@ -135,7 +140,9 @@ def _window(ctx: Ctx, start, end, history: bool = False) -> bool:
         # When the calendar was last read in full, and over which window: even an empty read says "nothing there"
         # (Schedule's reconcile, saw/schedule.py, settles unconfirmed bookings with it).
         set_state(ctx.s, WINDOW_KEY, {"at": iso_z(ctx.now), "start": iso_z(start), "end": iso_z(end)})
-    return complete
+    if complete:
+        return start
+    return whole[-1][0] if history and whole else None
 
 
 def _store(ctx: Ctx, rows: list, seen: set[str], history: bool) -> None:

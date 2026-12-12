@@ -21,6 +21,7 @@ from .base import Ctx
 log = logging.getLogger(__name__)
 
 KEEP_COMPLETED = timedelta(days=30)
+MAX_PAGES = 100  # per list, including the first page
 
 
 def _planner_priority(p) -> str:
@@ -72,7 +73,12 @@ def _pages(ctx: Ctx, server: str, path: str, queries: dict | None = None) -> lis
     """Collect a whole list before treating an absent task as completed or unassigned."""
     rows = []
     seen = set()
-    while True:
+    for _ in range(MAX_PAGES):
+        # Compare the actual query sent to this fixed path. Fragments and parameter order don't change it.
+        query = tuple(sorted((queries or {}).items()))
+        if query in seen:
+            raise McpError("The connector repeated a page.")
+        seen.add(query)
         body = ctx.client.rest(server, path, queries) if queries else ctx.client.rest(server, path)
         page = body.get("value") if isinstance(body, dict) and body.get("error") is None else body
         if not isinstance(page, list) or not all(isinstance(row, dict) and row.get("id") for row in page):
@@ -82,15 +88,15 @@ def _pages(ctx: Ctx, server: str, path: str, queries: dict | None = None) -> lis
         if link is None:
             return rows
         # The connector takes a fixed relative path and a separate query. Keep the continuation's query intact.
-        if not isinstance(link, str) or link in seen:
-            raise McpError("The connector returned an invalid or repeated next page.")
-        seen.add(link)
+        if not isinstance(link, str):
+            raise McpError("The connector returned an invalid next page.")
         try:
             queries = dict(parse_qsl(urlsplit(link).query, keep_blank_values=True, strict_parsing=True))
         except ValueError as exc:
             raise McpError("The next page could not be read.") from exc
         if not queries:
             raise McpError("The next page has no query.")
+    raise McpError(f"The list was still incomplete after {MAX_PAGES} pages.")
 
 
 def _planner(ctx: Ctx, topics, clients, domain: str) -> None:
