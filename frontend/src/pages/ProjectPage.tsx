@@ -281,7 +281,7 @@ export default function ProjectPage({ client = false }: { client?: boolean }) {
 
       <div ref={tabsRef} className="scroll-mt-2 border-b border-slate-200 dark:border-slate-700">
         <div role="tablist" aria-label="Sections" className="-mb-px flex flex-wrap gap-x-1">
-          {TABS.map((t) => (
+          {TABS.map((t, i) => (
             <button
               key={t.id}
               role="tab"
@@ -289,7 +289,16 @@ export default function ProjectPage({ client = false }: { client?: boolean }) {
               id={`tab-${t.id}`}
               aria-selected={tab === t.id}
               aria-controls="tab-panel"
+              tabIndex={tab === t.id ? 0 : -1}
               onClick={() => go(t.id)}
+              onKeyDown={(e) => {
+                const next = e.key === "Home" ? 0 : e.key === "End" ? TABS.length - 1
+                  : e.key === "ArrowRight" ? (i + 1) % TABS.length : e.key === "ArrowLeft" ? (i + TABS.length - 1) % TABS.length : -1;
+                if (next < 0) return;
+                e.preventDefault();
+                go(TABS[next].id);
+                document.getElementById(`tab-${TABS[next].id}`)?.focus();
+              }}
               className={`border-b-2 px-3 py-2 text-sm font-medium ${
                 tab === t.id
                   ? "border-brand-600 text-brand-700 dark:border-brand-400 dark:text-brand-300"

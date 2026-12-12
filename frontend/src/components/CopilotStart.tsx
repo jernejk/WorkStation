@@ -1,3 +1,4 @@
+import { useDialog } from "../lib/useDialog";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { api } from "../api/client";
@@ -61,11 +62,7 @@ export function StartInCopilot({ task, onClose }: { task: CopilotTask; onClose: 
       live = false;
     };
   }, [key, n]);
-  useEffect(() => {
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", esc);
-    return () => window.removeEventListener("keydown", esc);
-  }, [onClose]);
+  const dialog = useDialog(true, onClose);
 
   async function copy() {
     await navigator.clipboard.writeText(prompt);
@@ -80,7 +77,7 @@ export function StartInCopilot({ task, onClose }: { task: CopilotTask; onClose: 
 
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4" onMouseDown={onClose}>
-      <div
+      <div {...dialog}
         role="dialog"
         aria-modal="true"
         aria-labelledby="copilot-h"

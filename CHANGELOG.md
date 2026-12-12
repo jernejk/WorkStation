@@ -18,6 +18,12 @@ Key changes in each version, newest first. Shown on WorkStation's **About** page
 - **List counts**: Counts appear once the results arrive. You can retry a failed request in place.
 - **Small windows**: Open **Menu** for navigation and search. Press Escape to close the menu.
 
+### Conversations and meetings
+
+- **Meeting briefs**: Switch meetings or conversations while one is loading and the new selection keeps its own content.
+- **Keyboard navigation**: Escape closes one panel at a time and returns you to its opener. Arrow keys move between topic tabs.
+- **Email drafts**: Changing the reply type asks you to rewrite the draft. Editing a saved draft lets you save another copy.
+
 ## 0.9.4 – 11 December 2026
 
 ### Everyday use

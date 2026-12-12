@@ -1,3 +1,4 @@
+import { useDialog } from "../lib/useDialog";
 import { StartInCopilot, type CopilotTask } from "./CopilotStart";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { api, threadPath } from "../api/client";
@@ -92,11 +93,7 @@ export function DrawerProvider({ children }: { children: ReactNode }) {
     api.get<ClientConfig[]>("/api/config/clients").then(setClients);
   }, [key]);
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setKey(null);
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  const dialog = useDialog(!!key, () => setKey(null));
 
   async function patch(body: object) {
     if (!key) return;
@@ -131,11 +128,11 @@ export function DrawerProvider({ children }: { children: ReactNode }) {
       {children}
       {copilot && <StartInCopilot task={copilot} onClose={() => setCopilot(null)} />}
       {key && (
-        <div className="fixed inset-0 z-40 flex justify-end" role="dialog" aria-modal="true">
+        <div {...dialog} className="fixed inset-0 z-40 flex justify-end" role="dialog" aria-modal="true" aria-labelledby="drawer-subject">
           <div className="absolute inset-0 bg-slate-900/30" onClick={() => setKey(null)} />
           <div className="relative flex h-full w-full max-w-2xl flex-col overflow-hidden bg-white shadow-xl dark:bg-slate-800">
-            <div className="flex items-start justify-between gap-4 border-b border-slate-200 px-6 py-4 dark:border-slate-700">
-              <div className="min-w-0">
+            <div className="relative flex flex-wrap items-start justify-between gap-2 border-b border-slate-200 px-3 py-4 sm:flex-nowrap sm:gap-4 sm:px-6 dark:border-slate-700">
+              <div className="min-w-0 basis-full pr-10 sm:basis-auto sm:pr-0">
                 <div className="eyebrow flex items-center gap-1.5">
                   {t ? (
                     <>
@@ -146,7 +143,7 @@ export function DrawerProvider({ children }: { children: ReactNode }) {
                     error ? "Conversation unavailable" : "Loading…"
                   )}
                 </div>
-                <h2 className="mt-1 text-lg font-bold leading-snug">{t?.title || "(no subject)"}</h2>
+                <h2 id="drawer-subject" className="mt-1 break-words text-lg font-bold leading-snug">{t ? t.title || "(no subject)" : "Conversation"}</h2>
               </div>
               <button
                 type="button"
@@ -164,7 +161,7 @@ export function DrawerProvider({ children }: { children: ReactNode }) {
                 Personal
               </button>
               <AskAboutButton threadKey={key} onDone={() => setKey(null)} />
-              <button onClick={() => setKey(null)} className="btn-secondary px-3 py-1" aria-label="Close" title="Close (Esc)">
+              <button onClick={() => setKey(null)} className="btn-secondary absolute right-3 top-4 px-3 py-1 sm:static" aria-label="Close" title="Close (Esc)">
                 ✕
               </button>
             </div>

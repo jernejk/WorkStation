@@ -1,3 +1,4 @@
+import { useDialog } from "../lib/useDialog";
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { api } from "../api/client";
 import type { CalEvent, Prep, PrepSource } from "../api/types";
@@ -174,17 +175,13 @@ export function PrepProvider({ children }: { children: ReactNode }) {
     if (!saved?.busy && !saved?.prep) void load(e.id);
   }, [briefs, load]);
 
-  useEffect(() => {
-    const onKey = (k: KeyboardEvent) => k.key === "Escape" && setEvent(null);
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  const dialog = useDialog(!!event, () => setEvent(null));
 
   return (
     <Ctx.Provider value={{ openPrep, preparedAt }}>
       {children}
       {event && (
-        <div className="fixed inset-0 z-40 flex justify-end" role="dialog" aria-modal="true" aria-labelledby="prep-h">
+        <div {...dialog} className="fixed inset-0 z-40 flex justify-end" role="dialog" aria-modal="true" aria-labelledby="prep-h">
           <div className="absolute inset-0 bg-slate-900/30" onClick={() => setEvent(null)} />
           <div className="relative flex h-full w-full max-w-2xl flex-col overflow-hidden bg-white shadow-xl dark:bg-slate-800">
             <div className="flex items-start justify-between gap-4 border-b border-slate-200 px-6 py-4 dark:border-slate-700">
