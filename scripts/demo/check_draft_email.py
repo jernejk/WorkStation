@@ -67,7 +67,7 @@ def check(page: Page, server: Server, screenshots: bool) -> None:
     if screenshots:
         shots.snap(FEATURES, "email-draft-changes", target=form)
     held: list[Route] = []
-    page.route("**/api/drafts/save", held.append, times=1)
+    page.route("**/api/drafts/save", lambda route: held.append(route), times=1)
     button("Save changes").click()
     expect(button("Saving…")).to_be_disabled()
     expect(mode("New email")).to_be_disabled()
@@ -83,7 +83,7 @@ def check(page: Page, server: Server, screenshots: bool) -> None:
 
     # A slower Reply must not replace a newer New email, even if it comes back last.
     mode("Reply").click()
-    page.route("**/api/drafts/write", held.append, times=1)
+    page.route("**/api/drafts/write", lambda route: held.append(route), times=1)
     button("Write again").click()
     expect(button("Writing…")).to_be_disabled()
     mode("New email").click()
