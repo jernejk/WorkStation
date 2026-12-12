@@ -28,7 +28,7 @@ from .text import aware, iso_z
 
 log = logging.getLogger(__name__)
 
-PLAIN_BRIEF_VERSION = 2  # earlier meetings checked against the client or series
+PLAIN_BRIEF_VERSION = 3  # never join different series through people they have in common
 MAX_PEOPLE = 12
 LOOKUPS = 8
 CLOSED = ("done", "dismissed", "acknowledged")
@@ -128,11 +128,13 @@ def _earlier_meetings(s: Session, event: Event, me: str):
                                     Event.client_id == event.client_id, Event.cancelled.is_(False), Event.personal.is_(False))
     count = 0
     for previous in earlier.order_by(Event.start.desc()).yield_per(25):
-        same_series = event.series_master_id and event.series_master_id == previous.series_master_id
-        same_organiser = organiser and organiser != me and organiser == (previous.organizer_email or "").strip().lower()
-        shared_guest = not attendees.isdisjoint(guests(previous))
-        related = (same_organiser or shared_guest) if event.client_id is not None else (same_organiser and shared_guest)
-        if (same_series or related) and not is_background(previous):
+        if event.series_master_id or previous.series_master_id:
+            related = event.series_master_id == previous.series_master_id
+        else:
+            same_organiser = organiser and organiser != me and organiser == (previous.organizer_email or "").strip().lower()
+            shared_guest = not attendees.isdisjoint(guests(previous))
+            related = (same_organiser or shared_guest) if event.client_id is not None else (same_organiser and shared_guest)
+        if related and not is_background(previous):
             yield previous
             count += 1
             if count == 3:

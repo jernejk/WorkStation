@@ -338,7 +338,26 @@ def test_unassigned_meetings_need_more_than_one_shared_person(s):
     current.series_master_id = "weekly"
     s.get(Event, "series").series_master_id = "weekly"
     s.commit()
-    assert [e.id for e in prep._earlier_meetings(s, current, ME.email)] == ["both", "series"]
+    assert [e.id for e in prep._earlier_meetings(s, current, ME.email)] == ["series"]
+
+
+def test_shared_host_and_guest_cannot_join_different_series(s, monkeypatch):
+    monkeypatch.setattr(settings, "llm_base_url", "")
+    guest = {"email": "alex@strantheavy.example"}
+    for days, series in enumerate(("kestrel", "meridian", "kestrel")):
+        start = NOW - timedelta(days=days * 7)
+        s.add(Event(id=f"sync{days}", subject="Weekly sync", start=start, end=start + timedelta(hours=1),
+                    organizer_email="sam@strantheavy.example", attendees=[guest], series_master_id=series))
+    s.add_all([
+        Thread(key="event:sync1", source="recap", title="Weekly sync", last_ts=NOW, summary="Meridian pricing"),
+        Item(id="pricing", source="recap", thread_key="event:sync1", ts=NOW, participants=[guest]),
+        Thread(key="event:sync2", source="recap", title="Weekly sync", last_ts=NOW, summary="Kestrel delivery"),
+    ])
+    s.commit()
+    plain = prep.prepare(s, "sync0")
+    assert [m["summary"] for m in plain["brief"]["earlier"]] == ["Kestrel delivery"]
+    assert "event:sync1" not in str(plain["sources"])
+    assert "Meridian pricing" not in prep.gather(s, s.get(Event, "sync0"), ME.email)[0]
 
 
 def test_cached_plain_brief_from_before_client_matching_is_not_served(s, monkeypatch):
