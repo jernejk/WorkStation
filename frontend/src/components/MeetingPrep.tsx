@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../api/client";
-import type { CalEvent, Prep, PrepSource } from "../api/types";
+import type { CalEvent, Prep, PrepPoint, PrepSource } from "../api/types";
 import { ago, dateTime } from "../lib/format";
 import { useDrawer } from "./ThreadDrawer";
 import Waiting from "./Waiting";
@@ -27,19 +27,37 @@ const prepPath = (id: string) => `/api/events/${encodeURIComponent(id)}/prep`;
 function Ref({ id, src }: { id: string | null; src?: PrepSource }) {
   const { open } = useDrawer();
   if (!id || !src) return null;
+  const label = src.type === "meeting" && src.start
+    ? `${src.title || "Meeting"} · ${dateTime(src.start)}`
+    : src.name || src.title;
   if ((src.type === "conversation" || src.type === "meeting") && src.key)
     return (
       <button type="button" className="ml-1 text-xs text-brand-700 hover:underline dark:text-brand-300" onClick={() => open(src.key!)}>
-        {src.title ?? "conversation"}
+        {label || "Open conversation"}
       </button>
     );
   if (src.url)
     return (
       <a className="ml-1 text-xs text-brand-700 hover:underline dark:text-brand-300" href={src.url} target="_blank" rel="noreferrer">
-        {src.name ?? src.title ?? "open"} ↗
+        {label || "Open source"} ↗
       </a>
     );
-  return <span className="ml-1 text-xs muted">({src.title ?? src.name})</span>;
+  return <span className="ml-1 text-xs muted">({label})</span>;
+}
+
+function Point({ point, sources }: { point: PrepPoint; sources: Prep["sources"] }) {
+  const { text, ref } = typeof point === "string" ? { text: point, ref: null } : point;
+  const src = ref ? sources[ref] : undefined;
+  const linked = src && ((["conversation", "meeting"].includes(src.type) && src.key) ||
+    (["file", "note", "meeting"].includes(src.type) && src.url));
+  return (
+    <li>
+      {text}{" "}
+      {linked ? <Ref id={ref} src={src} /> : (
+        <span className="rounded bg-slate-100 px-1.5 py-0.5 text-xs muted dark:bg-slate-700">Suggestion</span>
+      )}
+    </li>
+  );
 }
 
 function Block({ title, children }: { title: string; children: ReactNode }) {
@@ -72,18 +90,14 @@ function Brief({ p, close }: { p: Prep; close: () => void }) {
       {b.before.length > 0 && (
         <Block title="Before it starts">
           <ul className="reading list-disc space-y-1 pl-5 text-sm">
-            {b.before.map((x, i) => (
-              <li key={i}>{x}</li>
-            ))}
+            {b.before.map((x, i) => <Point key={i} point={x} sources={p.sources} />)}
           </ul>
         </Block>
       )}
       {b.talking_points.length > 0 && (
         <Block title="Talking points">
           <ol className="reading list-decimal space-y-1 pl-5 text-sm">
-            {b.talking_points.map((x, i) => (
-              <li key={i}>{x}</li>
-            ))}
+            {b.talking_points.map((x, i) => <Point key={i} point={x} sources={p.sources} />)}
           </ol>
         </Block>
       )}
@@ -125,7 +139,7 @@ function Brief({ p, close }: { p: Prep; close: () => void }) {
               const src = p.sources[ref];
               return (
                 <li key={ref} className="reading">
-                  {src?.start && dateTime(src.start)} <Ref id={ref} src={src} />
+                  <Ref id={ref} src={src} />
                   {summary && <p className="muted">{summary}</p>}
                 </li>
               );

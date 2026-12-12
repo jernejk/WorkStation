@@ -284,3 +284,38 @@ def test_plain_meeting_prep_is_local_sourced_and_cached(s, monkeypatch):
     assert refs[brief["earlier"][0]["ref"]]["url"] == "https://calendar.example/previous"
     assert api.get(url).json()["prep"] == out
     assert api.post("/api/events/missing/prep").status_code == 404
+
+
+def test_prep_points_only_link_to_sources_in_the_meeting():
+    refs = {
+        "c1": {"type": "conversation", "key": "pilot"},
+        "f1": {"type": "file", "url": "https://files.example/plan"},
+        "e1": {"type": "meeting", "url": "https://calendar.example/planning"},
+        "e2": {"type": "meeting", "title": "No link"},
+    }
+    points = [
+        {"text": "Ask about the pilot", "ref": "c1", "url": "https://outside.example/invented"},
+        {"text": "Check dates", "ref": "e1"},
+        {"text": "Review owners", "ref": "c99"},
+        {"text": "Unlinked meeting", "ref": "e2"},
+        {"text": "No source", "ref": ["c1"]},
+        "Older suggestion",
+    ]
+    brief = prep._clean({"talking_points": points, "before": [
+        {"text": "Read the plan", "ref": "f1"},
+        {"text": "Foreign file", "ref": "https://outside.example/other"},
+    ]}, refs)
+    assert brief["talking_points"] == [
+        {"text": "Ask about the pilot", "ref": "c1"}, {"text": "Check dates", "ref": "e1"},
+        {"text": "Review owners", "ref": None}, {"text": "Unlinked meeting", "ref": None},
+        {"text": "No source", "ref": None}, "Older suggestion",
+    ]
+    assert brief["before"] == [{"text": "Read the plan", "ref": "f1"}, {"text": "Foreign file", "ref": None}]
+    assert prep._clean({"talking_points": points[:2]}, {})["talking_points"][0]["ref"] is None
+
+
+def test_prep_never_reuses_another_meetings_cached_sources(s):
+    shared = "event-" + "a" * 505
+    set_state(s, prep._key(shared + "1"), {"event_id": shared + "1", "sources": {"c1": {"key": "other"}}})
+    s.commit()
+    assert prep.get_prep(s, shared + "2") is None

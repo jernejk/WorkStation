@@ -43,6 +43,9 @@ Rules:
 - Open loops: things still open that are likely to come up: asked of {given}, promised by {given}, or
   waiting on others. Say who owns each.
 - Talking points: what {given} should raise, ask or decide, in priority order. At most 6.
+- For each talking point and each thing to do before the meeting, cite the id of the conversation,
+  document, note or earlier meeting that supports it. Use only ids in this material. If you have no
+  direct source, use null. Put the id in "ref", never in the text. Do not supply links.
 - Watch-outs: risks, tensions, sensitivities or anything that changed since last time. Can be empty.
 - Documents: the few worth having open, and why. Use the ids.
 - {english}. Plain, direct sentences.
@@ -52,10 +55,10 @@ Respond with JSON only:
   "context": "2-4 sentences: where things stand going in",
   "people": [{{"name": "...", "role": "title, organisation", "note": "what's live with them", "new": false}}],
   "open_loops": [{{"text": "...", "owner": "me | them | a name", "ref": "c1"}}],
-  "talking_points": ["..."],
+  "talking_points": [{{"text": "...", "ref": "c1"}}],
   "watch_outs": ["..."],
   "documents": [{{"ref": "f1", "why": "..."}}],
-  "before": ["anything to do or read before it starts"]}}"""
+  "before": [{{"text": "anything to do or read before it starts", "ref": "f1"}}]}}"""
 
 
 def _key(event_id: str) -> str:
@@ -63,7 +66,11 @@ def _key(event_id: str) -> str:
 
 
 def get_prep(s: Session, event_id: str) -> dict | None:
-    return get_state(s, _key(event_id))
+    saved = get_state(s, _key(event_id))
+    # Long event ids can share a truncated cache key. Never open another meeting's sources.
+    if not saved or saved.get("event_id") != event_id:
+        return None
+    return saved
 
 
 def _clip(text: str | None, n: int) -> str:
@@ -273,6 +280,24 @@ def prepare(s: Session, event_id: str, client: McpClient | None = None, complete
     return out
 
 
+def _points(rows, refs: dict, limit: int) -> list:
+    """Only a reference from this prompt can supply a link. Older strings remain unsourced suggestions."""
+    out = []
+    for row in rows if isinstance(rows, list) else []:
+        if isinstance(row, str) and row.strip():
+            out.append(row.strip()[:500])
+        elif isinstance(row, dict) and isinstance(row.get("text"), str) and row["text"].strip():
+            ref = row.get("ref")
+            source = refs.get(ref) if isinstance(ref, str) else None
+            linked = source and (
+                (source["type"] in ("conversation", "meeting") and source.get("key"))
+                or (source["type"] in ("file", "note", "meeting") and source.get("url")))
+            out.append({"text": row["text"].strip()[:500], "ref": ref if linked else None})
+        if len(out) == limit:
+            break
+    return out
+
+
 def _clean(data: dict, refs: dict) -> dict:
     def strs(v, n=8):
         return [str(x)[:500] for x in (v or []) if isinstance(x, (str, int, float)) and str(x).strip()][:n]
@@ -286,10 +311,10 @@ def _clean(data: dict, refs: dict) -> dict:
         "people": [{"name": str(p.get("name") or "")[:120], "role": str(p.get("role") or "")[:200],
                     "note": str(p.get("note") or "")[:400], "new": bool(p.get("new"))} for p in objs(data.get("people"), 15)],
         "open_loops": [{"text": str(o.get("text") or "")[:400], "owner": str(o.get("owner") or "")[:60],
-                        "ref": o.get("ref") if o.get("ref") in refs else None} for o in objs(data.get("open_loops"))],
-        "talking_points": strs(data.get("talking_points"), 6),
+                        "ref": o.get("ref") if isinstance(o.get("ref"), str) and o["ref"] in refs else None} for o in objs(data.get("open_loops"))],
+        "talking_points": _points(data.get("talking_points"), refs, 6),
         "watch_outs": strs(data.get("watch_outs"), 5),
         "documents": [{"ref": d["ref"], "why": str(d.get("why") or "")[:300]} for d in objs(data.get("documents"), 8)
-                      if d.get("ref") in refs],
-        "before": strs(data.get("before"), 5),
+                      if isinstance(d.get("ref"), str) and d["ref"] in refs],
+        "before": _points(data.get("before"), refs, 5),
     }

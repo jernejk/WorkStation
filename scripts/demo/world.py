@@ -213,11 +213,11 @@ def _prep(user: str) -> dict:
         "open_loops": [x for x in loops if x["ref"]] + [
             {"text": "Agree what goes to tomorrow's steering group", "owner": "Dana Whitfield", "ref": None}],
         "talking_points": [
-            "Propose 10 champions: 6 from Clinical Support and 4 from Finance.",
-            "Three 90-minute training sessions next week, with Cowork demoed in session 2.",
-            "Use the wave 1 numbers (78% weekly active, 4.1 hours saved) to unblock the licences.",
-            "Confirm Clinical Support and Finance go first.",
-            "Agree the one-page update for tomorrow's steering group.",
+            {"text": "Propose 10 champions: 6 from Clinical Support and 4 from Finance.", "ref": f("champion")},
+            {"text": "Confirm a Cowork demo in training session 2.", "ref": c("pilot team")},
+            {"text": "Use the wave 1 numbers (78% weekly active, 4.1 hours saved) to unblock the licences.", "ref": f("adoption")},
+            {"text": "Confirm the scope agreed at the last planning meeting.", "ref": _ref(refs, "e", "500")},
+            {"text": "Agree the one-page update for tomorrow's steering group.", "ref": None},
         ],
         "watch_outs": [
             "Nina releases the training rooms at midday if the dates aren't confirmed.",
@@ -226,9 +226,9 @@ def _prep(user: str) -> dict:
         ],
         "documents": [d for d in docs if d["ref"]],
         "before": [
-            "Send Dana the champion list (the draft is in the Wave 2 folder).",
-            "Nudge Liam about the licence approval.",
-            "Pick three dates that fit Nina's room hold.",
+            {"text": "Send Dana the champion list (the draft is in the Wave 2 folder).", "ref": c("champion")},
+            {"text": "Nudge Liam about the licence approval.", "ref": c("licence")},
+            {"text": "Pick three dates that fit Nina's room hold.", "ref": c("training rooms")},
         ],
     }
 

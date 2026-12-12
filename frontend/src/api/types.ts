@@ -774,6 +774,9 @@ export interface PrepSource {
   start?: string;
 }
 
+/** Briefs saved before source references contain plain strings. */
+export type PrepPoint = string | { text: string; ref: string | null };
+
 export interface Prep {
   model?: boolean;
   event_id: string;
@@ -787,10 +790,10 @@ export interface Prep {
     context: string;
     people: { name: string; role: string; note: string; new: boolean }[];
     open_loops: { text: string; owner: string; ref: string | null }[];
-    talking_points: string[];
+    talking_points: PrepPoint[];
     watch_outs: string[];
     documents: { ref: string; why: string }[];
-    before: string[];
+    before: PrepPoint[];
   };
   sources: Record<string, PrepSource>;
   counts: Record<string, number>;
