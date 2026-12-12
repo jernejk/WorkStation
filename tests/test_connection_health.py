@@ -9,7 +9,7 @@ from datetime import datetime, timedelta, timezone  # noqa: E402
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
-from saw import connection_health as ch  # noqa: E402
+from saw import connection_health as ch, pipeline  # noqa: E402
 from saw.config import settings  # noqa: E402
 from saw.db import Base, SessionLocal, engine  # noqa: E402
 from saw.models import Run  # noqa: E402
@@ -93,3 +93,57 @@ def test_status_says_so(s):
     runs(s, (30, "error", SIGNED_OUT), (15, "error", SIGNED_OUT))
     body = TestClient(app).get("/api/status").json()
     assert body["collection"]["kind"] == "signin"
+
+
+@pytest.mark.parametrize("failure", ["non_json", "plans", "page", "todo"])
+def test_task_connector_errors_name_the_source_and_keep_the_other(s, monkeypatch, failure):
+    from json import JSONDecodeError
+
+    from saw.mcp import McpError
+    from saw.models import Task
+
+    class Tasks:
+        calls = 0
+
+        def rest(self, server, path, queries=None):
+            if server == "todo":
+                if failure == "todo":
+                    return {"error": "Unavailable"}
+                return [{"id": "list"}] if path == "/lists" else [{"id": "t1", "title": "Review dates"}]
+            if failure == "non_json":
+                raise JSONDecodeError("Invalid JSON", "", 0)
+            if failure == "page":
+                if queries:
+                    raise McpError("Second page unavailable")
+                return {"value": [], "@odata.nextLink": "?$skiptoken=two"}
+            if path.endswith("/plans"):
+                if failure == "plans":
+                    raise McpError("Plan names unavailable")
+                return {"value": []}
+            return {"value": [{"id": "p1", "title": "Confirm times"}]}
+
+        def close(self):
+            pass
+
+    last = _collect(s, monkeypatch, Tasks(), [("tasks", pipeline.collect_tasks)])
+    assert last["status"] == "partial"
+    assert last["failed_sources"] == (["To Do"] if failure == "todo" else ["Planner"])
+    assert s.get(Task, "planner:p1" if failure == "todo" else "todo:t1").status == "open"
+
+
+def _collect(s, monkeypatch, client, steps):
+    from api.main import app
+    from saw.collect.base import Me
+
+    monkeypatch.setattr(pipeline, "McpClient", lambda url: client)
+    monkeypatch.setattr(pipeline, "load_identity", lambda *_: Me("1", "alex@kestrel.example", "Alex", "Alex"))
+    monkeypatch.setattr(pipeline, "STEPS", steps)
+    for name in ("analyse_threads", "run_followup_rules", "run_followup_check", "suggest_topics", "reflect",
+                 "refresh_copilot_usage", "refresh_azure_usage", "refresh_updates", "refresh_ai_model"):
+        monkeypatch.setattr(pipeline, name, lambda *_: {})
+    monkeypatch.setattr(pipeline, "scan_crimes", lambda *_: {"crimes_found": 0})
+    run = Run(trigger="manual")
+    s.add(run)
+    s.commit()
+    pipeline.run_once(run.id)
+    return TestClient(app).get("/api/status").json()["last_run"]
