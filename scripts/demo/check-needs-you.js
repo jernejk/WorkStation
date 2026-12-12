@@ -64,19 +64,23 @@ export default async function checkNeedsYou(page, base = "http://127.0.0.1:8836"
   // Change only the response in this browser. A closed ask must never supply the headline or its date.
   const done = { text: "Already handled", state: "done", due: "2026-12-01" };
   const open = { text: "Check the revised training dates", due: "next week" };
-  today.needs_me[0].asks = [done, open];
-  today.needs_me[1].asks = [{ text: "Check room availability", due: " none " }];
-  today.needs_me[2].asks = [done];
-  today.needs_me[3].asks = [{ text: "Read the notes" }, { text: "Confirm the room", due: "Friday morning" }];
-  today.needs_me[4].asks = [
-    { text: "Confirm the next meeting", due: "next week" },
-    { text: "Prepare the agenda", due: "2026-12-12" },
-    { text: "Send the plan", due: "2026-12-09T01:30:00Z" },
-  ];
-  today.needs_me[5].asks = [
-    { text: "Finish the later task", due: "2026-12-10" },
-    { text: "Check the earlier task", due: "2026-12-08" },
-  ];
+  // Other demo checks can move a conversation out of Needs you. Give each case its own row.
+  const sample = today.needs_me[0];
+  today.needs_me = [
+    [done, open],
+    [{ text: "Check room availability", due: " none " }],
+    [done],
+    [{ text: "Read the notes" }, { text: "Confirm the room", due: "Friday morning" }],
+    [
+      { text: "Confirm the next meeting", due: "next week" },
+      { text: "Prepare the agenda", due: "2026-12-12" },
+      { text: "Send the plan", due: "2026-12-09T01:30:00Z" },
+    ],
+    [
+      { text: "Finish the later task", due: "2026-12-10" },
+      { text: "Check the earlier task", due: "2026-12-08" },
+    ],
+  ].map((asks, i) => ({ ...sample, key: `demo-request-${i}`, asks }));
   const info = await (await page.request.get(`${base}/api/status`)).json();
   await page.route("**/api/status", route => route.fulfill({ json: {
     ...info, update: { available: true }, ai_check: { reason: "signin" },
