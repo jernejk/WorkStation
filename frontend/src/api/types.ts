@@ -153,6 +153,10 @@ export interface ProjectSummary {
   tasks?: number;
 }
 
+export interface DecisionRef extends LoopRef {
+  decided_at: string | null;
+}
+
 export interface LoopRef {
   text: string;
   thread: string;
@@ -337,7 +341,7 @@ export interface ProjectDetail {
   threads: Thread[];
   events: CalEvent[];
   people: { email: string; name: string; threads: number; sources: Record<string, number> }[];
-  loops: { asks: LoopRef[]; mine: LoopRef[]; theirs: LoopRef[]; decisions: LoopRef[] };
+  loops: { asks: LoopRef[]; mine: LoopRef[]; theirs: LoopRef[]; decisions: DecisionRef[] };
   files: DocFile[];
   tasks: TaskItem[];
   copilot?: CopilotSession[];

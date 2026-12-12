@@ -27,7 +27,8 @@ STATUSES = {"waiting_on_me", "waiting_on_others", "fyi", "done"}
 
 # Bump when the prompt or post-processing changes so older LLM reads get refreshed.
 # 3: time estimates on asks and commitments, and the follow-up cue (Schedule, #11).
-ANALYSIS_VERSION = 3
+# 4: cite the message where each decision was made.
+ANALYSIS_VERSION = 4
 MINUTES = (15, 30, 45, 60, 90, 120)  # the buckets a time estimate can take
 
 BOILERPLATE = re.compile(
@@ -75,6 +76,8 @@ Rules:
   after the holidays", "circle back next month", "ping me Thursday"); otherwise null. "action": what {given} should do
   then, in a few words. "msg": the ref of the message that says it (m1, m2...). "when": the words that say when, copied
   exactly. "quote": up to 12 words copied exactly from that message, including "when". Never work out a date yourself.
+- "decisions": cite the message where the decision was made, not a later reply. Include its "msg" ref
+  and a short exact "quote" supporting the decision. Do not supply a date.
 - "status": waiting_on_me (someone needs something from {given}), waiting_on_others
   ({given} is waiting on someone), fyi (no action), done (resolved).
 - "importance": 1 (noise) to 5 (urgent / client-critical / blocking others).
@@ -86,7 +89,7 @@ Respond with JSON only:
   "my_commitments": [{{"text": "...", "due": "date or null", "copilot": "chat|cowork|null", "minutes": 60, "focus": true}}],
   "their_commitments": [{{"text": "...", "who": "name", "due": "date or null"}}],
   "follow_up": {{"action": "...", "msg": "m3", "when": "after the holidays", "quote": "..."}},
-  "decisions": ["..."],
+  "decisions": [{{"text": "...", "msg": "m1", "quote": "..."}}],
   "importance": 1}}"""
 
 
@@ -188,6 +191,7 @@ def _heuristic(t: Thread, items: list[Item], me: Me) -> None:
     latest_other = next((i for i in reversed(items) if not i.from_me and i.body), None)
     t.summary = (latest_other.body if latest_other else last.body or "")[:280] or None
     t.asks, t.my_commitments, t.their_commitments, t.decisions = [], [], [], []
+    t.meta = {k: v for k, v in (t.meta or {}).items() if k != "decision_dates"}
     t.follow_up = None
     t.analysis_source = "heuristic"
 
@@ -240,8 +244,9 @@ def _apply(t: Thread, data: dict, items: list[Item] | None = None) -> None:
     t.asks = _estimated(_specific(_list(data.get("asks_of_me"))))
     t.my_commitments = _estimated(_specific(_list(data.get("my_commitments"))))
     t.their_commitments = _specific(_list(data.get("their_commitments")))
-    t.decisions = _list(data.get("decisions"))
-    t.follow_up = _follow_up(data.get("follow_up"), _refs(items) if items else {})
+    refs = _refs(items or [])
+    _decisions(t, _list(data.get("decisions")), refs)
+    t.follow_up = _follow_up(data.get("follow_up"), refs)
     try:
         t.importance = max(1, min(5, int(data.get("importance") or 2)))
     except (TypeError, ValueError):
@@ -279,6 +284,26 @@ def _plain(text: str) -> str:
     """Lower case, letters and digits only, single spaces: how a quote is matched against its message."""
     text = (text or "").lower().replace("’", "'").replace("‘", "'")
     return " ".join(re.findall(r"[\w']+", text))
+
+
+def _decisions(t: Thread, rows: list, refs: dict[str, Item]) -> None:
+    """Keep the string list used throughout the app. Date only decisions grounded in this transcript."""
+    decisions, dates = [], {}
+    for row in rows:
+        text = row.get("text") if isinstance(row, dict) else row
+        if not isinstance(text, str) or not text.strip():
+            continue
+        text = text.strip()
+        decisions.append(text)
+        if not isinstance(row, dict):
+            continue
+        item = refs.get(str(row.get("msg") or "").strip().lower())
+        quote = _plain(row["quote"]) if isinstance(row.get("quote"), str) else ""
+        if item and quote and f" {quote} " in f" {_plain(item.body or '')} ":
+            ts = item.ts if item.ts.tzinfo else item.ts.replace(tzinfo=timezone.utc)
+            dates[text] = ts.astimezone(timezone.utc).isoformat()
+    t.decisions = decisions
+    t.meta = {**(getattr(t, "meta", None) or {}), "decision_dates": dates}
 
 
 def _follow_up(raw, refs: dict[str, Item]) -> dict | None:

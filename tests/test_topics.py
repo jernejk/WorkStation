@@ -325,3 +325,27 @@ def test_one_suggestion_run_at_a_time(db, monkeypatch, client):
         assert r.status_code == 429 and "already" in r.json()["detail"]
     finally:
         topics._running.release()
+
+
+def test_topic_decision_dates_come_from_evidence_not_a_later_reply(db):
+    from api.main import app
+    from saw.analyse import _apply
+
+    thread = db.get(Thread, "mail:q7")
+    first, reply = db.get(Item, "1"), db.get(Item, "2")
+    first.body, first.ts = "We agreed to start in March.", NOW - timedelta(days=14)
+    reply.body = "Thanks!"
+    _apply(thread, {"decisions": [
+        {"text": "Start in March", "msg": "m1", "quote": "agreed to start in March", "date": "2000-01-01"},
+        {"text": "Wrong message", "msg": "m2", "quote": "start in March"},
+        {"text": "Missing message", "msg": "m9", "quote": "start in March"},
+        "Legacy decision",
+    ]}, [first, reply])
+    db.commit()
+    detail = TestClient(app).get("/api/projects/10").json()
+    decisions = {d["text"]: d for d in detail["loops"]["decisions"]}
+    dated = decisions.pop("Start in March")
+    assert datetime.fromisoformat(dated["decided_at"]) == NOW - timedelta(days=14)
+    assert dated["ts"] != dated["decided_at"]
+    assert len(decisions) == 3 and all(d["decided_at"] is None and d["ts"] for d in decisions.values())
+    assert all(isinstance(d, str) for d in thread.decisions)

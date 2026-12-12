@@ -1206,8 +1206,11 @@ def _detail(s: Session, p: Project | None, client: Client | None, days: int) -> 
     loops = {key: listed[key] for key in ("asks", "mine", "theirs")}
     loops["decisions"] = []
     for t in threads:
-        ref = {"thread": t.key, "title": t.title, "ts": _iso(t.last_ts)}
-        loops["decisions"] += [{"text": d, **ref} for d in (t.decisions or []) if isinstance(d, str)]
+        ref = {"thread": t.key, "title": t.title, "ts": _iso(_aware_dt(t.last_ts)) if t.last_ts else None}
+        dates = (t.meta or {}).get("decision_dates", {})
+        loops["decisions"] += [{"text": d, **ref, "decided_at": dates.get(d)}
+                               for d in (t.decisions or []) if isinstance(d, str)]
+    loops["decisions"].sort(key=lambda d: d["decided_at"] or d["ts"] or "", reverse=True)
     summary = _summary(s, p, now, client=client)
     out = {
         "id": summary["id"],

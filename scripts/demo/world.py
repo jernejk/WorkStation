@@ -503,9 +503,9 @@ class Builder:
                                   client=ev.client_id)
 
     def finish(self) -> list:
-        from saw.analyse import ANALYSIS_VERSION
+        from saw.analyse import ANALYSIS_VERSION, _decisions, _refs
         from saw.assign import rebuild_threads
-        from saw.models import Thread
+        from saw.models import Item, Thread
         self.s.flush()
         rebuild_threads(self.s, self.keys)
         self.s.flush()
@@ -517,7 +517,11 @@ class Builder:
             th.asks = a["asks"]
             th.my_commitments = a["mine"]
             th.their_commitments = a["theirs"]
-            th.decisions = a["decisions"]
+            if any(isinstance(d, dict) for d in a["decisions"]):
+                messages = self.s.query(Item).filter_by(thread_key=key).order_by(Item.ts).all()
+                _decisions(th, a["decisions"], _refs(messages))
+            else:
+                th.decisions = a["decisions"]
             th.importance = a["importance"]
             th.analysis_source = "llm"
             th.analysis_version = ANALYSIS_VERSION
@@ -608,9 +612,9 @@ def story_threads(b: Builder) -> None:
         (c.ago(minutes=50), sam, "Morning! Are the rooms still on hold? Happy to run session 1 if that helps."),
     ], topic=PILOT, status="fyi",
         summary="The team agreed the wave 2 order and a Cowork demo in training session 2; Sam offered to run session 1.",
-        decisions=["Clinical Support and Finance go first in wave 2",
-                   "10 champions: 6 from Clinical Support, 4 from Finance",
-                   "Demo Cowork in training session 2"],
+        decisions=[{"text": "Clinical Support and Finance go first in wave 2", "msg": "m2", "quote": "Clinical Support and Finance first"},
+                   {"text": "10 champions: 6 from Clinical Support, 4 from Finance", "msg": "m1", "quote": "6 from Clinical Support, 4 from Finance"},
+                   {"text": "Demo Cowork in training session 2", "msg": "m4", "quote": "Yes, session 2 works"}],
         theirs=[theirs("Run training session 1", sam, None)])
 
     b.thread(K_COMMS, "Wave 2 comms", [

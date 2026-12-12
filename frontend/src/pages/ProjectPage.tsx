@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { usePrep } from "../components/MeetingPrep";
 import { Link, useParams, useSearchParams } from "react-router-dom";
-import type { CalEvent, LoopRef, ProjectDetail, Status } from "../api/types";
+import type { CalEvent, DecisionRef, LoopRef, ProjectDetail, Status } from "../api/types";
 import BulkBar, { useSelection } from "../components/BulkBar";
 import EmptyState from "../components/EmptyState";
 import EventCard from "../components/EventCard";
@@ -369,7 +369,7 @@ export default function ProjectPage({ client = false }: { client?: boolean }) {
                   <ul className="space-y-1.5 text-sm">
                     {data.loops.decisions.slice(0, 3).map((d, i) => (
                       <li key={i} className="line-clamp-2">
-                        {d.text} <span className="text-xs muted">({ago(d.ts)})</span>
+                        {d.text} <span className="text-xs muted">({decisionDate(d)})</span>
                       </li>
                     ))}
                   </ul>
@@ -472,7 +472,12 @@ export default function ProjectPage({ client = false }: { client?: boolean }) {
   );
 }
 
-function DecisionList({ decisions }: { decisions: LoopRef[] }) {
+function decisionDate(d: DecisionRef) {
+  if (!d.decided_at) return d.ts ? `conversation active ${ago(d.ts)}` : "date unknown";
+  return new Date(d.decided_at).toLocaleDateString(LOCALE, { day: "numeric", month: "short", year: "numeric" });
+}
+
+function DecisionList({ decisions }: { decisions: DecisionRef[] }) {
   const { open } = useDrawer();
   return (
     <ul className="card divide-y divide-slate-100 px-4 dark:divide-slate-700/60">
@@ -480,7 +485,7 @@ function DecisionList({ decisions }: { decisions: LoopRef[] }) {
         <li key={i} className="py-2.5 text-sm">
           <span className="reading block">{d.text}</span>
           <button type="button" className="mt-0.5 text-xs text-brand-700 hover:underline dark:text-brand-300" onClick={() => open(d.thread)}>
-            {d.title} · {ago(d.ts)}
+            {d.title} · {decisionDate(d)}
           </button>
         </li>
       ))}
