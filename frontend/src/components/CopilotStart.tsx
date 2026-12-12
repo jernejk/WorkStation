@@ -26,7 +26,8 @@ const TOOL_LABEL: Record<Tool, string> = { chat: "Copilot Chat", cowork: "Cowork
 // Match whole links, including in Markdown and at the end of a sentence (see _with_links).
 function hasLink(prompt: string, url: string) {
   const literal = url.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return new RegExp(`(?:^|[^\\w])${literal}(?=$|\\s|[)>\\]]|[.,;!](?:\\s|$))`).test(prompt);
+  // A closing bracket is punctuation only when the token ends there, e.g. "(url)." versus "url)/revision".
+  return new RegExp(String.raw`(?:^|[\s(<\[{"'‘“])${literal}[.,;:!?…)\]}>"'’”]*(?=\s|$)`).test(prompt);
 }
 
 /** "✨ Copilot" chip for an ask WorkStation thinks Copilot could help with. */

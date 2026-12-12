@@ -38,3 +38,7 @@ def test_existing_markdown_link_is_kept_and_a_prefix_is_not_a_match():
     assert cp._with_links(original, links) == original
     assert cp._with_links(f"See {url}/revised", links).splitlines()[2:] == ["References", f"- Agenda: {url}"]
     assert cp._with_links(original, []) == original
+    for wrapped in (f'"{url}"', f"[{url}],", f"‘{url}’.", f"<{url}>"):
+        assert cp._with_links(wrapped, links) == wrapped
+    for suffix in (")/revision", "]/revision", "?other", "#other"):
+        assert cp._with_links(url + suffix, links).endswith(f"- Agenda: {url}")

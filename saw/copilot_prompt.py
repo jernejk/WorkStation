@@ -128,7 +128,9 @@ def _with_links(prompt: str, links: list[dict]) -> str:
     missing = {}
     for link in links:
         url = link["url"]
-        if not re.search(r'(?<!\w)' + re.escape(url) + r'(?=$|\s|[)>\]]|[.,;!](?:\s|$))', prompt):
+        # Match the editor's boundaries. A bracket in the middle of a longer URL isn't a closing delimiter.
+        pattern = r"""(?:^|[\s(<\[{"'‘“])""" + re.escape(url) + r"""[.,;:!?…)\]}>"'’”]*(?=\s|$)"""
+        if not re.search(pattern, prompt):
             missing.setdefault(url, link["name"])
     if not missing:
         return prompt
