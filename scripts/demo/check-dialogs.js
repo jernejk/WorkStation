@@ -1,6 +1,6 @@
 import { meetingPage } from "./check-panels.js";
 
-/** Keyboard and focus checks in a fresh fictional demo. Use Alt+Tab in WebKit to include buttons. */
+/** Keyboard and focus checks in a fresh fictional demo. Check both WebKit tab modes. */
 export default async function checkDialogs(page, base, shot = async () => {}, before = false) {
   const { contacts, make } = await meetingPage(page, base);
   const check = (ok, why) => { if (!ok) throw Error(why); };
@@ -9,14 +9,25 @@ export default async function checkDialogs(page, base, shot = async () => {}, be
   const press = key => page.keyboard.press(key);
   async function cycles() {
     const top = dialogs.last();
-    await top.focus();
-    await press("Alt+Tab");
-    const first = await page.evaluateHandle(() => document.activeElement);
-    await press("Alt+Shift+Tab");
-    check(await top.evaluate((el, start) => el.contains(document.activeElement) && start !== document.activeElement, first), "Reverse Tab escaped");
-    await press("Alt+Tab");
-    check(await page.evaluate(start => start === document.activeElement, first), "Tab did not wrap");
-    await first.dispose();
+    const controls = await top.evaluateHandle(el => [...el.querySelectorAll("button, a[href], input, textarea, select, summary, [tabindex]")]
+      .filter(control => control.tabIndex >= 0 && !control.matches(":disabled") && control.getClientRects().length &&
+        getComputedStyle(control).visibility !== "hidden"));
+    const count = await controls.evaluate(items => items.length);
+    check(count > 1, "Expected a choice of dialog controls");
+    for (const modifier of ["", "Alt+"]) {
+      await top.focus();
+      for (let i = 0; i <= count; i++) {
+        await press(modifier + "Tab");
+        check(await controls.evaluate((items, n) => document.activeElement === items[n], i % count),
+          modifier + "Tab escaped or skipped a control");
+      }
+      for (let i = count - 1; i >= 0; i--) {
+        await press(modifier + "Shift+Tab");
+        check(await controls.evaluate((items, n) => document.activeElement === items[n], i),
+          modifier + "Shift+Tab escaped or skipped a control");
+      }
+    }
+    await controls.dispose();
   }
   await page.route("**/api/events/*/prep", r => r.fulfill({ json: { prep: make("Agree on the next training dates.") } }));
   await page.goto(base + "/topics/1?tab=meetings");
@@ -57,5 +68,5 @@ export default async function checkDialogs(page, base, shot = async () => {}, be
     check(await focused(tab) && await tab.getAttribute("aria-selected") === "true" &&
       await tabs.evaluateAll(els => els.filter(el => el.tabIndex === 0).length === 1), "Topic navigation " + key);
   }
-  return { passed: 17 };
+  return { passed: 23 };
 }

@@ -12,7 +12,8 @@ document.addEventListener("click", event => {
 
 function tabbable(panel: HTMLElement) {
   return Array.from(panel.querySelectorAll<HTMLElement>(controls)).filter(el =>
-    el.tabIndex >= 0 && !el.matches(":disabled") && el.getClientRects().length && getComputedStyle(el).visibility !== "hidden");
+    el.tabIndex >= 0 && !el.matches(":disabled") && !el.closest("[inert]") &&
+    el.getClientRects().length && getComputedStyle(el).visibility !== "hidden");
 }
 
 /** Keep the top dialog in charge of the keyboard, even when a control disappears during a refresh. */
@@ -36,12 +37,12 @@ export function useDialog(open: boolean, close: () => void) {
         e.stopImmediatePropagation();
         if (!e.repeat) dismiss.current();
       } else if (e.key === "Tab") {
+        // WebKit can skip buttons entirely on plain Tab. Move explicitly on every step.
+        e.preventDefault();
         const items = tabbable(panel);
         const i = items.findIndex(el => el === document.activeElement);
-        if (i < 0 || (e.shiftKey ? i === 0 : i === items.length - 1)) {
-          e.preventDefault();
-          (items[e.shiftKey ? items.length - 1 : 0] ?? panel).focus();
-        }
+        const next = e.shiftKey ? (i <= 0 ? items.length - 1 : i - 1) : i + 1;
+        (items[next] ?? items[0] ?? panel).focus();
       }
     };
     document.addEventListener("keydown", keys, true);

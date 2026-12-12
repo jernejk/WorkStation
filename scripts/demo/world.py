@@ -1481,6 +1481,8 @@ def schedule(b: Builder) -> None:
                         "quote": f"Let's grab a coffee in Sydney {when}", "said_at": aware(said.ts).isoformat(),
                         "who": "Dana Whitfield", "from_me": False, "item_id": said.id}
     liam = b.s.query(Followup).filter(Followup.thread_key == K_LIAM).first()
+    # Tom's cancellation arrives after the reminder and brings the request back at any hour.
+    reminded = c.at(c.workday(1), 14, 45)
     b.s.add_all([
         ScheduledItem(kind="remind", thread_key=K_LIAM, followup_id=liam.id if liam else None, title=b.s.get(Thread, K_LIAM).title,
                       note="Chase Liam for the licence quote", person="Liam O'Connor", start_at=c.ago(minutes=40),
@@ -1489,7 +1491,7 @@ def schedule(b: Builder) -> None:
         ScheduledItem(kind="remind", thread_key=K_TOM, title=b.s.get(Thread, K_TOM).title,
                       note="Check Tom has signed off the pricing", person="Tom Becker",
                       start_at=c.at(c.workday_ahead(3), 9), tz=c.tz.key, state="pending", source="manual",
-                      created_at=c.ago(days=1), updated_at=c.ago(days=1)),
+                      created_at=reminded, updated_at=reminded),
     ])
     start, end = c.at(c.workday_ahead(2), 14), c.at(c.workday_ahead(2), 15)
     block = ScheduledItem(kind="block", thread_key=K_AISHA, title=b.s.get(Thread, K_AISHA).title,
