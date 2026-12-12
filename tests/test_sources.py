@@ -342,14 +342,15 @@ def test_unassigned_meetings_need_more_than_one_shared_person(s):
 
 
 @pytest.mark.parametrize("current_id,previous_id", [("reviews", None), (None, "reviews")])
-def test_semiannual_brief_finds_a_cached_occurrence_with_one_unknown_series(s, monkeypatch, current_id, previous_id):
+@pytest.mark.parametrize("age", [30, 180])
+def test_brief_finds_a_cached_occurrence_with_one_unknown_series(s, monkeypatch, current_id, previous_id, age):
     monkeypatch.setattr(settings, "llm_base_url", "")
-    for key, days, series in (("next", 0, current_id), ("previous", 180, previous_id)):
+    for key, days, series in (("next", 0, current_id), ("previous", age, previous_id)):
         start = NOW - timedelta(days=days)
         s.add(Event(id=key, subject="Half-year review", organizer_email=ME.email,
                     start=start, end=start + timedelta(hours=1), series_master_id=series,
                     attendees=[{"email": "alex@meridian.example"}]))
-    s.add(Thread(key="event:previous", source="recap", title="Half-year review", last_ts=NOW - timedelta(days=180),
+    s.add(Thread(key="event:previous", source="recap", title="Half-year review", last_ts=NOW - timedelta(days=age),
                  summary="Review progress in six months."))
     s.commit()
     out = prep.prepare(s, "next")

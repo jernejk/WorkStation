@@ -146,44 +146,34 @@ def test_calendar_collects_series_for_work_meetings_only(s, monkeypatch):
     assert s.get(Event, "private").series_master_id is None
 
 
-def test_upgrade_backfills_self_organised_series_once(s, monkeypatch):
-    from saw import prep
-
-    monkeypatch.setattr(settings, "calendar_history_days", 60)
-    monkeypatch.setattr(settings, "llm_base_url", "")
+def test_one_off_leaving_the_rolling_window_never_rewinds_history(s, monkeypatch):
+    monkeypatch.setattr(settings, "calendar_history_days", 120)
+    monkeypatch.setattr(settings, "calendar_past_days", 7)
     now = datetime(2026, 10, 7, tzinfo=timezone.utc)
-    last = now - timedelta(days=30)
-    s.add(Event(id="previous", start=last, end=last + timedelta(hours=1), subject="Monthly plan",
-                organizer_email=ME, attendees=[{"email": "alex@meridian.example"}]))
-    set_state(s, "calendar.history", {"until": (now - timedelta(days=60)).isoformat()})
+    cursor = {"until": (now - timedelta(days=120)).isoformat()}
+    set_state(s, "calendar.history", cursor)
     s.commit()
 
-    class Monthly(FakeCalendar):
+    class OneOff(FakeCalendar):
         def call(self, server, tool, args):
             page = super().call(server, tool, args)
             lo, hi = map(datetime.fromisoformat, self.windows[-1])
-            for key, start in (("next", now), ("previous", last), ("one-off", last + timedelta(days=1))):
-                if lo <= start < hi:
-                    guest = "sam@kestrel.example" if key == "one-off" else "alex@meridian.example"
-                    page["value"].append({
-                        "id": key, "seriesMasterId": "monthly" if key != "one-off" else None,
-                        "subject": "Monthly plan", "organizer": {"emailAddress": {"address": ME}},
-                        "attendees": [{"emailAddress": {"address": guest}}],
-                        "start": {"dateTime": start.isoformat()}, "end": {"dateTime": (start + timedelta(hours=1)).isoformat()},
-                        "webLink": f"https://calendar.example/{key}",
-                    })
+            start = now - timedelta(days=6)
+            if lo <= start < hi:
+                page["value"].append({"id": "one-off", "start": {"dateTime": start.isoformat()},
+                                      "end": {"dateTime": (start + timedelta(hours=1)).isoformat()}})
             return page
 
-    fake = Monthly()
-    ctx = Ctx(s=s, client=fake, me=Me(id="u", email=ME, name="Me", given="Me"), excl=Exclusions(), now=now)
-    collect_calendar(ctx)
-    s.commit()
-    assert s.get(Event, "previous").series_master_id == "monthly"
-    brief = prep.prepare(s, "next")
-    assert [brief["sources"][m["ref"]]["url"] for m in brief["brief"]["earlier"]] == ["https://calendar.example/previous"]
-    fake.windows.clear()
-    collect_calendar(ctx)
-    assert len(fake.windows) == 1  # the one-off meeting must not restart the backfill
+    fake = OneOff()
+    for days in (0, 2, 3):
+        ctx = Ctx(s=s, client=fake, me=Me(id="u", email=ME, name="Me", given="Me"),
+                  excl=Exclusions(), now=now + timedelta(days=days))
+        collect_calendar(ctx)
+        s.commit()
+        assert len(fake.windows) == 1  # only the rolling window, even after the meeting ages out
+        assert get_state(s, "calendar.history") == cursor
+        assert s.get(Event, "one-off") is not None
+        fake.windows.clear()
 
 
 def test_paged_history_retries_the_unfinished_window(s, monkeypatch):

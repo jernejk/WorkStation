@@ -42,14 +42,6 @@ def _history(ctx: Ctx, recent_start) -> None:
     floor = ctx.now - timedelta(days=settings.calendar_history_days)
     st = get_state(ctx.s, "calendar.history") or {}
     until = aware(parse_dt(st.get("until"))) or recent_start
-    # Older walks didn't request seriesMasterId. Revisit cached history once, using the same
-    # read budget and checkpoints. A one-off meeting legitimately has no series even afterwards.
-    if st and not st.get("series") and until < recent_start:
-        cached = ctx.s.query(Event.id).filter(Event.start >= floor, Event.start < recent_start,
-                                              Event.personal.is_(False), Event.series_master_id.is_(None))
-        if cached.first():
-            until = recent_start
-            set_state(ctx.s, "calendar.history", {"until": iso_z(until), "series": True})
     for _ in range(HISTORY_STEPS_PER_RUN):
         if until <= floor:
             break
@@ -57,7 +49,7 @@ def _history(ctx: Ctx, recent_start) -> None:
         until = _window(ctx, lo, until, history=True)
         if until is None:
             break
-        set_state(ctx.s, "calendar.history", {"until": iso_z(until), "series": True})
+        set_state(ctx.s, "calendar.history", {"until": iso_z(until)})
         if until != lo:
             break  # the next run resumes at the edge of the part read in full
         ctx.bump("calendar_history_windows")
