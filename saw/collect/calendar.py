@@ -131,6 +131,8 @@ def _window(ctx: Ctx, start, end, history: bool = False) -> bool:
     for row in gone:
         ctx.s.delete(row)
     ctx.stats["events_removed"] = ctx.stats.get("events_removed", 0) + len(gone)
+    if not complete:
+        ctx.failures["calendar"] = "The calendar could not be read in full."
     if not history and complete:
         # When the calendar was last read in full, and over which window: even an empty read says "nothing there"
         # (Schedule's reconcile, saw/schedule.py, settles unconfirmed bookings with it).

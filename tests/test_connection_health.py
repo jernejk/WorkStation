@@ -9,7 +9,7 @@ from datetime import datetime, timedelta, timezone  # noqa: E402
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
-from saw import connection_health as ch  # noqa: E402
+from saw import connection_health as ch, pipeline  # noqa: E402
 from saw.config import settings  # noqa: E402
 from saw.db import Base, SessionLocal, engine  # noqa: E402
 from saw.models import Run  # noqa: E402
@@ -118,3 +118,37 @@ def test_collection_distinguishes_queue_and_worker_and_names_missed_sources(s):
     status = api.get("/api/status").json()
     assert status["last_run"]["sign_in_required"]
     assert not status["running_run"] and not status["queued_run"]
+
+
+def test_worker_names_failed_calendar_planner_and_to_do_reads(s, monkeypatch):
+    from api.main import app
+    from saw.collect.base import Me
+    from saw.mcp import McpError
+
+    class Offline:
+        calls = 0
+
+        def call(self, server, tool, args):
+            assert server == "calendar"
+            return {"error": {"message": "Unavailable"}}
+
+        def rest(self, server, path):
+            raise McpError(f"{server} unavailable")
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(pipeline, "McpClient", lambda url: Offline())
+    monkeypatch.setattr(pipeline, "load_identity", lambda *_: Me("1", "alex@kestrel.example", "Alex", "Alex"))
+    monkeypatch.setattr(pipeline, "STEPS", [("calendar", pipeline.collect_calendar), ("tasks", pipeline.collect_tasks)])
+    for name in ("analyse_threads", "run_followup_rules", "run_followup_check", "suggest_topics", "reflect",
+                 "refresh_copilot_usage", "refresh_azure_usage", "refresh_updates", "refresh_ai_model"):
+        monkeypatch.setattr(pipeline, name, lambda *_: {})
+    monkeypatch.setattr(pipeline, "scan_crimes", lambda *_: {"crimes_found": 0})
+    run = Run(trigger="manual")
+    s.add(run)
+    s.commit()
+    pipeline.run_once(run.id)
+    last = TestClient(app).get("/api/status").json()["last_run"]
+    assert last["status"] == "partial"
+    assert set(last["failed_sources"]) == {"Calendar", "Planner", "To Do"}

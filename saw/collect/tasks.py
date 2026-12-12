@@ -8,6 +8,8 @@ notes and plan or list name.
 import logging
 from datetime import datetime, timedelta
 
+import httpx
+
 from ..assign import active_clients, active_projects
 from ..config import settings
 from ..mcp import McpError
@@ -44,18 +46,19 @@ def collect_tasks(ctx: Ctx) -> None:
         return
     topics, clients = active_projects(ctx.s), active_clients(ctx.s)
     domain = (ctx.me.email.split("@")[-1] if "@" in ctx.me.email else "")
-    ok = 0
-    for name, fn in (("planner", _planner), ("todo", _todo)):
+    complete = True
+    for name, label, fn in (("planner", "Planner", _planner), ("todo", "To Do", _todo)):
         try:
             fn(ctx, topics, clients, domain)
-            ok += 1
-        except McpError as e:
+        except (McpError, httpx.HTTPError) as e:
+            complete = False
+            ctx.failures[label] = str(e)[:300] or "Task list unavailable"
             log.warning("%s tasks failed: %s", name, str(e)[:300])
             ctx.bump(f"tasks_{name}_failed")
     # Completed tasks hang around for a month so "recently done" makes sense, then go.
     ctx.s.query(Task).filter(Task.status == "completed", Task.completed_at < ctx.now - KEEP_COMPLETED).delete(
         synchronize_session=False)
-    if ok:
+    if complete:  # retry missed sources next run instead of reporting a successful skip
         set_state(ctx.s, "tasks.last_run", iso_z(ctx.now))
 
 
@@ -64,9 +67,18 @@ def _assign(t: Task, topics, clients) -> None:
     t.project_id, t.client_id = m.topic_id, m.client_id
 
 
+def _rows(body) -> list:
+    """An error response is not an empty list. Only a valid read can retire missing tasks."""
+    if isinstance(body, dict) and body.get("error") is None:
+        body = body.get("value")
+    if not isinstance(body, list) or not all(isinstance(row, dict) and row.get("id") for row in body):
+        raise McpError("The connector did not return a readable list.")
+    return body
+
+
 def _planner(ctx: Ctx, topics, clients, domain: str) -> None:
     body = ctx.client.rest("planner", "/v1.0/me/planner/tasks")
-    tasks = body.get("value", []) if isinstance(body, dict) else []
+    tasks = _rows(body)
     plans: dict[str, str] = {}
     try:
         pb = ctx.client.rest("planner", "/v1.0/me/planner/plans")
@@ -112,16 +124,14 @@ def _planner(ctx: Ctx, topics, clients, domain: str) -> None:
 
 
 def _todo(ctx: Ctx, topics, clients, domain: str) -> None:
-    lists = ctx.client.rest("todo", "/lists")
-    lists = lists if isinstance(lists, list) else (lists or {}).get("value", [])
+    lists = _rows(ctx.client.rest("todo", "/lists"))
     seen = set()
     for lst in lists:
         if not lst.get("id"):
             continue
         flagged = lst.get("wellknownListName") == "flaggedEmails"
         rows = ctx.client.rest("todo", f"/lists/{lst['id']}/tasks", {"$filter": "status ne 'completed'", "$top": "200"})
-        rows = rows if isinstance(rows, list) else (rows or {}).get("value", [])
-        for r in rows:
+        for r in _rows(rows):
             if not r.get("id"):
                 continue
             tid = f"todo:{r['id']}"

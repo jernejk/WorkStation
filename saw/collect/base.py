@@ -38,6 +38,8 @@ class Ctx:
     now: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
     touched: set[str] = field(default_factory=set)
     stats: dict = field(default_factory=dict)
+    # A collector may keep valid results even when another read in the same step failed.
+    failures: dict[str, str] = field(default_factory=dict)
 
     def bump(self, key: str, n: int = 1) -> None:
         self.stats[key] = self.stats.get(key, 0) + n

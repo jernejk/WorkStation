@@ -726,7 +726,8 @@ def take_oath(body: OathIn, s: Session = Depends(db)):
 def run_out(r: Run) -> dict:
     # The worker records one "step: detail" line per failure. Never put raw connector errors in the sidebar.
     failed = {line.partition(":")[0] for line in (r.error or "").splitlines() if ":" in line}
-    sources = [name[0].upper() + name[1:] for name in [*(name for name, _ in STEPS), "analysis"] if name in failed]
+    names = [name for name, _ in STEPS] + ["Planner", "To Do", "analysis"]
+    sources = [name[0].upper() + name[1:] for name in names if name in failed]
     return {
         "failed_sources": sources,
         "sign_in_required": bool(connection_health.SIGNIN.search(r.error or "")),

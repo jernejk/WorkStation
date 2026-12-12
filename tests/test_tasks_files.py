@@ -238,3 +238,29 @@ def test_shared_files_and_api(db, monkeypatch):
     assert db.get(Task, "planner:p1").project_id == 10  # Meridian's only topic: still matched via the client
     monkeypatch.setattr(files_mod.settings, "onedrive_client_folders", [])
     collect_client_folders(ctx(db, fake))  # nothing configured: no-op
+
+
+@pytest.mark.parametrize("source", ["planner", "todo"])
+def test_unreadable_list_keeps_tasks_and_retries_next_run(db, source):
+    fake = Fake()
+    collect_tasks(ctx(db, fake))
+    set_state(db, "tasks.last_run", None)
+    db.commit()
+    rest = fake.rest
+
+    def unreadable(server, path, queries=None):
+        if server == source:
+            return {"error": "Unavailable", "value": []}
+        return rest(server, path, queries)
+
+    fake.rest = unreadable
+    run = ctx(db, fake)
+    collect_tasks(run)
+    db.commit()
+    assert list(run.failures) == ["Planner" if source == "planner" else "To Do"]
+    assert db.get(Task, "planner:p1").status == "in_progress"
+    assert db.get(Task, "todo:t1").status == "open"
+    fake.rest = rest
+    retry = ctx(db, fake)
+    collect_tasks(retry)
+    assert not retry.failures and not retry.stats.get("tasks_skipped")
