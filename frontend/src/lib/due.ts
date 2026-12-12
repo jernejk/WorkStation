@@ -1,4 +1,4 @@
-import { LOCALE } from "./locale.ts";
+import { LOCALE, weekStart } from "./locale.ts";
 
 export function hasDue(d?: string | null) {
   return !!d && !["", "null", "none"].includes(d.trim().toLowerCase());
@@ -24,11 +24,11 @@ export function dueBucket(d?: string | null, now = new Date()): [number, string]
   if (!when) return [3, "Later"];
   const today = new Date(now);
   today.setHours(0, 0, 0, 0);
-  const next = new Date(today);
-  next.setDate(today.getDate() + 8);
   if (when < today) return [0, "Overdue"];
-  if (when < next) return [1, "Due this week"];
-  return [2, "Later"];
+  if (when.toDateString() === today.toDateString()) return [1, "Due today"];
+  const nextWeek = weekStart(today);
+  nextWeek.setDate(nextWeek.getDate() + 7);
+  return when < nextWeek ? [2, "This week"] : [3, "Later"];
 }
 
 export function dueLabel(d?: string | null): string {

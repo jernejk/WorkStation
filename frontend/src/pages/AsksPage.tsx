@@ -768,7 +768,7 @@ export default function AsksPage() {
                   <div className="flex items-center justify-between px-3 pb-1 pt-3">
                     <button
                       type="button"
-                      className={`text-[11px] font-semibold uppercase tracking-wider ${g.label === "Overdue" ? "text-red-600 dark:text-red-400" : "text-slate-400"} hover:text-brand-700`}
+                      className={`text-[11px] font-semibold uppercase tracking-wider ${g.label === "Overdue" ? "text-red-600 dark:text-red-400" : g.label === "Due today" ? "text-amber-700 dark:text-amber-300" : "muted"} hover:text-brand-700`}
                       aria-expanded={!shut}
                       onClick={() => setClosedGroups((s) => {
                         const n = new Set(s);
