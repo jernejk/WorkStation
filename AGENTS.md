@@ -55,7 +55,8 @@ miss. Everything listed here is public once released.
    `scripts/demo/record.py` and `SCENES`, record it, keep `frontend/public/whats-new/X.Y.Z.webm` under 4 MB, and add
    `Video: X.Y.Z.webm` under the version in `whats_new.md`. Upload the MP4 to GitHub (any comment box, not posted) and
    put its `user-attachments` address at the top of `docs/releases/X.Y.Z.md`. A release of fixes only can skip the
-   video; say so in the version PR.
+   video; say so in the version PR. When the features came with their own short videos (in contributors' pull
+   requests), join those instead with `scripts/demo/compose.py` (add the version to `VIDEOS`).
 5. **Release page pictures** (`docs/releases/X.Y.Z.md`): `### <bold title of a changelog item>`, then its demo-data
    screenshots (relative paths). A title that isn't in the changelog stops the release. Check the page with
    `python desktop/release.py notes X.Y.Z notes.md`.

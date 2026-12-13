@@ -20,6 +20,7 @@ export default function TopicChip({
   onPick,
   label,
   maxW = "max-w-[20rem]",
+  topicOnly = false,
   themes,
 }: {
   project?: string | null;
@@ -31,6 +32,8 @@ export default function TopicChip({
   label?: string;
   /** Tailwind max-width for the chip (default 20rem); the full name shows on hover. */
   maxW?: string;
+  /** Leave the client in the tooltip and accessible name when there's a topic. */
+  topicOnly?: boolean;
   /** Themes tagged on it; pass to let themes be tagged here (conversations and Copilot sessions). */
   themes?: { id: number; name: string }[];
 }) {
@@ -38,6 +41,7 @@ export default function TopicChip({
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const text = project ? (client && !project.toLowerCase().startsWith(client.toLowerCase()) ? `${client} · ${project}` : project) : client;
+  const visible = topicOnly && project ? project : text;
   const themeText = themes?.length
     ? text
       ? `◇${themes.length > 1 ? ` ${themes.length}` : ""}` // beside a topic, just a marker; the names are on hover
@@ -65,7 +69,7 @@ export default function TopicChip({
         aria-expanded={open}
       >
         {locked && <span aria-label="set by you">📌</span>}
-        <span className="truncate">{busy ? "Saving…" : text ?? (themeText ? "" : locked ? "No topic" : "＋ topic")}</span>
+        <span className="truncate">{busy ? "Saving…" : visible ?? (themeText ? "" : locked ? "No topic" : "＋ topic")}</span>
         {!busy && themeText && <span className="shrink-0 rounded-full bg-violet-100 px-1.5 text-violet-700 dark:bg-violet-900/50 dark:text-violet-200">{themeText}</span>}
       </button>
       {open && (

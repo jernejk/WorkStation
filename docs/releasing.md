@@ -31,6 +31,8 @@ installer is built from the public source for that version.
      `desktop/dist/whats-new-<version>.mp4`: drop that into any GitHub comment box (signed in, without posting) and
      put the `https://github.com/user-attachments/assets/…` address it gives on its own line at the top of
      `docs/releases/<version>.md`, so the release page plays it. GitHub only plays videos it hosts itself.
+     When the features came from pull requests with their own short videos, `scripts/demo/compose.py <version>` joins
+     those (title card, each clip, closing card) into the same two files instead.
 2. Make and check the snapshot without publishing anything:
 
    ```powershell

@@ -1,19 +1,24 @@
 import { StartInCopilot, type CopilotTask } from "./CopilotStart";
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useImperativeHandle, useRef, useState, type ReactNode, type RefObject } from "react";
 import { api, threadPath } from "../api/client";
-import type { Ask, ClientConfig, DocFile, ProjectConfig, Status, Thread, ThreadItem } from "../api/types";
+import type { Ask, DocFile, Status, Thread, ThreadItem } from "../api/types";
 import DraftEmail from "./DraftEmail";
 import { TeamsReply } from "./TeamsReply";
 import FileList from "./FileList";
-import { KIND_STYLE, TopicOptions } from "../lib/topics";
+import { KIND_STYLE, TopicOptions, useTopics } from "../lib/topics";
+import { useApi } from "../lib/useApi";
 import { ASIDE_LABEL, SOURCE_APP, SOURCE_LABEL, STATUS_HINT, STATUS_LABEL, dateTime } from "../lib/format";
 import SourceIcon from "./SourceIcon";
 import StatusPill from "./StatusPill";
 import AskAboutButton from "./AskAboutButton";
 import Schedule, { ScheduledChip } from "./Schedule";
 
+type DrawerOptions = { draft?: boolean; about?: string };
+type Selection = DrawerOptions & { key: string; opening: number };
+type ActiveDrawer = { key: string; reload: () => Promise<void> };
+
 /** `open(key, { draft: true })` opens the conversation with Draft an email ready; `about` is the item it answers. */
-const Ctx = createContext<{ open: (key: string, opts?: { draft?: boolean; about?: string }) => void; version: number; refresh: () => void }>({
+const Ctx = createContext<{ open: (key: string, opts?: DrawerOptions) => void; version: number; refresh: () => void }>({
   open: () => {},
   version: 0,
   refresh: () => {},
@@ -59,83 +64,82 @@ function Aside({ state }: { state: string }) {
 }
 
 export function DrawerProvider({ children }: { children: ReactNode }) {
-  const [key, setKey] = useState<string | null>(null);
-  const [data, setData] = useState<{ thread: Thread; items: ThreadItem[]; files?: DocFile[] } | null>(null);
-  const [copilot, setCopilot] = useState<CopilotTask | null>(null);
-  const [projects, setProjects] = useState<ProjectConfig[]>([]);
-  const [clients, setClients] = useState<ClientConfig[]>([]);
+  const [selection, setSelection] = useState<Selection | null>(null);
+  const active = useRef<ActiveDrawer>(null);
   const [version, setVersion] = useState(0);
+  const refresh = useCallback(() => setVersion((v) => v + 1), []);
+  // Following a link to this same conversation is still a new selection.
+  const opening = useRef(0);
+  const open = useCallback((key: string, opts?: DrawerOptions) => {
+    setSelection({ key, ...opts, opening: ++opening.current });
+  }, []);
+  // A completed action can close only the drawer it started in, even after reopening the same thread.
+  const close = useCallback(() => setSelection((current) => current === selection ? null : current), [selection]);
+
+  return (
+    <Ctx.Provider value={{ open, version, refresh }}>
+      {children}
+      {selection && <ThreadDrawer key={selection.opening} selection={selection} active={active} close={close} />}
+    </Ctx.Provider>
+  );
+}
+
+function ThreadDrawer({ selection, active, close }: { selection: Selection; active: RefObject<ActiveDrawer>; close: () => void }) {
+  const { key, about = "" } = selection;
+  const { refresh } = useDrawer();
+  const { data, error, loading, reload } = useApi<{ thread: Thread; items: ThreadItem[]; files?: DocFile[] }>(`${threadPath(key)}/items`);
+  const { topics: projects, clients } = useTopics();
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [copilot, setCopilot] = useState<CopilotTask | null>(null);
   const [showAll, setShowAll] = useState(false);
-  const [drafting, setDrafting] = useState(false);
-  const [about, setAbout] = useState("");
+  const [drafting, setDrafting] = useState(!!selection.draft);
   const [teamsReply, setTeamsReply] = useState(false);
   const [scheduling, setScheduling] = useState(false);
-  const draftNext = useRef(false);
-  const open = useCallback((k: string, opts?: { draft?: boolean; about?: string }) => {
-    draftNext.current = !!opts?.draft;
-    setAbout(opts?.about ?? "");
-    if (opts?.draft) setDrafting(true);
-    setKey(k);
-  }, []);
-
-  const load = useCallback(async (k: string) => {
-    setData(await api.get(`${threadPath(k)}/items`));
-  }, []);
+  useImperativeHandle(active, () => ({ key, reload }), [key, reload]);
 
   useEffect(() => {
-    if (!key) return;
-    setData(null);
-    setShowAll(false);
-    setDrafting(draftNext.current);
-    setTeamsReply(false);
-    setScheduling(false);
-    draftNext.current = false;
-    load(key);
-    api.get<ProjectConfig[]>("/api/config/projects").then(setProjects);
-    api.get<ClientConfig[]>("/api/config/clients").then(setClients);
-  }, [key, load]);
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setKey(null);
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && close();
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [close]);
 
   async function patch(body: object) {
-    if (!key) return;
-    await api.patch(threadPath(key), body);
-    await load(key);
-    setVersion((v) => v + 1);
+    setActionError(null);
+    try {
+      await api.patch(threadPath(key), body);
+      // A save can finish after this conversation has been closed and reopened.
+      if (active.current?.key === key) await active.current.reload();
+      refresh();
+    } catch (e) {
+      setActionError((e as Error).message);
+    }
   }
 
   const t = data?.thread;
   const items = data?.items ?? [];
   const visible = showAll ? items : items.slice(-15);
 
-  const refresh = useCallback(() => setVersion((v) => v + 1), []);
-
   async function markPersonal() {
-    if (!key) return;
     const ok = confirm(
       "Mark the other people in this conversation as personal?\n\nThis conversation, and any others that are only with them, will be deleted from WorkStation and never collected again. You can undo this in Settings, but deleted messages won't come back.",
     );
     if (!ok) return;
+    setActionError(null);
     try {
       await api.post("/api/personal", { thread_key: key });
-      setKey(null);
-      setVersion((v) => v + 1);
+      close();
+      refresh();
     } catch (e) {
-      alert((e as Error).message);
+      setActionError((e as Error).message);
     }
   }
 
   return (
-    <Ctx.Provider value={{ open, version, refresh }}>
-      {children}
+    <>
       {copilot && <StartInCopilot task={copilot} onClose={() => setCopilot(null)} />}
       {key && (
         <div className="fixed inset-0 z-40 flex justify-end" role="dialog" aria-modal="true">
-          <div className="absolute inset-0 bg-slate-900/30" onClick={() => setKey(null)} />
+          <div className="absolute inset-0 bg-slate-900/30" onClick={close} />
           <div className="relative flex h-full w-full max-w-2xl flex-col overflow-hidden bg-white shadow-xl dark:bg-slate-800">
             <div className="flex items-start justify-between gap-4 border-b border-slate-200 px-6 py-4 dark:border-slate-700">
               <div className="min-w-0">
@@ -146,10 +150,10 @@ export function DrawerProvider({ children }: { children: ReactNode }) {
                       {t.place && ` · ${t.place}`}
                     </>
                   ) : (
-                    "Loading…"
+                    loading ? "Loading…" : "Conversation"
                   )}
                 </div>
-                <h2 className="mt-1 text-lg font-bold leading-snug">{t?.title || "(no subject)"}</h2>
+                {t && <h2 className="mt-1 text-lg font-bold leading-snug">{t.title || "(no subject)"}</h2>}
               </div>
               <button
                 type="button"
@@ -166,11 +170,12 @@ export function DrawerProvider({ children }: { children: ReactNode }) {
               >
                 Personal
               </button>
-              <AskAboutButton threadKey={key} onDone={() => setKey(null)} />
-              <button onClick={() => setKey(null)} className="btn-secondary px-3 py-1" aria-label="Close" title="Close (Esc)">
+              <AskAboutButton threadKey={key} onDone={close} onError={setActionError} />
+              <button onClick={close} className="btn-secondary px-3 py-1" aria-label="Close" title="Close (Esc)">
                 ✕
               </button>
             </div>
+            {(actionError || error) && <p role="alert" className="px-6 py-4 text-sm text-red-600 dark:text-red-400">{actionError || error}</p>}
             {t && (
               <div className="flex-1 space-y-5 overflow-y-auto px-6 py-5">
                 <div className="flex flex-wrap items-center gap-2">
@@ -259,7 +264,7 @@ export function DrawerProvider({ children }: { children: ReactNode }) {
                     thread={t.key}
                     onClose={() => {
                       setScheduling(false);
-                      load(t.key);
+                      reload();
                     }}
                   />
                 )}
@@ -355,6 +360,6 @@ export function DrawerProvider({ children }: { children: ReactNode }) {
           </div>
         </div>
       )}
-    </Ctx.Provider>
+    </>
   );
 }

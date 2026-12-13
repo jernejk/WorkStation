@@ -2,6 +2,28 @@
 
 Key changes in each version, newest first. Shown on WorkStation's **About** page and shared as a PDF beside the installer.
 
+## 0.9.5 – 14 December 2026
+
+### Everyday use
+
+- **Needs you on Today**: see what you're asked to do and when it's due without opening the conversation.
+
+  If a conversation has two things due, the earlier one shows with its own date. On a narrow window the request wraps onto another line.
+
+- **Faster start**: Today loads less code when WorkStation opens, because pages such as Ask load when you first open them.
+
+  If a page can't load after an update, **Reload WorkStation** tries again.
+
+### Fixes
+
+- **Start in Copilot keeps its links**: the prompt you copy includes the links it lists, and you can copy it by hand if the clipboard doesn't work.
+
+- **Email drafts keep up with your changes**: switching between Reply and Reply all asks you to write the reply again, and you can save your edits as a new Outlook draft.
+
+- **Fetching older mail and chats**: if saving a week of mail or a Teams chat fails, WorkStation tries that same week again instead of leaving a gap.
+
+- **Switching meetings and conversations**: when you switch quickly, a slow answer can no longer replace the brief or conversation you're reading.
+
 ## 0.9.4 – 11 December 2026
 
 ### Everyday use

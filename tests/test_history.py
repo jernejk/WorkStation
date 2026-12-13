@@ -177,6 +177,41 @@ def test_errors_back_off_then_give_up(fake, monkeypatch):
     assert st["status"] == "error" and st["last_error"] == "mail: proxy down"
 
 
+@pytest.mark.parametrize("item_id, fail_at", [
+    ("mail:m-40", "scan_crimes"),
+    ("chat:c-recent:r1", "scan_crimes"),
+    ("mail:m-40", "set_state"),  # saving progress must be part of the same transaction
+])
+def test_backfill_retries_items_rolled_back_after_fetch(fake, monkeypatch, item_id, fail_at):
+    with SessionLocal() as s:
+        history.request(s, 60)
+        s.commit()
+
+    original = getattr(history, fail_at)
+
+    def fail_after_flush(s, *args):
+        if s.get(Item, item_id) is not None:
+            raise RuntimeError("interrupted while processing history")
+        return original(s, *args)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(history, fail_at, fail_after_flush)
+        st = history.run_slice()
+    assert st["status"] == "running" and st["consecutive_errors"] == 1
+    if item_id.startswith("chat:"):
+        assert st["chat_failures"] == {"c-recent": 1}
+    with SessionLocal() as s:
+        assert s.get(Item, item_id) is None
+
+    st = history.run_slice()
+    assert st["status"] == "done"
+    with SessionLocal() as s:
+        assert s.get(Item, item_id) is not None
+    assert st["stats"]["mail_stored"] == 2
+    assert st["stats"]["chats_fetched"] == 2
+    assert st["stats"]["proxy_calls"] == fake.calls - 1
+
+
 def test_new_request_continues_from_previous_mail_floor(fake, monkeypatch):
     with SessionLocal() as s:
         history.request(s, 30)

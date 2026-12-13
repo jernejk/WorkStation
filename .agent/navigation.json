@@ -5,14 +5,14 @@
     "description": "WorkStation is a personal work assistant for Microsoft 365 that runs on your own Windows PC. It brings your email,",
     "default_branch": "main",
     "languages": {
-      "Python": 152,
-      "TypeScript": 84,
+      "Python": 161,
+      "TypeScript": 88,
       "PowerShell": 9,
       "JavaScript": 8
     },
     "topics": [],
     "licence": "MIT License",
-    "file_count": 381
+    "file_count": 400
   },
   "start_here": {
     "readme": "README.md",
@@ -69,17 +69,22 @@
     {
       "path": "CHANGELOG.md",
       "title": "WorkStation changelog",
-      "lines": 355,
+      "lines": 371,
       "headings": [
         {
           "level": 2,
-          "text": "Next version",
-          "anchor": "next-version"
+          "text": "0.9.4 – 11 December 2026",
+          "anchor": "094--11-december-2026"
         },
         {
           "level": 3,
           "text": "Everyday use",
           "anchor": "everyday-use"
+        },
+        {
+          "level": 3,
+          "text": "Fixes",
+          "anchor": "fixes"
         },
         {
           "level": 2,
@@ -355,7 +360,7 @@
     {
       "path": "PRIVACY.md",
       "title": "Privacy",
-      "lines": 105,
+      "lines": 111,
       "headings": [
         {
           "level": 2,
@@ -392,7 +397,7 @@
     {
       "path": "README.md",
       "title": "Readme",
-      "lines": 346,
+      "lines": 364,
       "headings": [
         {
           "level": 2,
@@ -439,7 +444,7 @@
     {
       "path": "ROADMAP.md",
       "title": "WorkStation roadmap",
-      "lines": 167,
+      "lines": 173,
       "headings": [
         {
           "level": 2,
@@ -742,7 +747,7 @@
     {
       "path": "docs/how-it-works.md",
       "title": "How WorkStation works",
-      "lines": 234,
+      "lines": 254,
       "headings": [
         {
           "level": 2,
@@ -784,7 +789,7 @@
     {
       "path": "docs/install.md",
       "title": "Installing WorkStation",
-      "lines": 277,
+      "lines": 278,
       "headings": [
         {
           "level": 2,
@@ -958,6 +963,28 @@
           "level": 3,
           "text": "Choose how often WorkStation refreshes",
           "anchor": "choose-how-often-workstation-refreshes"
+        }
+      ]
+    },
+    {
+      "path": "docs/releases/0.9.4.md",
+      "title": "0.9.4",
+      "lines": 17,
+      "headings": [
+        {
+          "level": 3,
+          "text": "Schedule a conversation for later",
+          "anchor": "schedule-a-conversation-for-later"
+        },
+        {
+          "level": 3,
+          "text": "Told when collection stops working",
+          "anchor": "told-when-collection-stops-working"
+        },
+        {
+          "level": 3,
+          "text": "Tidier clients and topics in Settings",
+          "anchor": "tidier-clients-and-topics-in-settings"
         }
       ]
     },
@@ -1219,8 +1246,13 @@
     {
       "path": "saw/data/whats_new.md",
       "title": "What's new: the highlights WorkStation shows after an update",
-      "lines": 128,
+      "lines": 136,
       "headings": [
+        {
+          "level": 2,
+          "text": "0.9.4",
+          "anchor": "094"
+        },
         {
           "level": 2,
           "text": "0.9.3",
@@ -1361,6 +1393,7 @@
       "api/knowledge.py",
       "api/main.py",
       "api/model.py",
+      "api/schedule.py",
       "api/setup.py",
       "api/topic_exclusions.py",
       "frontend/src/api/askTypes.ts",
@@ -1832,7 +1865,7 @@
             "kind": "function",
             "name": "thread_out",
             "parent": "",
-            "signature": "thread_out(t: Thread, names: dict[int, str], aside: dict | None = None) -> dict"
+            "signature": "thread_out(t: Thread, names: dict[int, str], aside: dict | None = None, scheduled=None) -> dict"
           },
           {
             "kind": "function",
@@ -2375,6 +2408,24 @@
             "signature": "@app.get(\"/api/config/rematch\") -> rematch_status()"
           },
           {
+            "kind": "class",
+            "name": "ActiveIn",
+            "parent": "",
+            "signature": "class ActiveIn(BaseModel)"
+          },
+          {
+            "kind": "route",
+            "name": "set_projects_active",
+            "parent": "",
+            "signature": "@app.post(\"/api/config/projects/active\") -> set_projects_active(body: ActiveIn, s: Session = Depends(db))"
+          },
+          {
+            "kind": "route",
+            "name": "set_clients_active",
+            "parent": "",
+            "signature": "@app.post(\"/api/config/clients/active\") -> set_clients_active(body: ActiveIn, s: Session = Depends(db))"
+          },
+          {
             "kind": "route",
             "name": "list_clients",
             "parent": "",
@@ -2516,6 +2567,89 @@
             "name": "model_test",
             "parent": "",
             "signature": "@router.post(\"/test\") -> model_test(body: ModelIn)"
+          }
+        ]
+      },
+      {
+        "path": "api/schedule.py",
+        "symbols": [
+          {
+            "kind": "function",
+            "name": "db",
+            "parent": "",
+            "signature": "db()"
+          },
+          {
+            "kind": "route",
+            "name": "lists",
+            "parent": "",
+            "signature": "@router.get(\"\") -> lists(s: Session = Depends(db))"
+          },
+          {
+            "kind": "route",
+            "name": "options",
+            "parent": "",
+            "signature": "@router.get(\"/options\") -> options(thread: str, followup: int | None = None, s: Session = Depends(db))"
+          },
+          {
+            "kind": "class",
+            "name": "RemindIn",
+            "parent": "",
+            "signature": "class RemindIn(BaseModel)"
+          },
+          {
+            "kind": "route",
+            "name": "remind",
+            "parent": "",
+            "signature": "@router.put(\"/remind\") -> remind(body: RemindIn, s: Session = Depends(db))"
+          },
+          {
+            "kind": "class",
+            "name": "LaterIn",
+            "parent": "",
+            "signature": "class LaterIn(BaseModel)"
+          },
+          {
+            "kind": "route",
+            "name": "later",
+            "parent": "",
+            "signature": "@router.post(\"/{item_id}/later\") -> later(item_id: int, body: LaterIn, s: Session = Depends(db))"
+          },
+          {
+            "kind": "route",
+            "name": "done",
+            "parent": "",
+            "signature": "@router.post(\"/{item_id}/done\") -> done(item_id: int, s: Session = Depends(db))"
+          },
+          {
+            "kind": "route",
+            "name": "cancel",
+            "parent": "",
+            "signature": "@router.post(\"/{item_id}/cancel\") -> cancel(item_id: int, s: Session = Depends(db))"
+          },
+          {
+            "kind": "class",
+            "name": "BlockIn",
+            "parent": "",
+            "signature": "class BlockIn(BaseModel)"
+          },
+          {
+            "kind": "route",
+            "name": "block",
+            "parent": "",
+            "signature": "@router.post(\"/block\") -> block(body: BlockIn, s: Session = Depends(db))"
+          },
+          {
+            "kind": "route",
+            "name": "undo",
+            "parent": "",
+            "signature": "@router.post(\"/{item_id}/undo\") -> undo(item_id: int, s: Session = Depends(db))"
+          },
+          {
+            "kind": "route",
+            "name": "delete",
+            "parent": "",
+            "signature": "@router.post(\"/{item_id}/delete\") -> delete(item_id: int, s: Session = Depends(db))"
           }
         ]
       },
@@ -2787,7 +2921,7 @@
             "kind": "const",
             "name": "BOT",
             "parent": "",
-            "signature": "BOT = re.compile(r\"\\[bot\\]|^Copilot <|<noreply@github\\.com>\", re.I)"
+            "signature": "BOT = re.compile(r\"\\[bot\\]|^Copilot <|<noreply@github\\.com>|<noreply@anthropic\\.com>\", re.I)  # bots and AI assistants"
           },
           {
             "kind": "const",
@@ -3122,6 +3256,24 @@
             "name": "auto_update",
             "parent": "",
             "signature": "auto_update(starting: bool = False) -> bool"
+          },
+          {
+            "kind": "function",
+            "name": "collection_watch",
+            "parent": "",
+            "signature": "collection_watch(icon, stop: threading.Event) -> None"
+          },
+          {
+            "kind": "const",
+            "name": "REMINDER_TICK",
+            "parent": "",
+            "signature": "REMINDER_TICK = 60  # seconds"
+          },
+          {
+            "kind": "function",
+            "name": "reminders",
+            "parent": "",
+            "signature": "reminders(icon, stop: threading.Event) -> None"
           },
           {
             "kind": "function",
@@ -4060,6 +4212,12 @@
           },
           {
             "kind": "interface",
+            "name": "CollectionHealth",
+            "parent": "",
+            "signature": "export interface CollectionHealth"
+          },
+          {
+            "kind": "interface",
             "name": "ProjectConfig",
             "parent": "",
             "signature": "export interface ProjectConfig"
@@ -4267,6 +4425,72 @@
             "name": "AzureUsage",
             "parent": "",
             "signature": "export interface AzureUsage extends CreditPace"
+          },
+          {
+            "kind": "interface",
+            "name": "ScheduledItem",
+            "parent": "",
+            "signature": "export interface ScheduledItem"
+          },
+          {
+            "kind": "interface",
+            "name": "ScheduledPill",
+            "parent": "",
+            "signature": "export interface ScheduledPill"
+          },
+          {
+            "kind": "interface",
+            "name": "SchedulePerson",
+            "parent": "",
+            "signature": "export interface SchedulePerson"
+          },
+          {
+            "kind": "interface",
+            "name": "ScheduleSuggestion",
+            "parent": "",
+            "signature": "export interface ScheduleSuggestion"
+          },
+          {
+            "kind": "interface",
+            "name": "ScheduleOptions",
+            "parent": "",
+            "signature": "export interface ScheduleOptions"
+          },
+          {
+            "kind": "type",
+            "name": "PersonAvailability",
+            "parent": "",
+            "signature": "export type PersonAvailability = \"free\" | \"tentative\" | \"busy\" | \"away\" | \"outside_hours\" | \"unknown\";"
+          },
+          {
+            "kind": "interface",
+            "name": "ScheduleSlot",
+            "parent": "",
+            "signature": "export interface ScheduleSlot"
+          },
+          {
+            "kind": "interface",
+            "name": "ScheduleSlots",
+            "parent": "",
+            "signature": "export interface ScheduleSlots"
+          },
+          {
+            "kind": "interface",
+            "name": "BlockBooked",
+            "parent": "",
+            "signature": "export interface BlockBooked"
+          },
+          {
+            "kind": "interface",
+            "name": "ScheduleLists",
+            "parent": "",
+            "signature": "export interface ScheduleLists"
+          },
+          {
+            "kind": "interface",
+            "name": "ScheduleSettings",
+            "parent": "",
+            "signature": "export interface ScheduleSettings"
           }
         ]
       },
@@ -4382,6 +4606,17 @@
             "name": "onAll",
             "parent": "",
             "signature": "const onAll = (e: Event) =>"
+          }
+        ]
+      },
+      {
+        "path": "frontend/src/components/CollectionWarning.tsx",
+        "symbols": [
+          {
+            "kind": "const",
+            "name": "check",
+            "parent": "",
+            "signature": "const check = async () =>"
           }
         ]
       },
@@ -5066,6 +5301,130 @@
         ]
       },
       {
+        "path": "frontend/src/components/Schedule.tsx",
+        "symbols": [
+          {
+            "kind": "type",
+            "name": "ScheduleMode",
+            "parent": "",
+            "signature": "export type ScheduleMode = \"remind\" | \"block\";"
+          },
+          {
+            "kind": "const",
+            "name": "holdFocus",
+            "parent": "",
+            "signature": "const holdFocus = ()"
+          },
+          {
+            "kind": "const",
+            "name": "zoneCity",
+            "parent": "",
+            "signature": "const zoneCity = (tz: string)"
+          },
+          {
+            "kind": "const",
+            "name": "chip",
+            "parent": "",
+            "signature": "const chip = (on: boolean)"
+          },
+          {
+            "kind": "const",
+            "name": "choiceClass",
+            "parent": "",
+            "signature": "const choiceClass = (on: boolean)"
+          },
+          {
+            "kind": "function",
+            "name": "ScheduledChip",
+            "parent": "",
+            "signature": "export function ScheduledChip("
+          },
+          {
+            "kind": "const",
+            "name": "esc",
+            "parent": "",
+            "signature": "const esc = (e: KeyboardEvent) =>"
+          },
+          {
+            "kind": "function",
+            "name": "keys",
+            "parent": "",
+            "signature": "function keys(e: ReactKeyboardEvent<HTMLDivElement>)"
+          },
+          {
+            "kind": "function",
+            "name": "save",
+            "parent": "",
+            "signature": "async function save()"
+          },
+          {
+            "kind": "function",
+            "name": "cancel",
+            "parent": "",
+            "signature": "async function cancel()"
+          },
+          {
+            "kind": "const",
+            "name": "person",
+            "parent": "",
+            "signature": "const person = (email: string)"
+          },
+          {
+            "kind": "function",
+            "name": "book",
+            "parent": "",
+            "signature": "async function book()"
+          },
+          {
+            "kind": "function",
+            "name": "copy",
+            "parent": "",
+            "signature": "async function copy()"
+          }
+        ]
+      },
+      {
+        "path": "frontend/src/components/ScheduledLists.tsx",
+        "symbols": [
+          {
+            "kind": "function",
+            "name": "useScheduleLists",
+            "parent": "",
+            "signature": "export function useScheduleLists()"
+          },
+          {
+            "kind": "const",
+            "name": "what",
+            "parent": "",
+            "signature": "const what = (r: ScheduledItem)"
+          },
+          {
+            "kind": "function",
+            "name": "focusList",
+            "parent": "",
+            "signature": "function focusList(id: \"due-now-h\" | \"scheduled-h\", last = false): void"
+          },
+          {
+            "kind": "function",
+            "name": "useRun",
+            "parent": "",
+            "signature": "function useRun()"
+          },
+          {
+            "kind": "function",
+            "name": "run",
+            "parent": "",
+            "signature": "async function run(r: ScheduledItem, path: string, said: (out: ScheduledItem) => string, body?: unknown, last = false)"
+          },
+          {
+            "kind": "function",
+            "name": "remove",
+            "parent": "",
+            "signature": "async function remove(r: ScheduledItem)"
+          }
+        ]
+      },
+      {
         "path": "frontend/src/components/SelectAll.tsx",
         "symbols": [
           {
@@ -5639,6 +5998,107 @@
         ]
       },
       {
+        "path": "frontend/src/lib/schedule.ts",
+        "symbols": [
+          {
+            "kind": "function",
+            "name": "minutesLabel",
+            "parent": "",
+            "signature": "export function minutesLabel(m: number, rough = true): string"
+          },
+          {
+            "kind": "function",
+            "name": "lengthLabel",
+            "parent": "",
+            "signature": "export function lengthLabel(m: number): string"
+          },
+          {
+            "kind": "function",
+            "name": "slotRange",
+            "parent": "",
+            "signature": "export function slotRange(start: string, end: string | null): string"
+          },
+          {
+            "kind": "function",
+            "name": "shortWhen",
+            "parent": "",
+            "signature": "export function shortWhen(iso: string): string"
+          },
+          {
+            "kind": "function",
+            "name": "reasonText",
+            "parent": "",
+            "signature": "export function reasonText(r: ScheduleSlot[\"reason\"]): string"
+          },
+          {
+            "kind": "function",
+            "name": "availabilityText",
+            "parent": "",
+            "signature": "export function availabilityText(name: string, s: PersonAvailability): string"
+          },
+          {
+            "kind": "function",
+            "name": "pillText",
+            "parent": "",
+            "signature": "export function pillText(s: ScheduledPill): string"
+          },
+          {
+            "kind": "function",
+            "name": "zonedParts",
+            "parent": "",
+            "signature": "export function zonedParts(iso: string | Date, tz: string)"
+          },
+          {
+            "kind": "const",
+            "name": "pad",
+            "parent": "",
+            "signature": "const pad = (n: number)"
+          },
+          {
+            "kind": "function",
+            "name": "offsetAt",
+            "parent": "",
+            "signature": "function offsetAt(ms: number, tz: string): number"
+          },
+          {
+            "kind": "function",
+            "name": "zonedIso",
+            "parent": "",
+            "signature": "export function zonedIso(date: string, hhmm: string, tz: string): string"
+          },
+          {
+            "kind": "const",
+            "name": "shows",
+            "parent": "",
+            "signature": "const shows = (t: number) =>"
+          },
+          {
+            "kind": "function",
+            "name": "shiftedTime",
+            "parent": "",
+            "signature": "export function shiftedTime(date: string, hhmm: string, tz: string): string | null"
+          },
+          {
+            "kind": "function",
+            "name": "zoneName",
+            "parent": "",
+            "signature": "export function zoneName(tz: string, at: Date = new Date()): string"
+          },
+          {
+            "kind": "function",
+            "name": "weekendName",
+            "parent": "",
+            "signature": "export function weekendName(date: string): string | null"
+          },
+          {
+            "kind": "function",
+            "name": "dayLabel",
+            "parent": "",
+            "signature": "export function dayLabel(date: string): string"
+          }
+        ]
+      },
+      {
         "path": "frontend/src/lib/topics.tsx",
         "symbols": [
           {
@@ -5945,18 +6405,6 @@
             "name": "undo",
             "parent": "",
             "signature": "async function undo(r: TidiedRef)"
-          },
-          {
-            "kind": "const",
-            "name": "onKey",
-            "parent": "",
-            "signature": "const onKey = (e: KeyboardEvent<HTMLLIElement>) =>"
-          },
-          {
-            "kind": "const",
-            "name": "item",
-            "parent": "",
-            "signature": "const item = (state: ItemState) => () =>"
           },
           {
             "kind": "const",
@@ -6285,6 +6733,12 @@
             "signature": "const remove = () =>"
           },
           {
+            "kind": "const",
+            "name": "start",
+            "parent": "",
+            "signature": "const start = () =>"
+          },
+          {
             "kind": "function",
             "name": "add",
             "parent": "",
@@ -6528,7 +6982,7 @@
             "kind": "const",
             "name": "APP_VERSION",
             "parent": "",
-            "signature": "APP_VERSION = \"0.9.3\""
+            "signature": "APP_VERSION = \"0.9.4\""
           }
         ]
       },
@@ -6604,7 +7058,13 @@
             "kind": "const",
             "name": "ANALYSIS_VERSION",
             "parent": "",
-            "signature": "ANALYSIS_VERSION = 2"
+            "signature": "ANALYSIS_VERSION = 3"
+          },
+          {
+            "kind": "const",
+            "name": "MINUTES",
+            "parent": "",
+            "signature": "MINUTES = (15, 30, 45, 60, 90, 120)  # the buckets a time estimate can take"
           },
           {
             "kind": "const",
@@ -6623,6 +7083,12 @@
             "name": "analyse_threads",
             "parent": "",
             "signature": "analyse_threads(s: Session, me: Me, now: datetime | None = None) -> dict"
+          },
+          {
+            "kind": "const",
+            "name": "TRANSCRIPT_ITEMS",
+            "parent": "",
+            "signature": "TRANSCRIPT_ITEMS = 25"
           },
           {
             "kind": "function",
@@ -6661,9 +7127,21 @@
           },
           {
             "kind": "const",
+            "name": "SCHEDULE_SWITCHES",
+            "parent": "",
+            "signature": "SCHEDULE_SWITCHES = (\"schedule_suggested_dates\", \"schedule_time_estimates\", \"schedule_reminder_notifications\","
+          },
+          {
+            "kind": "const",
+            "name": "SCHEDULE",
+            "parent": "",
+            "signature": "SCHEDULE = (*SCHEDULE_SWITCHES, \"schedule_reminder_time\", \"schedule_block_minutes\", \"schedule_block_horizon_days\")"
+          },
+          {
+            "kind": "const",
             "name": "FIELDS",
             "parent": "",
-            "signature": "FIELDS = (*SECRETS, \"browser_profiles\", *HOURS, \"english\", \"auto_update\", \"done_check\", \"email_drafts\", \"teams_post\", \"telemetry\", \"collect_interval_minutes\")"
+            "signature": "FIELDS = (*SECRETS, \"browser_profiles\", *HOURS, \"english\", \"auto_update\", \"done_check\", \"email_drafts\", \"teams_post\", \"telemetry\", \"collect_interval_minutes\"..."
           },
           {
             "kind": "const",
@@ -6688,6 +7166,18 @@
             "name": "COLLECT_INTERVALS",
             "parent": "",
             "signature": "COLLECT_INTERVALS = (15, 30, 60, 120, 240)"
+          },
+          {
+            "kind": "const",
+            "name": "BLOCK_MINUTES",
+            "parent": "",
+            "signature": "BLOCK_MINUTES = (15, 30, 45, 60, 90, 120)  # saw/schedule.py LENGTHS"
+          },
+          {
+            "kind": "const",
+            "name": "HORIZONS",
+            "parent": "",
+            "signature": "HORIZONS = (3, 5, 7, 10, 14)  # days ahead to look for a slot"
           },
           {
             "kind": "function",
@@ -7025,6 +7515,65 @@
         ]
       },
       {
+        "path": "saw/availability.py",
+        "symbols": [
+          {
+            "kind": "const",
+            "name": "INTERVAL",
+            "parent": "",
+            "signature": "INTERVAL = 15  # minutes per digit of the availability view"
+          },
+          {
+            "kind": "const",
+            "name": "CACHE_FOR",
+            "parent": "",
+            "signature": "CACHE_FOR = timedelta(minutes=2)"
+          },
+          {
+            "kind": "const",
+            "name": "VIEW",
+            "parent": "",
+            "signature": "VIEW = {\"0\": FREE, \"1\": TENTATIVE, \"2\": BUSY, \"3\": AWAY, \"4\": FREE}  # 4: working elsewhere, still free"
+          },
+          {
+            "kind": "const",
+            "name": "WEEKDAYS",
+            "parent": "",
+            "signature": "WEEKDAYS = (\"monday\", \"tuesday\", \"wednesday\", \"thursday\", \"friday\", \"saturday\", \"sunday\")"
+          },
+          {
+            "kind": "class",
+            "name": "Availability",
+            "parent": "",
+            "signature": "class Availability"
+          },
+          {
+            "kind": "function",
+            "name": "status",
+            "parent": "Availability",
+            "signature": "status(self, a: datetime, b: datetime) -> str"
+          },
+          {
+            "kind": "function",
+            "name": "parse",
+            "parent": "",
+            "signature": "parse(res, emails: list[str], start: datetime) -> dict[str, Availability]"
+          },
+          {
+            "kind": "function",
+            "name": "read",
+            "parent": "",
+            "signature": "read(client, emails: list[str], start: datetime, end: datetime, now: datetime | None = None) -> dict[str, Availability]"
+          },
+          {
+            "kind": "function",
+            "name": "clear",
+            "parent": "",
+            "signature": "clear() -> None"
+          }
+        ]
+      },
+      {
         "path": "saw/azure_usage.py",
         "symbols": [
           {
@@ -7265,15 +7814,45 @@
           },
           {
             "kind": "const",
+            "name": "SELECT_TX",
+            "parent": "",
+            "signature": "SELECT_TX = SELECT + \",transactionId\""
+          },
+          {
+            "kind": "const",
             "name": "HISTORY_STEP",
             "parent": "",
             "signature": "HISTORY_STEP = timedelta(days=21)"
           },
           {
             "kind": "const",
+            "name": "WINDOW_KEY",
+            "parent": "",
+            "signature": "WINDOW_KEY = \"calendar.window\"  # the rolling window last read: {\"at\", \"start\", \"end\"}"
+          },
+          {
+            "kind": "const",
+            "name": "MISSING_KEY",
+            "parent": "",
+            "signature": "MISSING_KEY = \"calendar.missing\"  # events a read in parts didn't find: {id: when first missed}"
+          },
+          {
+            "kind": "const",
             "name": "HISTORY_STEPS_PER_RUN",
             "parent": "",
             "signature": "HISTORY_STEPS_PER_RUN = 3"
+          },
+          {
+            "kind": "const",
+            "name": "SPLIT_MIN",
+            "parent": "",
+            "signature": "SPLIT_MIN = timedelta(hours=6)  # a paged answer is read again in halves no shorter than this"
+          },
+          {
+            "kind": "const",
+            "name": "MAX_READS",
+            "parent": "",
+            "signature": "MAX_READS = 32  # calendar reads for one window in one run"
           },
           {
             "kind": "function",
@@ -7667,6 +8246,71 @@
             "name": "device_timezone",
             "parent": "",
             "signature": "device_timezone() -> str"
+          }
+        ]
+      },
+      {
+        "path": "saw/connection_health.py",
+        "symbols": [
+          {
+            "kind": "const",
+            "name": "SIGNIN",
+            "parent": "",
+            "signature": "SIGNIN = re.compile(r\"\\b401\\b|failed to refresh access token|unauthori[sz]ed|invalidauthenticationtoken|\\bAADSTS\\d+\", re.I)"
+          },
+          {
+            "kind": "const",
+            "name": "SIGNIN_AFTER",
+            "parent": "",
+            "signature": "SIGNIN_AFTER = 2  # failed runs in a row"
+          },
+          {
+            "kind": "const",
+            "name": "FAILING_AFTER",
+            "parent": "",
+            "signature": "FAILING_AFTER = 3"
+          },
+          {
+            "kind": "const",
+            "name": "FAILING_FOR",
+            "parent": "",
+            "signature": "FAILING_FOR = timedelta(hours=1)"
+          },
+          {
+            "kind": "const",
+            "name": "TARGET",
+            "parent": "",
+            "signature": "TARGET = \"setup.target\""
+          },
+          {
+            "kind": "const",
+            "name": "PORTAL",
+            "parent": "",
+            "signature": "PORTAL = \"https://portal.azure.com/#browse/Microsoft.Web%2Fconnections\""
+          },
+          {
+            "kind": "function",
+            "name": "portal",
+            "parent": "",
+            "signature": "portal(s: Session) -> str"
+          },
+          {
+            "kind": "function",
+            "name": "short",
+            "parent": "",
+            "signature": "short(error: str | None) -> str"
+          },
+          {
+            "kind": "function",
+            "name": "health",
+            "parent": "",
+            "signature": "health(s: Session, now: datetime | None = None) -> dict | None"
+          },
+          {
+            "kind": "function",
+            "name": "notification",
+            "parent": "",
+            "signature": "notification(h: dict) -> tuple[str, str]"
           }
         ]
       },
@@ -9652,10 +10296,22 @@
             "signature": "REST = {\"planner\", \"todo\", \"engage\", \"onenote\", \"users\"}"
           },
           {
+            "kind": "const",
+            "name": "TOOLS_FOR",
+            "parent": "",
+            "signature": "TOOLS_FOR = 3600  # seconds a tool list is kept"
+          },
+          {
             "kind": "class",
             "name": "McpError",
             "parent": "",
             "signature": "class McpError(RuntimeError)"
+          },
+          {
+            "kind": "class",
+            "name": "McpToolError",
+            "parent": "",
+            "signature": "class McpToolError(McpError)"
           },
           {
             "kind": "function",
@@ -9704,6 +10360,48 @@
             "name": "unpost_chat",
             "parent": "McpClient",
             "signature": "unpost_chat(self, chat_id: str, message_id: str)"
+          },
+          {
+            "kind": "function",
+            "name": "tools",
+            "parent": "McpClient",
+            "signature": "tools(self, server: str) -> dict[str, dict]"
+          },
+          {
+            "kind": "function",
+            "name": "find_tool",
+            "parent": "McpClient",
+            "signature": "find_tool(self, server: str, name: str) -> dict"
+          },
+          {
+            "kind": "function",
+            "name": "free_busy",
+            "parent": "McpClient",
+            "signature": "free_busy(self, emails: list[str], start: str, end: str, interval: int = 15)"
+          },
+          {
+            "kind": "function",
+            "name": "get_event",
+            "parent": "McpClient",
+            "signature": "get_event(self, event_id: str)"
+          },
+          {
+            "kind": "function",
+            "name": "block_event",
+            "parent": "McpClient",
+            "signature": "block_event(self, subject: str, start: str, end: str, body_html: str = \"\", transaction_id: str | None = None)"
+          },
+          {
+            "kind": "function",
+            "name": "block_dedupes",
+            "parent": "McpClient",
+            "signature": "block_dedupes(self) -> bool"
+          },
+          {
+            "kind": "function",
+            "name": "unblock_event",
+            "parent": "McpClient",
+            "signature": "unblock_event(self, event_id: str)"
           },
           {
             "kind": "function",
@@ -10205,6 +10903,18 @@
             "signature": "site_kind(domain: str) -> str"
           },
           {
+            "kind": "const",
+            "name": "FOCUS_BLOCK",
+            "parent": "",
+            "signature": "FOCUS_BLOCK = re.compile(r\"^focus(?: time\\b|:)\", re.I)"
+          },
+          {
+            "kind": "function",
+            "name": "is_focus_block",
+            "parent": "",
+            "signature": "is_focus_block(e: Event, me: str) -> bool"
+          },
+          {
             "kind": "function",
             "name": "is_meeting",
             "parent": "",
@@ -10545,6 +11255,340 @@
             "name": "match",
             "parent": "",
             "signature": "match(topics, clients, text: str, emails: list[str]) -> Match"
+          }
+        ]
+      },
+      {
+        "path": "saw/schedule.py",
+        "symbols": [
+          {
+            "kind": "const",
+            "name": "KINDS",
+            "parent": "",
+            "signature": "KINDS = (\"remind\", \"block\")"
+          },
+          {
+            "kind": "const",
+            "name": "SOURCES",
+            "parent": "",
+            "signature": "SOURCES = (\"suggested\", \"preset\", \"manual\")"
+          },
+          {
+            "kind": "const",
+            "name": "LENGTHS",
+            "parent": "",
+            "signature": "LENGTHS = (15, 30, 45, 60, 90, 120)  # minutes a block can be"
+          },
+          {
+            "kind": "const",
+            "name": "UNDO_WINDOW",
+            "parent": "",
+            "signature": "UNDO_WINDOW = timedelta(minutes=10)"
+          },
+          {
+            "kind": "const",
+            "name": "LEAD",
+            "parent": "",
+            "signature": "LEAD = timedelta(minutes=30)  # a slot starts at least this far ahead"
+          },
+          {
+            "kind": "const",
+            "name": "STEP",
+            "parent": "",
+            "signature": "STEP = timedelta(minutes=15)  # slots start on the quarter hour"
+          },
+          {
+            "kind": "const",
+            "name": "PER_DAY",
+            "parent": "",
+            "signature": "PER_DAY = 2  # slots offered from one day, so the three spread out"
+          },
+          {
+            "kind": "const",
+            "name": "NEAR",
+            "parent": "",
+            "signature": "NEAR = timedelta(minutes=30)  # a meeting this close to a slot is its reason (\"before your 11:00\")"
+          },
+          {
+            "kind": "const",
+            "name": "MAX_PEOPLE",
+            "parent": "",
+            "signature": "MAX_PEOPLE = 3  # colleagues whose availability is shown at once"
+          },
+          {
+            "kind": "const",
+            "name": "BLOCK_TITLE",
+            "parent": "",
+            "signature": "BLOCK_TITLE = \"Focus time\""
+          },
+          {
+            "kind": "const",
+            "name": "TITLE_MAX",
+            "parent": "",
+            "signature": "TITLE_MAX = 60"
+          },
+          {
+            "kind": "const",
+            "name": "UNSUPPORTED_KEY",
+            "parent": "",
+            "signature": "UNSUPPORTED_KEY = \"schedule.block_unsupported\"  # the connector refused a block with no one invited"
+          },
+          {
+            "kind": "const",
+            "name": "LOCK",
+            "parent": "",
+            "signature": "LOCK = threading.Lock()"
+          },
+          {
+            "kind": "class",
+            "name": "ScheduleError",
+            "parent": "",
+            "signature": "class ScheduleError(Exception)"
+          },
+          {
+            "kind": "class",
+            "name": "ScheduledItem",
+            "parent": "",
+            "signature": "class ScheduledItem(Base)"
+          },
+          {
+            "kind": "function",
+            "name": "zone",
+            "parent": "",
+            "signature": "zone() -> ZoneInfo"
+          },
+          {
+            "kind": "function",
+            "name": "reminder_time",
+            "parent": "",
+            "signature": "reminder_time() -> time"
+          },
+          {
+            "kind": "function",
+            "name": "at",
+            "parent": "",
+            "signature": "at(day: date, tz: ZoneInfo | None = None) -> datetime"
+          },
+          {
+            "kind": "function",
+            "name": "presets",
+            "parent": "",
+            "signature": "presets(now: datetime) -> list[dict]"
+          },
+          {
+            "kind": "function",
+            "name": "later_options",
+            "parent": "",
+            "signature": "later_options(now: datetime) -> list[dict]"
+          },
+          {
+            "kind": "function",
+            "name": "item_out",
+            "parent": "",
+            "signature": "item_out(r: ScheduledItem, now: datetime, booked_at: datetime | None = None) -> dict"
+          },
+          {
+            "kind": "function",
+            "name": "get",
+            "parent": "",
+            "signature": "get(s: Session, item_id: int) -> ScheduledItem"
+          },
+          {
+            "kind": "function",
+            "name": "due_now",
+            "parent": "",
+            "signature": "due_now(s: Session, now: datetime) -> list[ScheduledItem]"
+          },
+          {
+            "kind": "function",
+            "name": "upcoming",
+            "parent": "",
+            "signature": "upcoming(s: Session, now: datetime, limit: int = 100) -> list[ScheduledItem]"
+          },
+          {
+            "kind": "function",
+            "name": "pending_for",
+            "parent": "",
+            "signature": "pending_for(s: Session, keys: list[str], now: datetime) -> dict[str, ScheduledItem]"
+          },
+          {
+            "kind": "function",
+            "name": "parked",
+            "parent": "",
+            "signature": "parked(s: Session, now: datetime) -> set[str]"
+          },
+          {
+            "kind": "function",
+            "name": "suggestion",
+            "parent": "",
+            "signature": "suggestion(s: Session, t: Thread, now: datetime) -> dict | None"
+          },
+          {
+            "kind": "function",
+            "name": "estimate",
+            "parent": "",
+            "signature": "estimate(s: Session, t: Thread, f: Followup | None = None) -> tuple[int, bool, bool]"
+          },
+          {
+            "kind": "function",
+            "name": "people",
+            "parent": "",
+            "signature": "people(s: Session, t: Thread, person: str | None = None) -> list[dict]"
+          },
+          {
+            "kind": "function",
+            "name": "options",
+            "parent": "",
+            "signature": "options(s: Session, thread_key: str, followup_id: int | None, now: datetime) -> dict"
+          },
+          {
+            "kind": "function",
+            "name": "finish",
+            "parent": "",
+            "signature": "finish(s: Session, r: ScheduledItem, now: datetime | None = None) -> ScheduledItem"
+          },
+          {
+            "kind": "function",
+            "name": "cancel",
+            "parent": "",
+            "signature": "cancel(s: Session, r: ScheduledItem, now: datetime | None = None) -> ScheduledItem"
+          },
+          {
+            "kind": "function",
+            "name": "later",
+            "parent": "",
+            "signature": "later(s: Session, r: ScheduledItem, until: datetime, now: datetime | None = None) -> ScheduledItem"
+          },
+          {
+            "kind": "function",
+            "name": "claim_due",
+            "parent": "",
+            "signature": "claim_due(s: Session, now: datetime | None = None) -> list[ScheduledItem]"
+          },
+          {
+            "kind": "function",
+            "name": "notification",
+            "parent": "",
+            "signature": "notification(claimed: list[ScheduledItem], now: datetime) -> tuple[str, str] | None"
+          },
+          {
+            "kind": "function",
+            "name": "window",
+            "parent": "",
+            "signature": "window(now: datetime, due_day: date | None = None) -> tuple[datetime, datetime]"
+          },
+          {
+            "kind": "function",
+            "name": "everyone",
+            "parent": "",
+            "signature": "everyone(c: dict) -> bool"
+          },
+          {
+            "kind": "function",
+            "name": "flag",
+            "parent": "",
+            "signature": "flag(value) -> bool"
+          },
+          {
+            "kind": "function",
+            "name": "unbook",
+            "parent": "",
+            "signature": "unbook(s: Session, client, r: ScheduledItem, now: datetime | None = None, undo: bool = False) -> ActionLog"
+          },
+          {
+            "kind": "function",
+            "name": "awaiting_link",
+            "parent": "",
+            "signature": "awaiting_link(s: Session) -> bool"
+          },
+          {
+            "kind": "function",
+            "name": "reconcile",
+            "parent": "",
+            "signature": "reconcile(s: Session, now: datetime | None = None, client=None) -> int"
+          },
+          {
+            "kind": "function",
+            "name": "read_since",
+            "parent": "",
+            "signature": "read_since(at: datetime | None, a: datetime, b: datetime) -> bool"
+          },
+          {
+            "kind": "function",
+            "name": "span",
+            "parent": "",
+            "signature": "span(r: ScheduledItem) -> tuple[datetime, datetime]"
+          },
+          {
+            "kind": "function",
+            "name": "collect_blocks",
+            "parent": "",
+            "signature": "collect_blocks(ctx) -> None"
+          },
+          {
+            "kind": "function",
+            "name": "block_ids",
+            "parent": "",
+            "signature": "block_ids(s: Session) -> set[str]"
+          }
+        ]
+      },
+      {
+        "path": "saw/schedule_dates.py",
+        "symbols": [
+          {
+            "kind": "const",
+            "name": "WEEKDAYS",
+            "parent": "",
+            "signature": "WEEKDAYS = (\"monday\", \"tuesday\", \"wednesday\", \"thursday\", \"friday\", \"saturday\", \"sunday\")"
+          },
+          {
+            "kind": "const",
+            "name": "SHORT_DAYS",
+            "parent": "",
+            "signature": "SHORT_DAYS = {\"tue\": 1, \"tues\": 1, \"wed\": 2, \"weds\": 2, \"thu\": 3, \"thur\": 3, \"thurs\": 3, \"fri\": 4}"
+          },
+          {
+            "kind": "const",
+            "name": "MONTHS",
+            "parent": "",
+            "signature": "MONTHS = {name: i for i, name in enumerate(calendar.month_name) if name} |"
+          },
+          {
+            "kind": "const",
+            "name": "NUMBERS",
+            "parent": "",
+            "signature": "NUMBERS = {\"a\": 1, \"an\": 1, \"one\": 1, \"two\": 2, \"three\": 3, \"four\": 4, \"five\": 5, \"six\": 6, \"seven\": 7, \"eight\": 8,"
+          },
+          {
+            "kind": "const",
+            "name": "HOLIDAYS",
+            "parent": "",
+            "signature": "HOLIDAYS = re.compile("
+          },
+          {
+            "kind": "class",
+            "name": "Cue",
+            "parent": "",
+            "signature": "class Cue"
+          },
+          {
+            "kind": "function",
+            "name": "working",
+            "parent": "",
+            "signature": "working(d: date, work_days) -> date"
+          },
+          {
+            "kind": "function",
+            "name": "first_working_day",
+            "parent": "",
+            "signature": "first_working_day(year: int, month: int, work_days) -> date"
+          },
+          {
+            "kind": "function",
+            "name": "resolve",
+            "parent": "",
+            "signature": "resolve(words: str | None, said: date, work_days=None, deadline: bool = False) -> Cue | None"
           }
         ]
       },
@@ -11931,6 +12975,12 @@
           },
           {
             "kind": "function",
+            "name": "hide",
+            "parent": "Film",
+            "signature": "hide(self) -> None"
+          },
+          {
+            "kind": "function",
             "name": "hold",
             "parent": "Film",
             "signature": "hold(self, seconds: float) -> None"
@@ -11958,6 +13008,18 @@
             "name": "status",
             "parent": "",
             "signature": "status(route: Route) -> None"
+          },
+          {
+            "kind": "function",
+            "name": "scenes_0_9_4",
+            "parent": "",
+            "signature": "scenes_0_9_4(f: Film) -> None"
+          },
+          {
+            "kind": "function",
+            "name": "signed_out",
+            "parent": "",
+            "signature": "signed_out(route: Route) -> None"
           },
           {
             "kind": "function",
@@ -12276,6 +13338,18 @@
             "signature": "teams_reply(x: Shots) -> None"
           },
           {
+            "kind": "function",
+            "name": "schedule_remind",
+            "parent": "",
+            "signature": "schedule_remind(x: Shots) -> None"
+          },
+          {
+            "kind": "function",
+            "name": "schedule_block",
+            "parent": "",
+            "signature": "schedule_block(x: Shots) -> None"
+          },
+          {
             "kind": "class",
             "name": "Wizard",
             "parent": "",
@@ -12456,12 +13530,6 @@
           },
           {
             "kind": "function",
-            "name": "ask",
-            "parent": "",
-            "signature": "ask(text: str, who: str, due: date | None = None, copilot: str | None = None) -> dict"
-          },
-          {
-            "kind": "function",
             "name": "mine",
             "parent": "",
             "signature": "mine(text: str, due: date | None = None, copilot: str | None = None) -> dict"
@@ -12554,7 +13622,37 @@
             "kind": "function",
             "name": "call",
             "parent": "FakeMcp",
-            "signature": "call(self, *args, **kwargs)"
+            "signature": "call(self, server: str = \"\", tool: str = \"\", args: dict | None = None, *rest, **kwargs)"
+          },
+          {
+            "kind": "function",
+            "name": "free_busy",
+            "parent": "FakeMcp",
+            "signature": "free_busy(self, emails: list[str], start: str, end: str, interval: int = 15) -> dict"
+          },
+          {
+            "kind": "function",
+            "name": "block_event",
+            "parent": "FakeMcp",
+            "signature": "block_event(self, subject: str, start: str, end: str, body_html: str = \"\", transaction_id: str | None = None) -> dict"
+          },
+          {
+            "kind": "function",
+            "name": "block_dedupes",
+            "parent": "FakeMcp",
+            "signature": "block_dedupes(self) -> bool"
+          },
+          {
+            "kind": "function",
+            "name": "get_event",
+            "parent": "FakeMcp",
+            "signature": "get_event(self, event_id: str) -> dict"
+          },
+          {
+            "kind": "function",
+            "name": "unblock_event",
+            "parent": "FakeMcp",
+            "signature": "unblock_event(self, event_id: str) -> dict"
           },
           {
             "kind": "function",
@@ -12609,6 +13707,12 @@
             "name": "done_for_you",
             "parent": "",
             "signature": "done_for_you(b: Builder) -> None"
+          },
+          {
+            "kind": "function",
+            "name": "schedule",
+            "parent": "",
+            "signature": "schedule(b: Builder) -> None"
           },
           {
             "kind": "function",
@@ -12703,11 +13807,13 @@
   },
   "tests": [
     "tests/test_actions.py",
+    "tests/test_active_topics.py",
     "tests/test_analyse.py",
     "tests/test_ask.py",
     "tests/test_ask_files_pins.py",
     "tests/test_background_bookings.py",
     "tests/test_client_notes.py",
+    "tests/test_connection_health.py",
     "tests/test_copilot_usage.py",
     "tests/test_core.py",
     "tests/test_cowork_usage.py",
@@ -12744,6 +13850,8 @@
     "tests/test_release_notes.py",
     "tests/test_release_signing.py",
     "tests/test_rematch.py",
+    "tests/test_schedule.py",
+    "tests/test_schedule_dates.py",
     "tests/test_search.py",
     "tests/test_setup.py",
     "tests/test_setup_model.py",
@@ -12776,8 +13884,8 @@
     "tracked_files_only": true
   },
   "generated": {
-    "source_commit": "a4f844975ab09aab7a74b548e72e2bbebb5ef52c",
-    "content_hash": "1e2fac03d0a196ea",
+    "source_commit": "74f4bda1dac78baaa52f987daa59e7c5280fc5d6",
+    "content_hash": "04af513d07aecf19",
     "generator": "navgen"
   }
 }

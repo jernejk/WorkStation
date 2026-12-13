@@ -10,6 +10,14 @@ A version's feature video (#204) goes under its heading as "Video: <version>.web
 frontend/public/whats-new, recorded with scripts/demo/record.py. It plays at the top of What's new, and About plays the
 newest one again.
 
+## 0.9.5
+
+Video: 0.9.5.webm
+
+- **See what's asked and when it's due.** Needs you on Today shows the request and its date, without opening the conversation.
+- **Starts faster.** Today loads less when WorkStation opens; other pages load when you first open them.
+- **Copilot prompts keep their links, and drafts keep up with your edits.** All of this release is from Jernej Kavka. Thank you!
+
 ## 0.9.4
 
 Video: 0.9.4.webm

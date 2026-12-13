@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { api } from "../api/client";
 import type { CalEvent, Prep, PrepSource } from "../api/types";
 import { ago, dateTime } from "../lib/format";
@@ -143,61 +143,72 @@ function Brief({ p }: { p: Prep }) {
   );
 }
 
+type PrepState = { prep?: Prep; busy?: boolean; err?: string };
+
 /** The meeting prep panel. Wrap the app in it; call usePrep().openPrep(event) to show one. */
 export function PrepProvider({ children }: { children: ReactNode }) {
   const [event, setEvent] = useState<CalEvent | null>(null);
-  const [prep, setPrep] = useState<Prep | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
+  // Generation can finish in the background. Reopening a meeting picks up its work or its saved brief.
+  const [briefs, setBriefs] = useState<Record<string, PrepState>>({});
+  const { prep, busy, err } = (event && briefs[event.id]) ?? {};
+  const lookup = useRef(0);
   // Meetings that already have a saved brief, so the button can say so.
   const [index, setIndex] = useState<Record<string, string>>({});
   useEffect(() => {
     api.get<Record<string, string>>("/api/prep").then(setIndex).catch(() => {});
   }, []);
-  const preparedAt = useCallback((id: string) => index[id], [index]);
+  const preparedAt = useCallback((id: string) => briefs[id]?.prep?.generated_at ?? index[id], [briefs, index]);
 
-  const make = useCallback(async (e: CalEvent) => {
-    setBusy(true);
-    setErr(null);
+  const make = useCallback(async (id: string) => {
+    setBriefs((all) => ({ ...all, [id]: { prep: all[id]?.prep, busy: true } }));
     try {
-      const r = await api.post<{ prep: Prep }>(prepPath(e.id));
-      setPrep(r.prep);
-      setIndex((x) => ({ ...x, [e.id]: r.prep.generated_at }));
+      const { prep } = await api.post<{ prep: Prep }>(prepPath(id));
+      setBriefs((all) => ({ ...all, [id]: { prep } }));
     } catch (x) {
-      setErr((x as Error).message);
-    } finally {
-      setBusy(false);
+      setBriefs((all) => ({ ...all, [id]: { prep: all[id]?.prep, err: (x as Error).message } }));
     }
   }, []);
 
   const openPrep = useCallback(
     async (e: CalEvent) => {
+      const request = ++lookup.current;
+      const { id } = e;
       setEvent(e);
-      setPrep(null);
-      setErr(null);
+      const saved = briefs[id];
+      if (saved?.err) setBriefs((all) => ({ ...all, [id]: { prep: saved.prep } }));
+      if (saved?.busy || saved?.prep) return;
       try {
-        const r = await api.get<{ prep: Prep | null }>(prepPath(e.id));
-        if (r.prep) setPrep(r.prep);
-        else make(e);
+        const { prep } = await api.get<{ prep: Prep | null }>(prepPath(id));
+        // A late cache miss mustn't start preparing a meeting that's already closed.
+        if (request !== lookup.current) return;
+        if (prep) setBriefs((all) => ({ ...all, [id]: { prep } }));
+        else make(id);
       } catch (x) {
-        setErr((x as Error).message);
+        if (request === lookup.current) setBriefs((all) => ({ ...all, [id]: { err: (x as Error).message } }));
       }
     },
-    [make],
+    [briefs, make],
   );
 
-  useEffect(() => {
-    const onKey = (k: KeyboardEvent) => k.key === "Escape" && setEvent(null);
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+  const close = useCallback(() => {
+    lookup.current++;
+    setEvent(null);
   }, []);
+  useEffect(() => {
+    const onKey = (k: KeyboardEvent) => k.key === "Escape" && close();
+    window.addEventListener("keydown", onKey);
+    return () => {
+      lookup.current++;
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [close]);
 
   return (
     <Ctx.Provider value={{ openPrep, preparedAt }}>
       {children}
       {event && (
-        <div className="fixed inset-0 z-40 flex justify-end" role="dialog" aria-modal="true" aria-labelledby="prep-h">
-          <div className="absolute inset-0 bg-slate-900/30" onClick={() => setEvent(null)} />
+        <div key={event.id} className="fixed inset-0 z-40 flex justify-end" role="dialog" aria-modal="true" aria-labelledby="prep-h">
+          <div className="absolute inset-0 bg-slate-900/30" onClick={close} />
           <div className="relative flex h-full w-full max-w-2xl flex-col overflow-hidden bg-white shadow-xl dark:bg-slate-800">
             <div className="flex items-start justify-between gap-4 border-b border-slate-200 px-6 py-4 dark:border-slate-700">
               <div className="min-w-0">
@@ -208,11 +219,11 @@ export function PrepProvider({ children }: { children: ReactNode }) {
               </div>
               <div className="flex shrink-0 gap-2">
                 {prep && (
-                  <button className="btn-secondary px-3 py-1 text-sm" onClick={() => make(event)} disabled={busy}>
+                  <button className="btn-secondary px-3 py-1 text-sm" onClick={() => make(event.id)} disabled={busy}>
                     {busy ? "Preparing…" : "Refresh"}
                   </button>
                 )}
-                <button onClick={() => setEvent(null)} className="btn-secondary px-3 py-1" aria-label="Close">
+                <button onClick={close} className="btn-secondary px-3 py-1" aria-label="Close">
                   ✕
                 </button>
               </div>

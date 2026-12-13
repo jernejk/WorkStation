@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { NavLink, useNavigate } from "react-router-dom";
+import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import { useApi } from "../lib/useApi";
 import { usePinned } from "./Pins";
 import type { StatusInfo } from "../api/types";
@@ -100,6 +100,13 @@ export default function Layout({ children }: { children: ReactNode }) {
   const last = status?.last_run;
   const navigate = useNavigate();
   const [navQ, setNavQ] = useState("");
+  const location = useLocation();
+  const today = location.pathname === "/";
+  const [menuOpen, setMenuOpen] = useState(false);
+  // On narrow Today screens the sidebar would leave almost no room for the conversation.
+  const header = today ? "max-sm:max-h-[80vh] max-sm:w-full max-sm:flex-row max-sm:flex-wrap max-sm:items-center max-sm:overflow-y-auto max-sm:border-b" : "";
+  const menu = today ? (menuOpen ? "max-sm:flex-none max-sm:basis-full" : "max-sm:hidden") : "";
+  useEffect(() => setMenuOpen(false), [location]);
   useUsage();
 
   // "/" or Ctrl/Cmd+K jumps to search from anywhere (except while typing in a field).
@@ -119,18 +126,23 @@ export default function Layout({ children }: { children: ReactNode }) {
   }, []);
 
   return (
-    <div className="flex h-full">
-      <aside className="flex w-60 shrink-0 flex-col border-r border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-800">
-        <div className="flex items-center gap-3 px-5 py-5">
+    <div className={`flex h-full ${today ? "max-sm:flex-col" : ""}`}>
+      <aside className={`flex w-60 shrink-0 flex-col border-r border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-800 ${header}`}>
+        <div className={`flex items-center gap-3 px-5 py-5 ${today ? "max-sm:p-3" : ""}`}>
           <img src="/app-logo.svg" alt="" className="h-8 w-8 shrink-0" />
-          <div className="text-lg font-bold leading-tight">
+          <div className={`text-lg font-bold leading-tight ${today ? "max-sm:sr-only" : ""}`}>
             <span className="text-slate-900 dark:text-white">Work</span>
             <span className="text-brand-600 dark:text-brand-500">Station</span>
           </div>
+          {today && (
+            <button type="button" className="btn-secondary px-3 py-1.5 sm:hidden" aria-expanded={menuOpen} aria-controls="main-nav" onClick={() => setMenuOpen(!menuOpen)}>
+              Menu
+            </button>
+          )}
         </div>
         <form
           role="search"
-          className="px-3 pb-2"
+          className={`px-3 pb-2 ${today ? "max-sm:min-w-0 max-sm:flex-1 max-sm:pb-0" : ""}`}
           onSubmit={(e) => {
             e.preventDefault();
             const q = navQ.trim();
@@ -159,7 +171,7 @@ export default function Layout({ children }: { children: ReactNode }) {
             </kbd>
           </div>
         </form>
-        <nav className="flex-1 space-y-1 overflow-y-auto px-3">
+        <nav id="main-nav" className={`flex-1 space-y-1 overflow-y-auto px-3 ${menu}`}>
           {pinned?.menu.length ? (
             <>
               <Section>Pinned</Section>
@@ -184,7 +196,7 @@ export default function Layout({ children }: { children: ReactNode }) {
             </div>
           ))}
         </nav>
-        <div className="space-y-3 border-t border-slate-200 px-4 py-4 text-sm dark:border-slate-700">
+        <div className={`space-y-3 px-4 pt-4 empty:hidden ${today ? "max-sm:basis-full max-sm:py-2" : ""}`}>
           {status?.update?.available && <UpdateNote />}
           {status?.ai_check?.reason === "signin" && (
             <div className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100">
@@ -195,6 +207,8 @@ export default function Layout({ children }: { children: ReactNode }) {
               </NavLink>
             </div>
           )}
+        </div>
+        <div className={`space-y-3 border-t border-slate-200 px-4 py-4 text-sm dark:border-slate-700 ${menu}`}>
           <CreditMeters />
           <div className="text-xs text-slate-500 dark:text-slate-400">
             {run ? (
@@ -219,7 +233,7 @@ export default function Layout({ children }: { children: ReactNode }) {
       <main className="min-w-0 flex-1 overflow-auto">
         {status?.collection && <CollectionWarning h={status.collection} onChecked={reloadStatus} />}
         <PageHelp />
-        <div className="mx-auto w-full max-w-[1600px] px-8 py-8">{children}</div>
+        <div className={`mx-auto w-full max-w-[1600px] px-8 py-8 ${today ? "max-sm:relative max-sm:px-3" : ""}`}>{children}</div>
       </main>
       <WhatsNew />
     </div>
