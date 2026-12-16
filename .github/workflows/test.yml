@@ -50,3 +50,8 @@ jobs:
         run: |
           npm --prefix frontend ci
           npm --prefix frontend run build
+
+      # The due-date tests run under a negative UTC offset: that is where a
+      # date-only due shows as the day before.
+      - name: Test
+        run: npm --prefix frontend test
