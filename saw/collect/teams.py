@@ -2,9 +2,10 @@
 
 import logging
 from datetime import timedelta
+from time import sleep
 
 from ..config import settings
-from ..mcp import McpError
+from ..mcp import McpError, McpProxyHttpError
 from ..models import ChatMember, Item
 from ..state import get_state, set_state
 from ..text import html_to_text, iso_z, parse_dt, redact, teams_message_url
@@ -16,7 +17,18 @@ BODY_LIMIT = 4000
 
 
 def collect_teams(ctx: Ctx) -> None:
-    res = ctx.client.call("teams", "ListChats", {})
+    try:
+        res = ctx.client.call("teams", "ListChats", {})
+    except McpProxyHttpError as e:
+        if e.status_code != 504:
+            raise
+        # A slow synchronous proxy run can outlive the front door's response window,
+        # even if the Teams action succeeds. Retry only this read, before any chat
+        # is stored or its watermark advanced. A second failure still marks the run partial.
+        ctx.bump("teams_list_retries")
+        log.info("Teams chat listing timed out at the proxy; retrying once")
+        sleep(5)
+        res = ctx.client.call("teams", "ListChats", {})
     chats = res.get("chats", [])
     ctx.stats["chats_listed"] = len(chats)
     for c in chats:

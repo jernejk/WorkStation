@@ -2,6 +2,12 @@
 
 Key changes in each version, newest first. Shown on WorkStation's **About** page and shared as a PDF beside the installer.
 
+## Next version
+
+### Fixes
+
+- **Teams sync recovers from a brief gateway timeout**: WorkStation retries the chat list once before marking Teams as out of date.
+
 ## 0.9.5 – 14 December 2026
 
 ### Everyday use
