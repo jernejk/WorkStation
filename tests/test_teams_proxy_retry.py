@@ -110,3 +110,84 @@ def test_healthy_collection_does_not_wait(proxy):
 
     assert ctx.stats == {"chats_listed": 0}
     assert len(calls) == 1 and not waits
+
+
+@pytest.mark.parametrize("recovers", [True, False])
+def test_collection_run_recovers_a_message_or_keeps_the_teams_cursor(proxy, monkeypatch, recovers):
+    from datetime import datetime, timedelta, timezone
+
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import sessionmaker
+
+    from saw import pipeline
+    from saw.collect.base import Me
+    from saw.db import Base
+    from saw.models import Item, Run
+    from saw.state import get_state, set_state
+    from saw.text import iso_z
+
+    ctx, responses, calls, waits = proxy
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    sessions = sessionmaker(bind=engine)
+    now = datetime.now(timezone.utc).replace(microsecond=0)
+    previous = iso_z(now - timedelta(hours=1))
+    posted = iso_z(now - timedelta(minutes=2))
+    chat = "fictional-chat"
+    with sessions() as s:
+        set_state(s, f"chat.{chat}", {"watermark": previous})
+        run = Run(trigger="schedule", status="queued")
+        s.add(run)
+        s.commit()
+        run_id = run.id
+
+    def result(data):
+        return httpx.Response(200, json={
+            "status": "Succeeded",
+            "body": {"result": {"content": [{"type": "text", "text": json.dumps(data)}]}},
+        })
+
+    responses.append(gateway_timeout())
+    if recovers:
+        responses.extend([
+            result({"chats": [{"id": chat, "lastMessagePreview": {"createdDateTime": posted}}]}),
+            result({"members": [{"userId": "fictional-person", "email": "pat@contoso.example"}]}),
+            result({"messages": [{"id": "fictional-message", "createdDateTime": posted,
+                                 "from": {"id": "fictional-person"}, "body": {"content": "Example"}}]}),
+        ])
+    else:
+        responses.append(gateway_timeout())
+
+    # The real orchestration/transactions, with no other network sources or AI.
+    monkeypatch.setattr(pipeline, "SessionLocal", sessions)
+    monkeypatch.setattr(pipeline, "McpClient", lambda _: ctx.client)
+    monkeypatch.setattr(pipeline, "load_identity", lambda *_: Me("fictional-me", "me@contoso.example", "Me", "Me"))
+    monkeypatch.setattr(pipeline, "STEPS", [
+        ("mail", lambda c: set_state(c.s, "mail.test_cursor", posted)),
+        ("teams", teams.collect_teams),
+        ("calendar", lambda c: set_state(c.s, "calendar.test_cursor", posted)),
+    ])
+    monkeypatch.setattr(pipeline, "scan_crimes", lambda _: {"crimes_found": 0})
+    monkeypatch.setattr(pipeline, "analyse_threads", lambda *_: {})
+    for name in ("run_followup_rules", "run_followup_check", "suggest_topics", "reflect",
+                 "refresh_copilot_usage", "refresh_azure_usage", "refresh_updates", "refresh_ai_model"):
+        monkeypatch.setattr(pipeline, name, lambda _: {})
+    monkeypatch.setattr(pipeline.llm_usage, "save", lambda _: None)
+
+    try:
+        pipeline.run_once(run_id)
+        with sessions() as s:
+            run = s.get(Run, run_id)
+            assert run.status == ("ok" if recovers else "partial")
+            assert run.stats["teams_list_retries"] == 1
+            assert get_state(s, "mail.test_cursor") == get_state(s, "calendar.test_cursor") == posted
+            assert get_state(s, f"chat.{chat}")["watermark"] == (posted if recovers else previous)
+            messages = s.query(Item).filter_by(source="chat").all()
+            assert [m.id for m in messages] == ([f"chat:{chat}:fictional-message"] if recovers else [])
+            assert run.error is None if recovers else "teams: proxy HTTP 504" in run.error
+        assert not responses and waits == [5]
+        assert [c["rpc"]["params"]["name"] for c in calls] == (
+            ["ListChats", "ListChats", "ListChatMembers", "ListChatMessages"] if recovers else ["ListChats", "ListChats"]
+        )
+    finally:
+        engine.dispose()
