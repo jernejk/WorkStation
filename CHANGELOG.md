@@ -16,6 +16,8 @@ Key changes in each version, newest first. Shown on WorkStation's **About** page
 
 ### Fixes
 
+- **When the AI model is busy**: WorkStation waits as long as Azure asks before trying again, stops in good time, and says why there's no answer.
+
 - **Run now can be pressed again**: if it fails, the button in Settings no longer stays switched off until you reopen the page.
 
 - **Interests and Edge profiles are kept**: adding one in Settings can no longer replace the others when they hadn't loaded yet.
