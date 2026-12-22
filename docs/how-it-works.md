@@ -167,6 +167,10 @@ in again, after a password change), a red banner at the top of every page says s
 **Check again**, and the tray says so once (`saw/connection_health.py`: two sign-in failures in a row, or three other
 failures with nothing working for an hour).
 
+If a page is open when WorkStation stops or restarts, the page says so, keeps what it had loaded, and catches up by itself
+once WorkStation is back. A change that gets no answer is never sent twice: the page says it may not have gone through,
+and shows the list again as it really is.
+
 ## Upgrade, uninstall, where things are
 
 - **Upgrade**: when the menu says a version is ready, choose **Update now** (or run the newer `Setup.exe`, which always works). Either way WorkStation quits first; your data, settings, keys and connections are kept, so there's no setup to redo ([Installing WorkStation](install.md#5-updating) covers the rare update that needs more).

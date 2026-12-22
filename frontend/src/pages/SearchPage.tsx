@@ -5,6 +5,7 @@ import { SessionRows } from "./CopilotPage";
 import BulkBar, { useSelection } from "../components/BulkBar";
 import EmptyState from "../components/EmptyState";
 import Highlight from "../components/Highlight";
+import LoadProblem from "../components/LoadProblem";
 import SelectAll from "../components/SelectAll";
 import SourceIcon from "../components/SourceIcon";
 import StatusPill from "../components/StatusPill";
@@ -108,7 +109,7 @@ export default function SearchPage() {
     if (v) api.set(k, v);
   }
   const active = !!(q.trim() || person);
-  const { data, error, loading, reload } = useApi<SearchResults>(active ? `/api/search?${api}` : null);
+  const { data, error, loading, loadedAt, reload } = useApi<SearchResults>(active ? `/api/search?${api}` : null);
   const sel = useSelection((data?.conversations ?? []).map((c) => c.key));
   useEffect(() => {
     if (version && active) reload();
@@ -205,6 +206,7 @@ export default function SearchPage() {
         </div>
       </div>
 
+      <LoadProblem error={error} loadedAt={loadedAt} reload={reload} />
       {!active ? (
         <div className="card reading space-y-2 p-6 text-sm text-slate-700 dark:text-slate-300">
           <p className="font-semibold text-slate-900 dark:text-white">Tips</p>
@@ -220,10 +222,8 @@ export default function SearchPage() {
             </li>
           </ul>
         </div>
-      ) : error ? (
-        <p className="text-sm text-red-600 dark:text-red-400">Search failed: {error}</p>
       ) : !data ? (
-        <EmptyState>{loading ? "Searching…" : ""}</EmptyState>
+        loading && <EmptyState>Searching…</EmptyState>
       ) : (
         <div className={`grid items-start gap-6 ${side ? "xl:grid-cols-[minmax(0,3fr)_minmax(16rem,1fr)]" : ""}`}>
           <section className="card min-w-0 p-4" aria-labelledby="results-convos">

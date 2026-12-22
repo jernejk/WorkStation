@@ -7,6 +7,7 @@ import { ago, ASIDE_LABEL, CLOSE_HINT, SOURCE_APP } from "../lib/format";
 import { DensityToggle } from "../lib/ui";
 import BulkBar, { useSelection } from "../components/BulkBar";
 import EmptyState from "../components/EmptyState";
+import LoadProblem from "../components/LoadProblem";
 import SelectAll from "../components/SelectAll";
 import { useDrawer } from "../components/ThreadDrawer";
 import { TeamsReply } from "../components/TeamsReply";
@@ -97,7 +98,7 @@ export default function ConversationsPage() {
   if (client) params.set("client_id", client);
   if (automated) params.set("include_automated", "true");
   if (showDismissed) params.set("include_dismissed", "true");
-  const { data, reload } = useApi<Thread[]>(`/api/threads?${params}`);
+  const { data, error, loadedAt, reload } = useApi<Thread[]>(`/api/threads?${params}`);
   const { topics, clients } = useTopics();
   const sel = useSelection((data ?? []).map((t) => t.key));
   useEffect(() => {
@@ -184,6 +185,7 @@ export default function ConversationsPage() {
       </div>
       <div className={pane ? "grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]" : ""}>
         <div className="min-w-0 space-y-3" aria-label="Conversations">
+          <LoadProblem error={error} loadedAt={loadedAt} reload={reload} />
           {data?.length ? (
             <>
               <div className="flex justify-end px-2">
@@ -214,9 +216,11 @@ export default function ConversationsPage() {
               ))}
             </>
           ) : (
-            <div className="card p-3">
-              <EmptyState>{data ? "No conversations match." : "Loading…"}</EmptyState>
-            </div>
+            (data || !error) && (
+              <div className="card p-3">
+                <EmptyState>{data ? "No conversations match." : "Loading…"}</EmptyState>
+              </div>
+            )
           )}
         </div>
         {pane && active && <ReadingPane t={active} />}

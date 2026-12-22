@@ -5,6 +5,7 @@ import { api } from "../api/client";
 import type { ClientConfig, DoneCheckLevel, ModelConfig, ModelTest, OrgConfig, ProjectConfig, RunInfo, ScheduleSettings, StatusInfo, TopicKind } from "../api/types";
 import CollapsibleCard, { setAllSections } from "../components/CollapsibleCard";
 import HistoryBackfill from "../components/HistoryBackfill";
+import LoadProblem from "../components/LoadProblem";
 import { ago, dateTime } from "../lib/format";
 import { lengthLabel } from "../lib/schedule";
 
@@ -1131,7 +1132,7 @@ function CollectionFrequency({ onSaved }: { onSaved: () => Promise<void> }) {
 }
 
 export default function SettingsPage() {
-  const { data: status, reload: reloadStatus } = useApi<StatusInfo>("/api/status", 5000);
+  const { data: status, error, loadedAt, reload: reloadStatus } = useApi<StatusInfo>("/api/status", 5000);
   const { data: runs, reload: reloadRuns } = useApi<RunInfo[]>("/api/runs", 5000);
   const { topics, clients, loaded, reload: reloadTopics } = useTopics();
   const [showInactive, setShowInactive] = useState({ clients: false, topics: false });
@@ -1165,9 +1166,12 @@ export default function SettingsPage() {
 
   async function runNow() {
     setBusy(true);
-    await api.post("/api/run");
-    await Promise.all([reloadStatus(), reloadRuns()]);
-    setBusy(false);
+    try {
+      await api.post("/api/run");
+      await Promise.all([reloadStatus(), reloadRuns()]);
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (
@@ -1218,6 +1222,7 @@ export default function SettingsPage() {
         </div>
       </div>
 
+      <LoadProblem error={error} loadedAt={loadedAt} reload={reloadStatus} />
       <Group id="station" title="WorkStation" description="Collecting, connections, the AI model, spotting finished items, email drafts, Teams replies, scheduling, privacy and how WorkStation looks." cards={["collection", "appearance", "connection", "model", "done-check", "email-drafts", "teams-replies", "scheduling", "privacy"]}>
         <CollapsibleCard
           id="collection"
@@ -1235,22 +1240,24 @@ export default function SettingsPage() {
             </button>
           }
         >
-          <div className="space-y-1 text-sm">
+          {status && (
+            <div className="space-y-1 text-sm">
               <div>
-                Signed in to Microsoft 365 as <strong>{status?.me?.email ?? "unknown (no run yet)"}</strong> via the Logic App proxy{" "}
-                {status?.proxy_configured ? "✅" : "❌ not configured"}
+                Signed in to Microsoft 365 as <strong>{status.me?.email ?? "unknown (no run yet)"}</strong> via the Logic App proxy{" "}
+                {status.proxy_configured ? "✅" : "❌ not configured"}
               </div>
               <div>
-                Analysis: {status?.llm.enabled ? <>✅ {status.llm.model}</> : "heuristics only (no model configured)"}{" "}
+                Analysis: {status.llm.enabled ? <>✅ {status.llm.model}</> : "heuristics only (no model configured)"}{" "}
                 <a href="#model" className="text-brand-700 hover:underline dark:text-brand-300">
                   Change
                 </a>
               </div>
               <div className="muted">
-                Runs every {status?.interval_minutes} minutes while this machine is on. {status?.counts.items ?? 0} messages,{" "}
-                {status?.counts.threads ?? 0} conversations, {status?.counts.events ?? 0} calendar events stored locally.
+                Runs every {status.interval_minutes} minutes while this machine is on. {status.counts.items ?? 0} messages,{" "}
+                {status.counts.threads ?? 0} conversations, {status.counts.events ?? 0} calendar events stored locally.
               </div>
-          </div>
+            </div>
+          )}
           <CollectionFrequency onSaved={reloadStatus} />
         </CollapsibleCard>
         <Appearance />

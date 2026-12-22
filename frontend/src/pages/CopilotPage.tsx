@@ -3,6 +3,7 @@ import { api } from "../api/client";
 import type { CopilotSession, CopilotSessionList } from "../api/types";
 import { CoworkMark } from "../components/Credits";
 import EmptyState from "../components/EmptyState";
+import LoadProblem from "../components/LoadProblem";
 import TopicChip from "../components/TopicChip";
 import { topicPatch } from "../api/client";
 import { ago } from "../lib/format";
@@ -67,7 +68,7 @@ export default function CopilotPage() {
   const params = new URLSearchParams({ days });
   if (kind) params.set("kind", kind);
   if (q.trim()) params.set("q", q.trim());
-  const { data, reload } = useApi<CopilotSessionList>(`/api/copilot-sessions?${params}`);
+  const { data, error, loadedAt, reload } = useApi<CopilotSessionList>(`/api/copilot-sessions?${params}`);
   const sessions = data?.sessions ?? [];
 
   const stats = useMemo(() => {
@@ -180,8 +181,9 @@ export default function CopilotPage() {
           </div>
 
           <section className="card p-2" aria-label="Copilot sessions">
+            <LoadProblem error={error} loadedAt={loadedAt} reload={reload} />
             {!data ? (
-              <EmptyState>Loading…</EmptyState>
+              !error && <EmptyState>Loading…</EmptyState>
             ) : !sessions.length ? (
               <EmptyState>No sessions match.</EmptyState>
             ) : (

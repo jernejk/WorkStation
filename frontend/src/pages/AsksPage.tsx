@@ -5,6 +5,7 @@ import { api, threadPath, topicPatch } from "../api/client";
 import type { AskRef, AsksResponse, FollowupCheckJob, HiddenCounts, ItemState, ScheduleSettings, TaskItem, TidiedRef } from "../api/types";
 import BulkBar, { useSelection } from "../components/BulkBar";
 import EmptyState from "../components/EmptyState";
+import LoadProblem from "../components/LoadProblem";
 import SelectAll from "../components/SelectAll";
 import SourceIcon from "../components/SourceIcon";
 import TaskList from "../components/TaskList";
@@ -498,10 +499,11 @@ export default function AsksPage() {
   const client = params.get("client") ?? "";
   const { version, refresh } = useDrawer();
   const path = `/api/asks?days=30${project !== "" ? `&project_id=${project}` : ""}${client ? `&client_id=${client}` : ""}`;
-  const { data, error, loading, reload } = useApi<AsksResponse>(path);
+  const { data, error, loading, loadedAt, reload } = useApi<AsksResponse>(path);
   const { topics, clients } = useTopics();
   const taskPath = `/api/tasks${client ? `?client_id=${client}` : project !== "" ? `?project_id=${project}` : ""}`;
-  const { data: tasks } = useApi<TaskItem[]>(taskPath);
+  const taskList = useApi<TaskItem[]>(taskPath);
+  const tasks = taskList.data;
   const { data: app } = useApi<{ schedule?: ScheduleSettings }>("/api/settings/app");
   const estimates = !!app?.schedule?.time_estimates;
   const sel = useSelection(data ? [...new Set(SECTIONS.flatMap((s) => data[s.kind].map((a) => a.thread)))] : []);
@@ -517,7 +519,6 @@ export default function AsksPage() {
   async function close(key: string, status: string) {
     await api.patch(threadPath(key), { status });
     refresh();
-    reload();
   }
 
   // Items I've just marked, hidden straight away rather than waiting for the reload.
@@ -683,7 +684,7 @@ export default function AsksPage() {
         )}
       </div>
       {review && data ? (
-        <ReviewProposals items={proposed} start={review.start} onClose={closeReview} onChanged={() => (refresh(), reload())} sure={data.done_check?.confirm_all} />
+        <ReviewProposals items={proposed} start={review.start} onClose={closeReview} onChanged={refresh} sure={data.done_check?.confirm_all} />
       ) : proposed.length > 0 && (
         <div className="card flex flex-wrap items-center justify-between gap-2 border-l-4 border-l-amber-400 px-4 py-2.5 text-sm">
           <span title="WorkStation looked at later messages and meetings for these items. Nothing changes until you say so.">{tallyLine}</span>
@@ -692,14 +693,15 @@ export default function AsksPage() {
           </button>
         </div>
       )}
-      {error && <p className="text-sm text-red-700 dark:text-red-300">Couldn't load: {error}</p>}
+      {view !== "tasks" && <LoadProblem error={error} loadedAt={loadedAt} reload={reload} />}
       {view === "tasks" ? (
         <section className="card p-4" aria-label="Tasks">
           <p className="mb-1 text-sm muted">Planner tasks assigned to me and my To Do tasks, soonest due first.</p>
-          {tasks?.length ? <TaskList tasks={tasks} showWhere={!project && !client} /> : <EmptyState>No open tasks.</EmptyState>}
+          <LoadProblem className="my-2" error={taskList.error} loadedAt={taskList.loadedAt} reload={taskList.reload} />
+          {tasks?.length ? <TaskList tasks={tasks} showWhere={!project && !client} /> : tasks && <EmptyState>No open tasks.</EmptyState>}
         </section>
-      ) : loading && !data ? (
-        <p className="muted text-sm">Loading…</p>
+      ) : !data ? (
+        loading && <p className="muted text-sm">Loading…</p>
       ) : (
         <section className="card p-2" aria-label={SECTIONS.find((s) => s.kind === view)?.title}>
           {groups.length ? (
@@ -730,7 +732,7 @@ export default function AsksPage() {
                   {!shut && (
                     <ul className="divide-y divide-slate-100 dark:divide-slate-700/40">
                       {g.rows.map((a) => (
-                        <AskRow key={a.id} a={a} kind={view as Kind} onClose={close} onItem={markItem} onReview={(x) => setReviewing(x.id)} sel={sel} onChanged={() => (refresh(), reload())} estimates={estimates} />
+                        <AskRow key={a.id} a={a} kind={view as Kind} onClose={close} onItem={markItem} onReview={(x) => setReviewing(x.id)} sel={sel} onChanged={refresh} estimates={estimates} />
                       ))}
                     </ul>
                   )}

@@ -8,6 +8,7 @@ import EventCard from "../components/EventCard";
 import DaySummary, { DayButtons } from "../components/DaySummary";
 import { OrganisationCheck } from "../components/Organisation";
 import KpiCard from "../components/KpiCard";
+import LoadProblem from "../components/LoadProblem";
 import SelectAll from "../components/SelectAll";
 import { useDrawer } from "../components/ThreadDrawer";
 import ThreadRow from "../components/ThreadRow";
@@ -393,7 +394,7 @@ export default function TodayPage() {
   const { data: status } = useApi<StatusInfo>("/api/status");
   const { data: pinned } = usePinned(60000);
   const { version } = useDrawer();
-  const { data, error, reload } = useApi<Today>("/api/today", 60000);
+  const { data, error, loadedAt, reload } = useApi<Today>("/api/today", 60000);
   const { data: lists } = useScheduleLists();
   const all = data ? [...data.needs_me, ...data.waiting_on_others, ...data.recent] : [];
   const sel = useSelection([...new Set(all.map((t) => t.key))]);
@@ -415,8 +416,7 @@ export default function TodayPage() {
     }
   });
 
-  if (error) return <div className="text-red-600">Couldn't load today: {error}</div>;
-  if (!data) return <div className="muted">Loading…</div>;
+  if (!data) return error ? <LoadProblem error={error} reload={reload} /> : <div className="muted">Loading…</div>;
 
   const c = data.counts;
   const now = Date.now();
@@ -662,6 +662,7 @@ export default function TodayPage() {
         </div>
       </div>
 
+      <LoadProblem error={error} loadedAt={loadedAt} reload={reload} />
       {customising && <Customise layout={layout} onClose={() => setCustomising(false)} />}
       <OrganisationCheck />
       {summary && <DaySummary key={summary} kind={summary} agenda={data.agenda} onClose={() => setSummary(null)} />}

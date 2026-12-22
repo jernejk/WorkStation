@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { api } from "../api/client";
 import type { ManagerPerson, ManagerView, OrgConfig, Partner } from "../api/types";
 import { useApi } from "../lib/useApi";
+import LoadProblem from "./LoadProblem";
 
 const split = (s: string) =>
   s
@@ -46,7 +47,7 @@ export function OrganisationFields({ saveLabel = "Save", onSaved, probe = false 
       setPartners(data.partners.map((p) => ({ name: p.name, domains: p.domains.join(", ") })));
     }
   }, [data, name]);
-  if (error && !data) return <p className="text-sm text-red-600 dark:text-red-400">Couldn't load your organisation: {error}</p>;
+  if (error && !data) return <LoadProblem error={error} reload={reload} />;
   if (!data || name === null) return <p className="text-sm muted">{probe ? "Asking Microsoft 365 who you work for…" : "Loading…"}</p>;
 
   async function save() {

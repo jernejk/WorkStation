@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api } from "../api/client";
 import type { ClientConfig, FileEntry, FileKind, FileOrigin, FilesResult, FileTagReason, ProjectConfig } from "../api/types";
 import EmptyState from "../components/EmptyState";
+import LoadProblem from "../components/LoadProblem";
 import { useDrawer } from "../components/ThreadDrawer";
 import { ago, dateTime } from "../lib/format";
 import { TopicOptions, useTopics } from "../lib/topics";
@@ -390,7 +391,7 @@ export default function FilesPage() {
   if (kind) params.set("kind", kind);
   if (scope.startsWith("c")) params.set("client_id", scope.slice(1));
   if (scope.startsWith("t")) params.set("project_id", scope.slice(1));
-  const { data, error, reload } = useApi<FilesResult>(`/api/files?${params}`);
+  const { data, error, loadedAt, reload } = useApi<FilesResult>(`/api/files?${params}`);
 
   return (
     <div className="space-y-6">
@@ -478,10 +479,9 @@ export default function FilesPage() {
       </div>
 
       <section className="card" aria-live="polite">
-        {error ? (
-          <p className="p-4 text-sm text-red-600">{error}</p>
-        ) : !data ? (
-          <p className="p-4 text-sm muted">Loading…</p>
+        <LoadProblem className="m-4" error={error} loadedAt={loadedAt} reload={reload} />
+        {!data ? (
+          !error && <p className="p-4 text-sm muted">Loading…</p>
         ) : data.files.length ? (
           <>
             <div className="flex items-center justify-between border-b border-slate-100 px-4 py-2 text-xs muted dark:border-slate-700/60">

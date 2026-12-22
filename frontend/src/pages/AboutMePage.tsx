@@ -3,6 +3,7 @@ import { api } from "../api/client";
 import EmptyState from "../components/EmptyState";
 import { useDrawer } from "../components/ThreadDrawer";
 import HoverCard from "../components/HoverCard";
+import LoadProblem from "../components/LoadProblem";
 import { ago } from "../lib/format";
 import { useApi } from "../lib/useApi";
 import Waiting from "../components/Waiting";
@@ -399,7 +400,7 @@ function AddFact({ categories, onAdded }: { categories: Record<string, string>; 
 
 export default function AboutMePage() {
   const [polling, setPolling] = useState(false);
-  const { data, error, reload } = useApi<Knowledge>("/api/knowledge", polling ? 5000 : 0);
+  const { data, error, loadedAt, reload } = useApi<Knowledge>("/api/knowledge", polling ? 5000 : 0);
   const [showRejected, setShowRejected] = useState(false);
   const [showPast, setShowPast] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
@@ -414,8 +415,7 @@ export default function AboutMePage() {
     return { ...by, confirmedByCategory: confirmed };
   }, [data]);
 
-  if (error) return <div className="text-red-600">{error}</div>;
-  if (!data) return <div className="muted">Loading…</div>;
+  if (!data) return error ? <LoadProblem error={error} reload={reload} /> : <div className="muted">Loading…</div>;
   const st = data.status;
   const cats = data.categories;
 
@@ -451,6 +451,7 @@ export default function AboutMePage() {
         </button>
       </div>
 
+      <LoadProblem error={error} loadedAt={loadedAt} reload={reload} />
       <p className="text-xs muted" role="status">
         {!st.enabled
           ? "Learning needs a model configured."
