@@ -18,6 +18,8 @@ Key changes in each version, newest first. Shown on WorkStation's **About** page
 
 - **Run now can be pressed again**: if it fails, the button in Settings no longer stays switched off until you reopen the page.
 
+- **Interests and Edge profiles are kept**: adding one in Settings can no longer replace the others when they hadn't loaded yet.
+
 - **Lists load once**: Today, Conversations, Asked of me and Done for you no longer load the same list twice after you change something.
 
 ## 0.9.5 – 14 December 2026

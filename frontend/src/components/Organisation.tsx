@@ -194,7 +194,7 @@ export function OrganisationCheck() {
  * email) overrides it, and "Use the directory's" goes back.
  */
 export function ManagerPicker() {
-  const { data, reload } = useApi<ManagerView>("/api/settings/manager");
+  const { data, error, reload } = useApi<ManagerView>("/api/settings/manager");
   const [q, setQ] = useState("");
   const [hits, setHits] = useState<ManagerPerson[]>([]);
   const [busy, setBusy] = useState(false);
@@ -213,7 +213,7 @@ export function ManagerPicker() {
     }, 200);
     return () => clearTimeout(t);
   }, [q]);
-  if (!data) return <p className="text-sm muted">Loading…</p>;
+  if (!data) return error ? <LoadProblem error={error} reload={reload} /> : <p className="text-sm muted">Loading…</p>;
 
   async function run(fn: () => Promise<unknown>, said: string) {
     setBusy(true);

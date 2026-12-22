@@ -136,6 +136,24 @@ export default async function checkRecovery(page, base = "http://127.0.0.1:8765"
       await rows.first().waitFor();
     },
 
+    async "an interest can't replace the saved ones before they've loaded"() {
+      const path = "/api/engage/interests"; // adding one saves the whole list
+      const card = page.locator("#engage");
+      const add = card.getByRole("button", { name: "Add", exact: true });
+      assert((await page.request.put(base + path, { data: { interests: ["Copilot Studio"] } })).ok());
+      await page.route(`**${path}`, (r) => r.fulfill({ status: 500, json: { detail: "The database is busy" } }), { times: 1 });
+      await page.goto(`${line.base}/settings#engage`);
+      await card.getByRole("textbox", { name: "Interest" }).fill("Power Automate");
+      await card.getByText("The database is busy").waitFor();
+      assert(await add.isDisabled());
+      await card.getByRole("button", { name: "Try again" }).click();
+      await add.click();
+      await card.getByText("Power Automate").waitFor();
+      assert.deepEqual((await (await page.request.get(base + path)).json()).interests, ["Copilot Studio", "Power Automate"]);
+      await page.goto(line.base);
+      await rows.first().waitFor();
+    },
+
     async "a window you can't see doesn't keep asking"() {
       const show = (visible) => page.evaluate((v) => {
         Object.defineProperty(document, "hidden", { configurable: true, value: !v });
@@ -159,9 +177,16 @@ export default async function checkRecovery(page, base = "http://127.0.0.1:8765"
       await page.locator("[data-row]").first().waitFor();
     },
 
-    async "every page but Ask says so, and none is left loading"() {
+    async "every page but Ask says so, and none is left loading or looks empty"() {
       const paths = ["/", "/asks", "/topics", "/topics/1", "/clients/1", "/conversations", "/people", "/files", "/patterns", "/name-crimes",
         "/copilot", "/search?q=wave", "/me", "/done-for-you", "/token-burn", "/settings", "/about"];
+      const wrong = /Loading|Failed to fetch|\b0 open\b|\b0%|\bNot set\b|\bNone(:| yet)|\bNo topics yet\b/;
+      const honest = async (where) => {
+        const says = () => page.locator("main").innerText();
+        for (let n = 0; n < 20 && /Loading/.test(await says()); n++) await later(1); // opening a card reads what's in it
+        const text = await says();
+        assert(!wrong.test(text), `${where} says "${text.match(wrong)}"`);
+      };
       await page.route("**/api/**", (r) => r.abort("connectionrefused"));
       for (const path of paths) {
         await go("/help"); // reads nothing, so the last page's message has gone
@@ -171,8 +196,12 @@ export default async function checkRecovery(page, base = "http://127.0.0.1:8765"
         if (path === "/token-burn") await page.getByRole("button", { name: "Expand all" }).click();
         for (let n = 0; n < 50 && !(await down.count()); n++) await later(1);
         await down.first().waitFor({ timeout: 5000 }).catch(() => assert.fail(`${path} didn't say WorkStation isn't answering`));
-        const text = await page.locator("main").innerText();
-        assert(!/Loading…|Failed to fetch/.test(text), `${path} is still loading, or shows the browser's own error`);
+        await honest(path);
+        for (const tab of path === "/settings" ? await page.getByRole("tab").all() : []) {
+          await tab.click();
+          await page.getByRole("button", { name: "Expand this tab" }).click();
+          await honest(`Settings, ${await tab.innerText()},`);
+        }
       }
       await page.unroute("**/api/**");
       await later(30);
