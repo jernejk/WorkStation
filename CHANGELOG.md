@@ -2,6 +2,12 @@
 
 Key changes in each version, newest first. Shown on WorkStation's **About** page and shared as a PDF beside the installer.
 
+## Next version
+
+### Everyday use
+
+- **Topics opens faster**: with thousands of conversations, Topics loads in about a third of the time, and a theme's page in about a sixth.
+
 ## 0.9.5 – 14 December 2026
 
 ### Everyday use

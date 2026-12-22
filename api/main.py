@@ -13,7 +13,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
-from sqlalchemy import or_
+from sqlalchemy import String, cast, or_
 from sqlalchemy.orm import Session
 
 from saw import APP_VERSION
@@ -439,10 +439,9 @@ def _shares(s: Session, file_ids: list[str] | None = None, thread_keys: list[str
     return out
 
 
-def _related_files(s: Session, p: Project | None, client_id: int | None, limit: int = 60) -> list[dict]:
-    """Files for a topic or client: filed in my client folders, found by search, or shared in its conversations."""
-    if not p and not client_id:
-        return []
+def _related_scope(s: Session, p: Project | None, client_id: int | None):
+    """Which files belong to a topic or client: a query for the ones filed or found for it, and the conversations
+    whose shared files count too."""
     if client_id:
         topic_ids = [x for (x,) in s.query(Project.id).filter(Project.client_id == client_id)]
         direct = s.query(File).filter(or_(File.client_id == client_id, File.project_id.in_(topic_ids or [-1])))
@@ -454,7 +453,37 @@ def _related_files(s: Session, p: Project | None, client_id: int | None, limit: 
             keys = [th.key for th in _scoped_threads(tq, p)]
         else:
             keys = [k for (k,) in s.query(Thread.key).filter(Thread.project_id == p.id)]
-    files = {f.id: f for f in direct.filter(or_(File.is_folder.is_(False), File.origin == "shared"))}
+    return direct.filter(or_(File.is_folder.is_(False), File.origin == "shared")), keys
+
+
+def _blocked_files(s: Session, p: Project | None, client_id: int | None) -> set[str]:
+    """Files taken off this topic by hand."""
+    if p is None or client_id:
+        return set()
+    from saw.models import TopicExclusion
+
+    return {key for (key,) in s.query(TopicExclusion.key).filter(
+        TopicExclusion.project_id == p.id, TopicExclusion.kind == "file")}
+
+
+def _related_count(s: Session, p: Project | None, client_id: int | None, limit: int = 500) -> int:
+    """How many files _related_files would list. A summary only shows the number, so it reads ids, not files."""
+    if not p and not client_id:
+        return 0
+    direct, keys = _related_scope(s, p, client_id)
+    ids = {fid for (fid,) in direct.with_entities(File.id)}
+    for i in range(0, len(keys), 500):
+        ids.update(fid for (fid,) in s.query(File.id).join(FileShare, FileShare.file_id == File.id)
+                   .filter(FileShare.thread_key.in_(keys[i:i + 500])).distinct())
+    return min(len(ids - _blocked_files(s, p, client_id)), limit)
+
+
+def _related_files(s: Session, p: Project | None, client_id: int | None, limit: int = 60) -> list[dict]:
+    """Files for a topic or client: filed in my client folders, found by search, or shared in its conversations."""
+    if not p and not client_id:
+        return []
+    direct, keys = _related_scope(s, p, client_id)
+    files = {f.id: f for f in direct}
     shares = _shares(s, thread_keys=keys) if keys else {}
     missing = [fid for fid in shares if fid not in files]
     if missing:
@@ -466,13 +495,8 @@ def _related_files(s: Session, p: Project | None, client_id: int | None, limit: 
     def activity(f: File) -> str:
         return max(filter(None, [_iso(f.modified_at)] + [x["shared_at"] for x in shares.get(f.id, [])]), default="")
 
-    if p is not None and not client_id:
-        from saw.models import TopicExclusion
-
-        blocked = {key for (key,) in s.query(TopicExclusion.key).filter(
-            TopicExclusion.project_id == p.id, TopicExclusion.kind == "file")}
-        files = {fid: f for fid, f in files.items() if fid not in blocked}
-    rows = sorted(files.values(), key=activity, reverse=True)[:limit]
+    blocked = _blocked_files(s, p, client_id)
+    rows = sorted((f for fid, f in files.items() if fid not in blocked), key=activity, reverse=True)[:limit]
     return [file_out(f, shares.get(f.id)) for f in rows]
 
 
@@ -1078,8 +1102,12 @@ def _scoped_threads(q, p: Project | None, client_id: int | None = None, limit: i
     q, keep = _thread_scope(q, p, client_id)
     if keep is None:
         return (q.limit(limit) if limit else q).all()
-    rows = [t for t in q.all() if keep(t)]
-    return rows[:limit] if limit else rows
+    # A theme's conversations are a few among all of them, so read only the tags, then load the ones that match.
+    tagged = q.filter(cast(Thread.theme_ids, String) != "[]").with_entities(Thread.key, Thread.theme_ids)
+    keys = [t.key for t in tagged if keep(t)][:limit]
+    found = {t.key: t for i in range(0, len(keys), 500)
+             for t in q.session.query(Thread).filter(Thread.key.in_(keys[i:i + 500]))}
+    return [found[k] for k in keys if k in found]
 
 
 def _scoped_events(s: Session, eq, p: Project | None, client_id: int | None = None) -> list[Event]:
@@ -1121,7 +1149,7 @@ def _summary(s: Session, p: Project | None, now: datetime, client: Client | None
         "next_meeting": {"subject": nxt.subject, "start": _iso(nxt.start)} if nxt else None,
         "top_people": [n for n, _ in people.most_common(5)],
         "sources": dict(Counter(t.source for t in recent)),
-        "docs": len(_related_files(s, p, cid, limit=500)),
+        "docs": _related_count(s, p, cid),
         "tasks": len(_open_tasks(s, p, cid)) if (p or cid) else 0,
         "pin_menu": bool(p and p.pin_menu),
         "pin_home": bool(p and p.pin_home),
