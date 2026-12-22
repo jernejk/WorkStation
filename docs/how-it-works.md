@@ -153,7 +153,8 @@ admin consent or IT involvement is needed. Analysis uses an Azure AI Foundry mod
   model, the same request goes again on the default tier. Anything you click (Ask, drafts, Prep me, Start my day, Check
   what I've done, Find topics now, Learn now) stays on the default tier. `SAW_LLM_FLEX=false` turns Flex off.
   When the AI model is busy, WorkStation tries up to three more times, never sooner than Azure asks: for up to 90 seconds
-  when you're waiting, or ten minutes in the background (`saw/llm_call.py`).
+  when you're waiting, or ten minutes in the background (`saw/llm_call.py`). Ask shows the wait, and has **Try again** if
+  there's still no answer.
   Calls and tokens are counted per task and day (`saw/llm_usage.py`; counts only, kept 14 days in `sync_state`
   `llm.usage`, never sent anywhere), shown by `GET /api/llm/usage` and `scripts/collect-diagnostics.ps1`.
 
