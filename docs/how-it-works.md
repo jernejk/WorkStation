@@ -14,7 +14,7 @@ Your laptop (the WorkStation app)                  Azure (pass-through only)
 │   │         files, tasks)    │                  │                        │──▶ Planner, To Do, OneNote, Users,
 │   │                          │                  │                        │    Viva Engage (GET only), Word
 │   ▼                          │                  └─────────────────────────┘
-│ Postgres ◀── analyse ───────────────────────────▶ Azure AI Foundry model
+│ Postgres ◀── analyse ───────────────────────────▶ Your AI provider
 │   ▲                          │                    (Responses API)
 │ api + portal (localhost)     │
 └──────────────────────────────┘
@@ -22,7 +22,7 @@ Your laptop (the WorkStation app)                  Azure (pass-through only)
 
 WorkStation runs on your own PC, as a Windows app. Microsoft 365 is reached through an Azure Logic App
 in your own subscription that relays to the Work IQ MCP connectors under your own sign-in, so no app registration,
-admin consent or IT involvement is needed. Analysis uses an Azure AI Foundry model in the same subscription.
+admin consent or IT involvement is needed. Analysis uses the provider selected in setup or Settings → AI model.
 
 ## What it collects and does
 
@@ -147,7 +147,10 @@ admin consent or IT involvement is needed. Analysis uses an Azure AI Foundry mod
   `saw/data/station_facts.txt`. The version they had is the one the installer replaced (it leaves
   `upgraded-from.txt` in the data folder), then WorkStation's own record. Fresh installs see nothing.
 - Collection runs at your saved interval while the machine is on (15 minutes by default), and catches up after time away. **Settings → WorkStation → Collection → Refresh every** offers 15 minutes, 30 minutes, 1 hour, 2 hours or 4 hours, with **Save**. The saved value overrides `SAW_COLLECT_INTERVAL_MINUTES` without a restart; unsaved installations retain their environment default. The worker picks up changes within a minute when idle, finishes an active run normally and schedules from the last run's request time. **Run now** stays immediate. Individual source throttles, background history fetching and daily update checks are unchanged; a long collection interval can also delay a source whose own throttle has elapsed.
-- **AI model costs:** work nobody is waiting for (reading conversations, the follow-up check, learning about you and
+- **GitHub Copilot** uses the official Copilot SDK in empty mode, with no built-in tools. Ask supplies its own
+  lookups. Automatic analysis and manual requests use the selected model and count towards the Copilot plan.
+  An unavailable model or exhausted allowance never redirects work to Azure.
+- **Azure AI model costs:** work nobody is waiting for (reading conversations, the follow-up check, learning about you and
   topic suggestions, during a collection run) is sent on Azure's **Flex** tier, which costs half as much for the same
   model and answers a little later when Azure is busy. If Flex is busy, takes over 10 minutes, or isn't offered for the
   model, the same request goes again on the default tier. Anything you click (Ask, drafts, Prep me, Start my day, Check

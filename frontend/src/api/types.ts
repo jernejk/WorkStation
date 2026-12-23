@@ -855,7 +855,12 @@ export interface Plate {
 }
 
 /** Settings → AI model (GET/PUT /api/settings/model). The API key itself is never returned. */
+export type ModelProvider = "azure" | "copilot";
+
 export interface ModelConfig {
+  provider: ModelProvider;
+  active_model: string;
+  // Azure fields are retained while a subscription provider is in use.
   base_url: string;
   model: string;
   reasoning_effort: string;

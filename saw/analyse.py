@@ -316,7 +316,7 @@ def complete_json(system: str, user: str) -> dict:
         body["reasoning"] = {"effort": settings.llm_reasoning_effort}
     resp, fell_back = None, False
     try:
-        if job.background and settings.llm_flex and settings.llm_model not in _NO_FLEX:
+        if settings._subscription is None and job.background and settings.llm_flex and settings.llm_model not in _NO_FLEX:
             resp = _on_flex(body)
             fell_back = resp is None
         if resp is None:

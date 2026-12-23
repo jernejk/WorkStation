@@ -288,6 +288,8 @@ def ai(s: Session) -> tuple[str, str]:
     from .model_keeper import azure_account
     from .setup_model import MANAGED, PREFERENCE
 
+    if llmconfig.subscription(s):
+        return "other", "own"
     values, _ = llmconfig.effective(s)
     if not (values.get("base_url") and values.get("model")):
         return "", "none"

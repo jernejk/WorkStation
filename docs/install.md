@@ -29,7 +29,7 @@ Setting it up takes about **30 minutes** the first time:
 | You need | Why, and what's enough |
 | --- | --- |
 | **A Windows 10 or 11 PC with Microsoft Edge** | WorkStation installs just for you. No admin rights are needed. |
-| **An Azure subscription** | For the AI model, and a small Logic App that connects WorkStation to Microsoft 365. |
+| **An Azure subscription** | For the Logic App that connects WorkStation to Microsoft 365, even if you choose another AI provider. |
 | **Owner or Contributor on that subscription** | WorkStation's setup creates the resource group, the Logic App, its connections and the AI model for you. |
 | **Your work Microsoft 365 account** | To connect your mail, calendar, Teams, files and so on. WorkStation reads them as you, with your permissions. |
 
@@ -103,6 +103,23 @@ closes itself when it's done, and the item gets a tick.
 
 ### Step 4: AI model
 
+Choose a provider here or later in **Settings → WorkStation → AI model**. Check your organisation allows the provider
+to receive your work content, including automatic analysis. This choice only changes the model. Your Microsoft 365
+connection still uses Azure.
+
+**GitHub Copilot**
+
+1. Choose **GitHub Copilot**. On the personal account with your Copilot seat, [create a fine-grained token](https://github.com/settings/personal-access-tokens/new).
+   Under **Account permissions**, add **Copilot Requests**. No private repository access is needed.
+2. Paste the token and choose **Load models**. The first time, the Copilot SDK downloads its runtime from GitHub.
+   Your organisation must allow Copilot CLI. The read-only token for the credits display in step 6 is separate.
+3. Choose a model and select **Test and save**. The test uses a short sample question. If it fails, check access,
+   the token expiry and remaining credits. WorkStation keeps the old provider until the test succeeds.
+4. To switch back, choose **Azure AI Foundry** and save your Azure settings. A previous deployment and key are
+   kept for you. The collector picks up changes within a minute when idle.
+
+**Azure AI Foundry**
+
 WorkStation shows your subscription's quota tier and the model it will create. Choose **Create my AI model**. In a
 minute or so it creates the resource, deploys the model, tests it and saves it. The key is encrypted, so only your
 Windows account on this PC can read it.
@@ -110,7 +127,7 @@ Windows account on this PC can read it.
 - On the **Free Tier** it starts with **gpt-5-mini**, and moves to **gpt-6.1-sol** when your subscription has it.
 - If your subscription has no quota for any model yet, it says so, with a link to request some. Choose **Skip for
   now** and add the model later.
-- Using your own model? Paste its endpoint, deployment name and key under **Or use your own model**, then **Test and
+- Using your own model? Paste its endpoint, deployment name and key under **Or use an existing Azure deployment**, then **Test and
   save** (see [section 7](#7-using-your-own-ai-model)).
 
 <img src="images/setup/4-model.png" alt="Setup step 4: the AI model" width="720">

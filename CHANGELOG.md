@@ -6,6 +6,8 @@ Key changes in each version, newest first. Shown on WorkStation's **About** page
 
 ### Everyday use
 
+- **Use GitHub Copilot**: choose a model from your Copilot subscription during setup or switch later in Settings → AI model.
+
 - **Topics opens faster**: with thousands of conversations, Topics loads in about a third of the time, and a theme's page in about a sixth.
 
 - **Pages catch up by themselves**: if WorkStation restarts or stops answering, a page says so, keeps what it had loaded, and refreshes when WorkStation is back.

@@ -8,7 +8,7 @@ goes, and the one thing it sends to its author. It applies to WorkStation as rel
 
 - Everything WorkStation collects is stored **on your PC**, in a database only your PC can reach.
 - It reads your Microsoft 365 work **as you**, through a Logic App in **your own** Azure subscription, and analyses it
-  with an AI model in **your own** subscription. Neither keeps what passes through.
+  with the AI provider you choose. Check your organisation allows that provider to process work content.
 - It can't change anything in Microsoft 365, apart from three things you turn on yourself and use by clicking: saving
   an email draft, posting a Teams reply you've read, and booking a block of time on your own calendar with no one
   invited (and taking it off again).
@@ -40,8 +40,12 @@ the data folder in place: delete it to remove everything.
 
 - **Your Logic App** (your Azure subscription) relays requests for your Microsoft 365 data, and the answers, under
   your own sign-in. It stores no content; its run history inputs and outputs are secured.
-- **Your AI model** (Azure AI Foundry, your subscription) receives text from your conversations, files and
-  questions, to summarise them, find what's asked of you, answer Ask and write drafts.
+- **Your AI provider** receives conversation and file content, questions, attachments and relevant context from your
+  Profile and searches, including during automatic analysis. Azure AI Foundry is the default. If you choose
+  **GitHub Copilot**, GitHub processes those prompts under your Copilot plan and model policies. Its SDK downloads
+  a runtime on first use and runs each request in a temporary folder. Only Ask has access to WorkStation lookups.
+  The Copilot Requests token is encrypted for your Windows account, separately from the optional credits token.
+  Saving another provider removes the Copilot Requests token from WorkStation. You can revoke it in GitHub.
 - **Microsoft 365** only receives what you ask for: an email draft saved to Outlook Drafts, a Teams reply you
   posted (and its Undo), or a block of time booked on your own calendar with no one invited (and its Undo or
   deletion). Each is off until you turn it on in Settings, and only happens when you click. WorkStation never sends
