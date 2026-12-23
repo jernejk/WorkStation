@@ -1,0 +1,108 @@
+# Called twice, on clean runners. Never execute scripts from the selected version here.
+name: Sign one Windows file
+on:
+  workflow_call:
+    inputs:
+      file:
+        required: true
+        type: string
+      artifact:
+        required: true
+        type: string
+      version:
+        required: true
+        type: string
+      source:
+        required: true
+        type: string
+      previous:
+        required: true
+        type: string
+    outputs:
+      artifact:
+        value: ${{ jobs.sign.outputs.artifact }}
+
+permissions: {}
+
+jobs:
+  sign:
+    if: >-
+      github.repository == 'loryanstrant/WorkStation' && github.ref == 'refs/heads/main' &&
+      github.ref_protected && github.event_name == 'workflow_dispatch' &&
+      github.workflow_ref == format('{0}/.github/workflows/release.yml@refs/heads/main', github.repository)
+    name: Approve signing ${{ inputs.file }} for ${{ inputs.version }}
+    runs-on: windows-latest
+    environment: azure-signing
+    permissions:
+      contents: read
+      actions: read
+      deployments: read
+      id-token: write
+    outputs:
+      artifact: ${{ steps.signed.outputs.artifact-id }}
+    env:
+      FILE: ${{ inputs.file }}
+      VERSION: ${{ inputs.version }}
+      SOURCE: ${{ inputs.source }}
+      PREVIOUS: ${{ inputs.previous }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Check signing configuration
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: ${{ inputs.artifact }}
+          AZURE_CLIENT_ID: ${{ vars.AZURE_SIGNING_CLIENT_ID }}
+          AZURE_TENANT_ID: ${{ vars.AZURE_SIGNING_TENANT_ID }}
+          SIGNING_ENDPOINT: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          SIGNING_ACCOUNT: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          SIGNING_PROFILE: ${{ vars.AZURE_SIGNING_PROFILE }}
+          SIGNING_PUBLISHER: ${{ vars.AZURE_SIGNING_PUBLISHER }}
+        run: |
+          python -m desktop.release_checks recheck
+          if ($LASTEXITCODE) { throw 'Release checks failed' }
+          if ($env:FILE -cnotin @('WorkStation.exe', "WorkStation-Setup-$env:VERSION.exe")) { throw 'Unexpected file' }
+          foreach ($key in @("AZURE_CLIENT_ID", "AZURE_TENANT_ID", "SIGNING_ENDPOINT", "SIGNING_ACCOUNT", "SIGNING_PROFILE", "SIGNING_PUBLISHER")) {
+            if ([string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($key))) { throw "Missing $key" }
+          }
+          if ($env:SIGNING_PUBLISHER -cne 'Strant Consulting Pty Ltd') { throw 'Unexpected publisher' }
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          artifact-ids: ${{ inputs.artifact }}
+          merge-multiple: true
+          path: unsigned
+      - name: Check the single executable
+        run: |
+          $files = @(Get-ChildItem unsigned -Force)
+          if ($files.Count -ne 1 -or $files[0].Name -cne $env:FILE -or $files[0].PSIsContainer -or $files[0].LinkType) {
+            throw 'Expected just the selected executable'
+          }
+      - name: Azure signing login
+        uses: azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e # v3
+        with:
+          client-id: ${{ vars.AZURE_SIGNING_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_SIGNING_TENANT_ID }}
+          allow-no-subscriptions: true
+      - name: Sign the selected file
+        uses: azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2
+        with:
+          endpoint: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          signing-account-name: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ vars.AZURE_SIGNING_PROFILE }}
+          files: ${{ github.workspace }}\unsigned\${{ inputs.file }}
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+          exclude-environment-credential: true
+          exclude-azure-cli-credential: false
+          cache-dependencies: false
+      - name: Verify signature before handoff
+        run: ./desktop/verify-signature.ps1 -Path "unsigned/$env:FILE" -ExpectedPublisher 'Strant Consulting Pty Ltd'
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        id: signed
+        with:
+          name: signed-${{ inputs.file }}-${{ github.run_attempt }}
+          path: unsigned/${{ inputs.file }}
+          if-no-files-found: error
+          retention-days: 2
