@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Callable
 
 W, H, FPS = 1280, 800, 30
-FADE = 0.4 # seconds each part overlaps the next
+FADE = 0.4  # seconds each part overlaps the next
 SANS, SCRIPT = "Open Sans", "Kaushan Script"
 
 CLIPS = {
@@ -264,11 +264,11 @@ def teams(a: Art) -> None:
     backdrop(a, 20, trees=False)
     a.text(W / 2, 128, "WorkStation loads your Teams chat list", 44, align=5)
     a.text(W / 2, 186, "A brief gateway timeout no longer marks Teams as out of date", 27, "d6e4fb", bold=False, align=5)
-    cards = (("Load the list", "WorkStation asks", BLUE, "", 0.4), ("Timed out", "No reply in time", "e0912a", "", 1.4),
-             ("Try once more", "The list only", "18a999", "1", 2.6), ("Sync carries on", "Chats come in", GREEN, "", 3.8))
+    cards = (("Load the list", "WorkStation asks", BLUE, 0.4), ("Timed out", "No reply in time", "e0912a", 1.4),
+             ("Try once more", "The list only", "18a999", 2.6), ("Sync carries on", "Chats come in", GREEN, 3.8))
     w, gap, y, h = 256, 36, 288, 236
     x0 = (W - 4 * w - 3 * gap) / 2
-    for i, (title, sub, colour, _, t) in enumerate(cards):
+    for i, (title, sub, colour, t) in enumerate(cards):
         x, cx = x0 + i * (w + gap), x0 + i * (w + gap) + w / 2
         fade = "\\fad(300,0)"
         a.shape(box(x - 3, y - 3, w + 6, h + 6, 18), colour, fade, start=t)

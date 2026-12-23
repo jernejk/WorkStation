@@ -10,6 +10,14 @@ A version's feature video (#204) goes under its heading as "Video: <version>.web
 frontend/public/whats-new, recorded with scripts/demo/record.py. It plays at the top of What's new, and About plays the
 newest one again.
 
+## 0.9.6
+
+Video: 0.9.6.webm
+
+- **Open Topics faster.** With thousands of conversations, Topics now loads in about a third of the time.
+- **Keep your place.** Pages refresh when WorkStation comes back, and Teams gets a second try if the chat list times out.
+- **Carry on in Ask.** Type your next question while you wait. If the connection drops, Ask checks for the answer when you're back.
+
 ## 0.9.5
 
 Video: 0.9.5.webm

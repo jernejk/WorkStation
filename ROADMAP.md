@@ -43,6 +43,12 @@ PR numbers: **G#n** is Gitea (gitea.strant.com/loryanstrant/WorkStation), the so
 
 Newest first. WorkStation (then Station @ Work) started on 2 October 2026.
 
+- **Version 0.9.6** (23 December 2026) brings together four contributions from GitHub.
+- **Ask picks up after a break** (#43). Ask checks for an answer when the connection returns, explains delays and lets you retry unanswered questions. Version 0.9.6.
+- **Pages recover after a restart** (#42). Pages keep what they last showed, refresh when WorkStation is back and tell you if a change might have failed. Version 0.9.6.
+- **Topics opens faster** (#41). Topics and themes load fewer conversations to work out what belongs on the page. Version 0.9.6.
+- **Teams tries the chat list again** (#40). A brief gateway timeout gets one more try before Teams is marked out of date. Version 0.9.6.
+
 - **Version 0.9.5** (14 December 2026): seven contributions from Jernej Kavka (GitHub #28–#34, imported as G#256–G#262), below. Its feature video joins the short videos from his pull requests (`scripts/demo/compose.py`).
 - **Needs you shows the request and its due date** (#32; G#260): each row on Today has what's asked and its earliest due date on its own line, and wraps on narrow windows; sign-in and update notices stay visible with the menu closed. Version 0.9.5.
 - **Pages load when opened** (#33; G#261): Ask, Settings and the other pages are split out of Today's bundle (about 37% less JavaScript at start), with **Reload WorkStation** if one can't load after an update. Version 0.9.5.
