@@ -43,7 +43,8 @@ PR numbers: **G#n** is Gitea (gitea.strant.com/loryanstrant/WorkStation), the so
 
 Newest first. WorkStation (then Station @ Work) started on 2 October 2026.
 
-- **Version 0.9.6** (23 December 2026) brings together four contributions from GitHub.
+- **Version 0.9.6** (23 December 2026) brings together six contributions from GitHub.
+- **Choose your AI provider** (#47, #49). Use GitHub Copilot or an eligible ChatGPT plan alongside the existing Azure AI Foundry option in setup and Settings. Version 0.9.6.
 - **Ask picks up after a break** (#43). Ask checks for an answer when the connection returns, explains delays and lets you retry unanswered questions. Version 0.9.6.
 - **Pages recover after a restart** (#42). Pages keep what they last showed, refresh when WorkStation is back and tell you if a change might have failed. Version 0.9.6.
 - **Topics opens faster** (#41). Topics and themes load fewer conversations to work out what belongs on the page. Version 0.9.6.

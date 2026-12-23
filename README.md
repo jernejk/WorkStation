@@ -288,9 +288,9 @@ list and each person's rap sheet. Your own content and automated mail don't coun
 <summary><b>Install it in minutes, and stay up to date</b></summary>
 
 One installer, no admin rights, with its own database. A setup wizard signs in to Azure, deploys a small Logic App
-that reaches Microsoft 365 with your own permissions, and creates an AI model. Once a day WorkStation checks for a new
+that reaches Microsoft 365 with your own permissions, and lets you choose an AI provider. Once a day WorkStation checks for a new
 version and gets it ready in the background; it installs in about a minute, without the installer, and shows what's
-new. It keeps the AI model up to date by itself, too.
+new. It keeps managed Azure models up to date, too.
 
 *The problem it solves:* a useful tool is no use to anyone if it takes a developer to set it up and keep it current.
 
@@ -321,7 +321,7 @@ The release workflow signs and timestamps new Windows builds through Azure Artif
   minutes while it's running.
 - **A Logic App in your own Azure subscription** relays to Microsoft 365's Work IQ connectors under your own sign-in.
   There's no app registration, admin consent or IT involvement, and it stores nothing.
-- **An AI model in your own subscription** reads conversations to find what's asked of you and to answer questions.
+- **Your chosen AI model** (Azure AI Foundry, GitHub Copilot or ChatGPT) reads conversations to find what's asked of you and to answer questions.
 
 WorkStation reads Microsoft 365; it can't change it, apart from saving an email draft or posting a Teams reply, each
 off until you turn it on and only when you click. Once a day it sends usage counts and a random installation ID, which

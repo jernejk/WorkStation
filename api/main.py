@@ -579,7 +579,7 @@ def status(s: Session = Depends(db)):
         "version": APP_VERSION,
         "me": {k: me.get(k) for k in ("name", "email", "title", "given")} if me else None,
         "proxy_configured": bool(settings.proxy_url),
-        "llm": {"enabled": settings.llm_enabled, "model": settings.llm_model or None},
+        "llm": {"enabled": settings.llm_enabled, "model": settings.active_model or None},
         "interval_minutes": settings.collect_interval_minutes,
         "last_run": run_out(last) if last else None,
         "active_run": run_out(active) if active else None,

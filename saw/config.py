@@ -1,10 +1,18 @@
 import os
 import re
+from dataclasses import dataclass, field
 from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from pydantic import AliasChoices, Field, field_validator
+from pydantic import AliasChoices, Field, PrivateAttr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+@dataclass(frozen=True)
+class Subscription:
+    provider: str
+    model: str
+    credential: str = field(repr=False)  # protected token or a reference to a protected login
 
 
 class Settings(BaseSettings):
@@ -152,8 +160,18 @@ class Settings(BaseSettings):
     projects_file: str = "config/projects.yaml"
     exclusions_file: str = "config/exclusions.yaml"
 
+    # Switch all subscription fields at once. Azure defaults and its key stay separate.
+    _subscription: Subscription | None = PrivateAttr(default=None)
+
+    @property
+    def active_model(self) -> str:
+        sub = self._subscription
+        return sub.model if sub else self.llm_model
+
     @property
     def llm_enabled(self) -> bool:
+        if self._subscription:
+            return bool(self._subscription.model and self._subscription.credential)
         return bool(self.llm_base_url and self.llm_api_key and self.llm_model)
 
     @field_validator("timezone")

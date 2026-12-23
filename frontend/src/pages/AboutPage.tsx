@@ -284,7 +284,7 @@ export default function AboutPage() {
         <ul className="list-disc space-y-1 pl-5">
           <li>Everything is stored in a Postgres database on this machine. The portal only listens on localhost.</li>
           <li>Microsoft 365 is read through Work IQ, with the signed-in account's own permissions. Nothing is stored in Azure.</li>
-          <li>Conversation text is sent to an Azure AI Foundry model for analysis.</li>
+          <li>WorkStation sends conversations, questions and attachments to the provider you choose in Settings → AI model.</li>
           <li>
             WorkStation changes nothing in Microsoft 365, apart from saving email drafts and posting Teams replies: both are off until you turn them on
             in Settings, and only happen when you click.

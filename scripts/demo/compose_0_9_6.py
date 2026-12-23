@@ -260,6 +260,8 @@ def opening(a: Art) -> None:
     a.text(82, 116, "OUR CHRISTMAS RELEASE", 26, GOLD, tags="\\fsp5")
     a.text(78, 150, "WorkStation 0.9.6", 88)
     a.text(82, 268, "Four presents to unwrap", 40, "d6e4fb", bold=False)
+    a.text(82, 364, "NEW IN SETTINGS", 24, GOLD, tags="\\fsp4", start=0.3, rise=True)
+    a.text(82, 405, "Choose ChatGPT or GitHub Copilot", 42, start=0.45, rise=True)
     for i, (colour, _, _, label) in enumerate(PRESENTS):
         x = 84 + i * 186
         present(a, x, 736, 132, colour, str(i + 1))

@@ -23,7 +23,7 @@ from email.utils import parsedate_to_datetime
 import httpx
 
 from . import llm_usage
-from .config import settings
+from .config import Subscription, settings
 
 log = logging.getLogger(__name__)
 
@@ -35,9 +35,23 @@ BUSY = frozenset({429, 500, 502, 503, 504})
 SLOW = (httpx.ReadTimeout, httpx.WriteTimeout, httpx.PoolTimeout)
 
 
+def subscribed(sub: Subscription, body: dict, timeout: float = TIMEOUT, lookup=None) -> dict:
+    from . import chatgpt_model, github_model
+
+    if sub.provider == "chatgpt":
+        return chatgpt_model.complete(sub, body, timeout)
+
+    if sub.provider == "copilot":
+        return github_model.complete(sub, body, timeout, lookup)
+    raise ValueError("Choose an AI provider in Settings.")
+
+
 def post(body: dict, timeout: float = TIMEOUT, retry: frozenset[int] = BUSY) -> dict:
     """Azure's answer to one Responses API request. When there isn't one, this raises httpx's own error, worded to read
     on from "The AI model didn't answer: ..."; the technical detail goes to the log."""
+    sub = settings._subscription
+    if sub:
+        return subscribed(sub, body, timeout)
     job = llm_usage.current()
     patience = job.patience if job.patience is not None else BACKGROUND if job.background else WAITING
     url = settings.llm_base_url.rstrip("/") + "/responses"

@@ -14,8 +14,8 @@ newest one again.
 
 Video: 0.9.6.webm
 
-- **Open Topics faster.** With thousands of conversations, Topics now loads in about a third of the time.
-- **Keep your place.** Pages refresh when WorkStation comes back, and Teams gets a second try if the chat list times out.
+- **Choose your AI provider.** You can now use ChatGPT or GitHub Copilot. The provider you choose receives work content for Ask and automatic analysis.
+- **Get back to work faster.** Topics opens faster, pages refresh after a restart and Teams retries a slow chat list.
 - **Carry on in Ask.** Type your next question while you wait. If the connection drops, Ask checks for the answer when you're back.
 
 ## 0.9.5

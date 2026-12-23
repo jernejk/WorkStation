@@ -1,8 +1,8 @@
-import ManagedModelPanel from "../components/ManagedModel";
+import ModelSelector, { names } from "../components/ModelSelector";
 import { createContext, useContext, useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { api } from "../api/client";
-import type { ClientConfig, DoneCheckLevel, ModelConfig, ModelTest, OrgConfig, ProjectConfig, RunInfo, ScheduleSettings, StatusInfo, TopicKind } from "../api/types";
+import type { ClientConfig, DoneCheckLevel, ModelConfig, OrgConfig, ProjectConfig, RunInfo, ScheduleSettings, StatusInfo, TopicKind } from "../api/types";
 import CollapsibleCard, { setAllSections } from "../components/CollapsibleCard";
 import HistoryBackfill from "../components/HistoryBackfill";
 import LoadProblem from "../components/LoadProblem";
@@ -605,160 +605,12 @@ function ConnectionSettings({ onSaved }: { onSaved: () => void }) {
 }
 
 function ModelSettings({ onSaved }: { onSaved: () => void }) {
-  const { data, reload } = useApi<ModelConfig>("/api/settings/model");
-  const blank = { base_url: "", model: "", reasoning_effort: "", api_key: "" };
-  const [form, setForm] = useState(blank);
-  const [busy, setBusy] = useState<"test" | "save" | "reset" | null>(null);
-  const [result, setResult] = useState<ModelTest | null>(null);
-  const [failedSave, setFailedSave] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (data) setForm({ base_url: data.base_url, model: data.model, reasoning_effort: data.reasoning_effort, api_key: "" });
-  }, [data]);
-
-  const set = (k: keyof typeof blank) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
-    setForm({ ...form, [k]: e.target.value });
-    setResult(null);
-    setFailedSave(false);
-  };
-  const changed =
-    !!data &&
-    (form.base_url !== data.base_url || form.model !== data.model || form.reasoning_effort !== data.reasoning_effort || !!form.api_key);
-  const anySaved = !!data && Object.values(data.sources).some((s) => s === "saved");
-
-  async function act(kind: "test" | "save" | "reset", force = false) {
-    setBusy(kind);
-    setErr(null);
-    try {
-      if (kind === "reset") {
-        await api.del("/api/settings/model");
-        setResult(null);
-      } else {
-        // Saving tries the values first, so a typo doesn't quietly stop the analysis.
-        const test = force ? null : await api.post<ModelTest>("/api/settings/model/test", form);
-        if (test) setResult(test);
-        if (kind === "save" && (force || test?.ok)) {
-          await api.put("/api/settings/model", form);
-          setFailedSave(false);
-        } else if (kind === "save") {
-          setFailedSave(true);
-          return;
-        } else {
-          return;
-        }
-      }
-      await reload();
-      onSaved();
-    } catch (e) {
-      setErr((e as Error).message);
-    } finally {
-      setBusy(null);
-    }
-  }
-
-  const source = (k: keyof ModelConfig["sources"]) =>
-    data && <span className="ml-1 normal-case tracking-normal muted">({data.sources[k] === "saved" ? "changed here" : "from .env"})</span>;
-  let host = "";
-  try {
-    host = data?.base_url ? new URL(data.base_url).host : "";
-  } catch {
-    /* shown as typed */
-  }
-
+  const { data, error, reload } = useApi<ModelConfig>("/api/settings/model");
   return (
-    <CollapsibleCard
-      id="model"
-      title="AI model"
-      summary={data && (data.enabled ? `${data.model}${host ? ` on ${host}` : ""}` : "Not configured: heuristics only")}
-    >
-      <p className="text-sm leading-relaxed muted">
-        The Azure AI Foundry or Azure OpenAI model that reads conversations, answers Ask, learns your Profile and preps meetings. WorkStation
-        starts with the values in <code>.env</code>; anything changed here replaces them straight away (the collector picks it up
-        within a minute).
-      </p>
-      <ManagedModelPanel onChanged={() => { reload(); onSaved(); }} />
-      <form
-        className="mt-3 grid max-w-3xl gap-3 md:grid-cols-2"
-        onSubmit={(e) => {
-          e.preventDefault();
-          act("save");
-        }}
-      >
-        <Field id="model-url" label="Endpoint" className="md:col-span-2">
-          <input
-            id="model-url"
-            className="input"
-            placeholder="https://<resource>.services.ai.azure.com/openai/v1"
-            value={form.base_url}
-            onChange={set("base_url")}
-            autoComplete="off"
-            spellCheck={false}
-          />
-          <div className="mt-1 text-xs muted">The v1 (Responses API) endpoint. {source("base_url")}</div>
-        </Field>
-        <Field id="model-name" label="Model (deployment name)">
-          <input id="model-name" className="input" placeholder="gpt-6.1-sol" value={form.model} onChange={set("model")} autoComplete="off" spellCheck={false} />
-          <div className="mt-1 text-xs muted">{source("model")}</div>
-        </Field>
-        <Field id="model-effort" label="Reasoning effort">
-          <select id="model-effort" className="input" value={form.reasoning_effort} onChange={set("reasoning_effort")}>
-            {(data?.efforts ?? [""]).map((x) => (
-              <option key={x} value={x}>
-                {x ? x[0].toUpperCase() + x.slice(1) : "Model's default"}
-              </option>
-            ))}
-          </select>
-          <div className="mt-1 text-xs muted">Higher is slower and costs more. Low suits most analysis. {source("reasoning_effort")}</div>
-        </Field>
-        <Field id="model-key" label="API key" className="md:col-span-2">
-          <input
-            id="model-key"
-            type="password"
-            className="input"
-            placeholder={data?.api_key_set ? `Set${data.api_key_hint ? ` (ends ${data.api_key_hint.slice(1)})` : ""}. Leave blank to keep it.` : "Paste the key"}
-            value={form.api_key}
-            onChange={set("api_key")}
-            autoComplete="new-password"
-          />
-          <div className="mt-1 text-xs muted">
-            {data &&
-              (data.key_encrypted
-                ? "Saved encrypted, so only your Windows account on this machine can read it. "
-                : "Saved in WorkStation's database, as it is in .env. ")}
-            It's never shown again. {source("api_key")}
-          </div>
-        </Field>
-        <div className="flex flex-wrap items-center gap-2 md:col-span-2">
-          <button className="btn-primary" disabled={!changed || !!busy}>
-            {busy === "save" ? "Checking…" : "Save"}
-          </button>
-          <button type="button" className="btn-secondary" disabled={!!busy} onClick={() => act("test")} title="Send the model one short question with these values, without saving them">
-            {busy === "test" ? "Testing…" : "Test"}
-          </button>
-          {anySaved && (
-            <button type="button" className="btn-secondary" disabled={!!busy} onClick={() => act("reset")} title="Forget what was changed here and go back to the values in .env">
-              {busy === "reset" ? "Resetting…" : "Use .env's values"}
-            </button>
-          )}
-        </div>
-      </form>
-      {result && (
-        <div className={`mt-3 text-sm ${result.ok ? "text-teal-700 dark:text-teal-300" : "text-red-600"}`} role="status">
-          {result.ok ? "✅ " : "❌ "}
-          {result.message}
-          {failedSave && (
-            <>
-              {" "}
-              Not saved.{" "}
-              <button type="button" className="text-brand-700 underline dark:text-brand-300" onClick={() => act("save", true)} title="Save these values even though the test failed">
-                Save anyway
-              </button>
-            </>
-          )}
-        </div>
-      )}
-      {err && <div className="mt-2 text-sm text-red-600">{err}</div>}
+    <CollapsibleCard id="model" title="AI model"
+      summary={data && (data.enabled ? `${data.active_model} on ${names[data.provider]}` : "Not configured: heuristics only")}>
+      {error && <p role="alert">{error}</p>}
+      {data && <ModelSelector data={data} onSaved={() => { reload(); onSaved(); }} />}
     </CollapsibleCard>
   );
 }
