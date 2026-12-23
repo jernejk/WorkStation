@@ -124,10 +124,17 @@ def _stand_ins(slow_ai: bool = False) -> None:
     import saw.azure_usage
     import saw.copilot_usage
     import saw.crimes
+    import saw.github_model
+    import saw.llmconfig
     import saw.mcp
     import saw.setup_azure as az
 
     saw.mcp.McpClient = world.FakeMcp
+    # Never start an external runtime in the demo, even with an accidentally pasted real token.
+    saw.github_model.models = lambda sub: [{"id": "gpt-5-mini", "name": "GPT-5 mini"},
+                                          {"id": "gpt-6.1-sol", "name": "GPT-6.1 Sol"}]
+    saw.github_model.complete = lambda *a, **kw: {"output_text": '{"ok":true}'}
+    saw.llmconfig.test = lambda *a, **kw: {"ok": True, "message": "Demo model answered.", "seconds": 0.1}
     saw.analyse.complete_json = world.fake_complete_json
     if not slow_ai:
         saw.ask.call_model = world.fake_call_model

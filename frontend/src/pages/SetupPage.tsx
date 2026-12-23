@@ -1,5 +1,6 @@
 import EdgeExtensionSetup from "../components/EdgeExtensionSetup";
-import CreateModel from "../components/CreateModel";
+import ModelSelector from "../components/ModelSelector";
+import { useApi } from "../lib/useApi";
 import Waiting from "../components/Waiting";
 import SetupFact from "../components/SetupFact";
 import { AppearanceFields, PersonaliseFields } from "../components/Personalise";
@@ -8,7 +9,7 @@ import { OrganisationFields } from "../components/Organisation";
 import { LOCALE } from "../lib/locale";
 import { useEffect, useRef, useState } from "react";
 import { api } from "../api/client";
-import type { CopilotUsage, ModelTest } from "../api/types";
+import type { CopilotUsage, ModelConfig } from "../api/types";
 import { loadSubscriptions, SubscriptionsProgress, type Subscription, type SubscriptionsStatus } from "../lib/azure";
 
 type Azure = {
@@ -120,8 +121,7 @@ export default function SetupPage() {
   const listing = useRef(false);
   const [target, setTarget] = useState({ subscription: "", resource_group: "WorkStation", location: nearestRegion() });
   const [conns, setConns] = useState<Conn[] | null>(null);
-  const [model, setModel] = useState({ base_url: "", model: "", reasoning_effort: "low", api_key: "" });
-  const [modelResult, setModelResult] = useState<ModelTest | null>(null);
+  const model = useApi<ModelConfig>(step === 3 ? "/api/settings/model" : null);
   const [profiles, setProfiles] = useState<Profile[] | null>(null);
   const [picked, setPicked] = useState<string[]>([]);
   const [gh, setGh] = useState<CopilotUsage | null>(null);
@@ -254,7 +254,7 @@ export default function SetupPage() {
           <img src="/app-logo.svg" alt="" className="h-10 w-10" />
           <div>
             <h1 className="text-2xl font-bold">Set up WorkStation</h1>
-            <p className="text-sm muted">About 10 minutes. Everything stays on this computer and in your own Azure subscription.</p>
+            <p className="text-sm muted">About 10 minutes. Choose where your work is analysed in the AI model step.</p>
           </div>
         </div>
         <ol className="flex flex-wrap gap-2 text-xs">
@@ -406,42 +406,9 @@ export default function SetupPage() {
 
         {step === 3 && (
           <Step n={4} title="AI model" busy={busy}>
-            <p>
-              WorkStation uses an Azure AI Foundry model to understand conversations, answer Ask and prepare meetings. Without one, it still works with
-              simpler rules.
-            </p>
-            {setup?.model_enabled && <p className="text-teal-700 dark:text-teal-300">✅ A model is already set up. You can change it here or in Settings.</p>}
-            {!setup?.model_enabled && <CreateModel onDone={() => setStep(4)} />}
-            <div className="pt-1 text-sm font-semibold">{setup?.model_enabled ? "Change it" : "Or use your own model"}</div>
-            <p className="text-xs muted">The endpoint, deployment name and key of a model you (or someone else) already created in Azure AI Foundry.</p>
-            <input className="input" placeholder="Endpoint: https://<resource>.services.ai.azure.com/openai/v1" value={model.base_url} onChange={(e) => setModel({ ...model, base_url: e.target.value })} />
-            <div className="grid gap-3 sm:grid-cols-2">
-              <input className="input" placeholder="Model (deployment name)" value={model.model} onChange={(e) => setModel({ ...model, model: e.target.value })} />
-              <input className="input" type="password" placeholder="API key" autoComplete="new-password" value={model.api_key} onChange={(e) => setModel({ ...model, api_key: e.target.value })} />
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <button
-                className="btn-primary"
-                disabled={busy || !model.base_url || !model.model || !model.api_key}
-                onClick={() =>
-                  act(async () => {
-                    const t = await api.post<ModelTest>("/api/settings/model/test", model);
-                    setModelResult(t);
-                    if (t.ok) {
-                      await api.put("/api/settings/model", model);
-                      setStep(4);
-                    }
-                  })
-                }
-              >
-                Test and save
-              </button>
-              <button className="btn-secondary" onClick={() => setStep(4)}>
-                {setup?.model_enabled ? "Keep the current model" : "Skip for now"}
-              </button>
-            </div>
-            {modelResult && !modelResult.ok && <Err e={modelResult.message} />}
-            {busy && <Waiting extras={false} delay={SLOW} steps={["Sending the model a test question…", "Waiting for its answer…"]} />}
+            {model.data && <ModelSelector data={model.data} onSaved={() => setStep(4)} onSkip={() => setStep(4)} />}
+            {model.loading && <p>Loading model settings…</p>}
+            {model.error && <><Err e={model.error} /><button className="btn-secondary" onClick={model.reload}>Try again</button></>}
           </Step>
         )}
 

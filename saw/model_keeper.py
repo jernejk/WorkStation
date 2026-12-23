@@ -128,6 +128,8 @@ def refresh(s, now: datetime | None = None, force: bool = False) -> dict:
     """In each run: starts the check in the background when it's due (daily, weekly when left alone, later after
     failures). Never waits for Azure."""
     now = now or datetime.now(timezone.utc)
+    if llmconfig.subscription(s):
+        return {}
     if not force and not due(get_state(s, KEY) or {}, now):
         return {}
     if _lock.locked():
@@ -187,6 +189,8 @@ def _left_alone(why: str) -> dict:
 
 def _keep(now: datetime) -> dict:
     with SessionLocal() as s:
+        if llmconfig.subscription(s):
+            return _left_alone("You chose a subscription model in Settings.")
         values, _ = llmconfig.effective(s)
         managed = dict(get_state(s, sm.MANAGED) or {})
         target = get_state(s, TARGET) or {}

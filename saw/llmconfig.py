@@ -13,7 +13,7 @@ import httpx
 from sqlalchemy.orm import Session
 
 from . import secret
-from .config import settings
+from .config import Subscription, settings
 from .state import get_state, set_state
 
 log = logging.getLogger(__name__)
@@ -53,10 +53,16 @@ def effective(s: Session) -> tuple[dict, dict]:
     return values, sources
 
 
+def subscription(s: Session) -> Subscription | None:
+    sub = _saved(s).get("subscription")
+    return Subscription(**sub) if sub else None
+
+
 def load(s: Session) -> None:
     values, _ = effective(s)
     for f in FIELDS:
         setattr(settings, f"llm_{f}", values[f])
+    settings._subscription = subscription(s)
 
 
 _last_check = 0.0
@@ -73,15 +79,18 @@ def refresh(s: Session, every: float = 60) -> None:
 
 def view(s: Session) -> dict:
     values, sources = effective(s)
+    sub = subscription(s)
     key = values["api_key"]
     return {
+        "provider": sub.provider if sub else "azure",
+        "active_model": sub.model if sub else values["model"],
         "base_url": values["base_url"],
         "model": values["model"],
         "reasoning_effort": values["reasoning_effort"],
         "api_key_set": bool(key),
         "api_key_hint": f"…{key[-4:]}" if len(key) >= 12 else None,
         "sources": sources,
-        "enabled": bool(values["base_url"] and key and values["model"]),
+        "enabled": bool(sub) or bool(values["base_url"] and key and values["model"]),
         "key_encrypted": secret.encrypted(),
         "efforts": list(EFFORTS),
     }
@@ -98,13 +107,26 @@ def validate(base_url: str, model: str, effort: str) -> tuple[str, str, str]:
     return base_url, model, effort
 
 
-def save(s: Session, base_url: str, model: str, effort: str, api_key: str | None) -> dict:
+def save(s: Session, base_url: str, model: str, effort: str, api_key: str | None, *, select: bool = False) -> dict:
     """Saves all three fields; the API key only when one is given (None or blank keeps the current one)."""
     base_url, model, effort = validate(base_url, model, effort)
     saved = dict(_saved(s))
+    if "subscription" in saved and not select:
+        # A deployment or daily check started before the user switched away.
+        raise ValueError("The AI provider changed. Your selection has been kept.")
+    saved.pop("subscription", None)
     saved.update(base_url=base_url, model=model, reasoning_effort=effort)
     if api_key and api_key.strip():
         saved["api_key"] = secret.protect(api_key.strip())
+    set_state(s, KEY, saved)
+    s.flush()
+    load(s)
+    return view(s)
+
+
+def choose(s: Session, sub: Subscription) -> dict:
+    saved = dict(_saved(s))
+    saved["subscription"] = {"provider": sub.provider, "model": sub.model, "credential": sub.credential}
     set_state(s, KEY, saved)
     s.flush()
     load(s)

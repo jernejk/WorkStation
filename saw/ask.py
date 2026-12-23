@@ -824,7 +824,33 @@ def run_agent(
     items: list[dict] = [{"role": "system", "content": system}, *history, {"role": "user", "content": question}]
     steps: list[dict] = []
     on_status("Thinking…")
+
+    def lookup(name: str, args: dict) -> str:
+        label = status_text(name, args)
+        on_status(label)
+        started = time.monotonic()
+        out = run_tool(s, name, args)
+        steps.append({"tool": name, "args": args, "label": label.rstrip("…"),
+                      "ms": int((time.monotonic() - started) * 1000)})
+        return out
+
+    # The Copilot SDK owns the tool loop. Give it only the same lookups as the Responses loop below.
+    sub = settings._subscription
+    if sub and sub.provider == "copilot" and call_model is _real_call_model:
+        from . import llm_call
+
+        with llm_usage.task("ask", on_wait=on_wait):
+            try:
+                resp = llm_call.subscribed(sub, {"input": items, "tools": tool_specs()}, lookup=lookup)
+            except Exception:
+                llm_usage.record("ask", None, failed=True)
+                raise
+            llm_usage.record("ask", resp.get("usage"))
+            return _text(resp).strip(), steps
+
     for _round in range(MAX_TOOL_ROUNDS + 1):
+        if settings._subscription != sub:
+            raise RuntimeError("The AI provider changed. Please ask again.")
         with llm_usage.task("ask", on_wait=on_wait):
             resp = call_model(items)
         output = resp.get("output", []) or []
@@ -841,13 +867,7 @@ def run_agent(
                 args = json.loads(c.get("arguments") or "{}")
             except json.JSONDecodeError:
                 args = {}
-            label = status_text(name, args)
-            on_status(label)
-            started = time.monotonic()
-            out = run_tool(s, name, args)
-            steps.append(
-                {"tool": name, "args": args, "label": label.rstrip("…"), "ms": int((time.monotonic() - started) * 1000)}
-            )
+            out = lookup(name, args)
             items.append({"type": "function_call_output", "call_id": c.get("call_id"), "output": out})
         on_status("Thinking…")
     return "I couldn't produce an answer.", steps

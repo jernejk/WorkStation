@@ -115,7 +115,7 @@ def llm_usage_totals(days: int = 7, s: Session = Depends(db)):
 
     saved = lu.save(s)
     s.commit()
-    return {"flex": settings.llm_flex, "model": settings.llm_model, "days": max(1, min(days, lu.KEEP_DAYS)),
+    return {"flex": settings._subscription is None and settings.llm_flex, "model": settings.active_model, "days": max(1, min(days, lu.KEEP_DAYS)),
             "tasks": lu.totals(saved, last=max(1, min(days, lu.KEEP_DAYS)))}
 
 
