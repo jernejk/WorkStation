@@ -39,8 +39,9 @@ Do not push tags manually. Configure the [signing rules](#one-time-password-free
      such as the video's address, goes at the top. A title that isn't in the changelog stops the release. For fixes alone, omit the file if there is no media.
    - **A short video**: record the demo world with `scripts/demo/record.py <version>` (add a scenes function for the
      version first), which writes `frontend/public/whats-new/<version>.webm` (keep it under 4 MB). Add
-     `Video: <version>.webm` under the version's heading in `saw/data/whats_new.md`: What's new plays it after the
-     update, muted, and About → Version and updates offers it again. It also writes
+     `Video: <version>.webm` under the version's heading in `saw/data/whats_new.md`. What's new starts the video
+     muted after an update. For videos with audio, check that **Play from the start with sound** and
+     **Watch what's new** in About → Version and updates both play the opening with sound. The script also writes
      `desktop/dist/whats-new-<version>.mp4`: drop that into any GitHub comment box (signed in, without posting) and
      put the `https://github.com/user-attachments/assets/…` address it gives on its own line at the top of
      `docs/releases/<version>.md`, so the release page plays it. GitHub only plays videos it hosts itself.

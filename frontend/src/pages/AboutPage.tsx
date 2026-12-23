@@ -101,7 +101,7 @@ function WatchAgain() {
       </button>
       {open && (
         <div className="max-w-3xl">
-          <FeatureVideo video={data.video} autoPlay />
+          <FeatureVideo video={data.video} />
         </div>
       )}
     </div>

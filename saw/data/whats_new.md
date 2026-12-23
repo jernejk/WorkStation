@@ -10,6 +10,14 @@ A version's feature video (#204) goes under its heading as "Video: <version>.web
 frontend/public/whats-new, recorded with scripts/demo/record.py. It plays at the top of What's new, and About plays the
 newest one again.
 
+## 0.9.6
+
+Video: 0.9.6.webm
+
+- **Choose your AI provider.** You can now use ChatGPT or GitHub Copilot. The provider you choose receives work content for Ask and automatic analysis.
+- **Get back to work faster.** Topics opens faster, pages refresh after a restart and Teams retries a slow chat list.
+- **Carry on in Ask.** Type your next question while you wait. If the connection drops, Ask checks for the answer when you're back.
+
 ## 0.9.5
 
 Video: 0.9.5.webm

@@ -2,7 +2,7 @@
 
 Key changes in each version, newest first. Shown on WorkStation's **About** page and shared as a PDF beside the installer.
 
-## Next version
+## 0.9.6 – 23 December 2026
 
 ### Everyday use
 
@@ -12,35 +12,35 @@ Key changes in each version, newest first. Shown on WorkStation's **About** page
 
 - **Use GitHub Copilot**: choose a model from your Copilot subscription during setup or switch later in Settings → AI model.
 
-- **Topics opens faster**: with thousands of conversations, Topics loads in about a third of the time, and a theme's page in about a sixth.
+- **Topics opens faster**: with thousands of conversations, Topics loads in about a third of the time and a theme in about a sixth.
 
-- **Pages catch up by themselves**: if WorkStation restarts or stops answering, a page says so, keeps what it had loaded, and refreshes when WorkStation is back.
+- **Pages catch up by themselves**: if WorkStation stops answering, the page keeps what it had loaded and refreshes when WorkStation is back.
 
-  **Try again** checks straight away. A list that couldn't load no longer looks empty or says Loading… for good, and Settings no longer looks as if nothing is set up.
+  **Try again** checks straight away. If a list or your settings can't load, the page tells you what happened.
 
-- **Know when a change didn't go through**: if marking something done or moving it to a topic fails, WorkStation says so and shows the list as it really is.
+- **Know whether a change went through**: if the connection drops while you mark something done or move it to a topic, WorkStation checks the list again.
 
-  A change is never sent twice by itself.
+  WorkStation warns you if it can't confirm the change. It never sends the change again on its own.
 
-- **Ask carries on when something goes wrong**: your answer still arrives if the connection drops, and a question that gets no answer has **Try again**.
+- **Ask picks up where you left off**: Ask checks for your answer when the connection returns and offers **Try again** if there's no answer.
 
-  When the AI model is busy, it says so and when it will try again. You can type your next question, or open another conversation, while an answer is on its way.
+  While you wait, you can type your next question or open another conversation.
 
 ### Fixes
 
 - **Azure setup**: choose a region your subscription supports. WorkStation looks nearby if the model is unavailable there.
 
-- **When the AI model is busy**: WorkStation waits as long as Azure asks before trying again, stops in good time, and says why there's no answer.
+- **When the AI model is busy**: Ask tells you how long it will wait before trying again and explains if it has to stop.
 
-- **Run now can be pressed again**: if it fails, the button in Settings no longer stays switched off until you reopen the page.
+- **Run now works again after a failure**: you can try another collection straight away without reopening Settings.
 
-- **Interests and Edge profiles are kept**: adding one in Settings can no longer replace the others when they hadn't loaded yet.
+- **Interests and Edge profiles are kept**: Settings loads the ones you've saved before you add another, so you keep the whole list.
 
 - **Lists load once**: Today, Conversations, Asked of me and Done for you no longer load the same list twice after you change something.
 
 - **Name crimes**: every misspelling counts, even when the same name appears twice in one message.
 
-- **Teams sync recovers from a brief gateway timeout**: WorkStation retries the chat list once before marking Teams as out of date.
+- **Teams retries a slow chat list**: if the chat list times out at the gateway, WorkStation waits five seconds and tries once more.
 
 ## 0.9.5 – 14 December 2026
 

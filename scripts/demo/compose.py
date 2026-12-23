@@ -5,10 +5,12 @@ videos (in their pull requests), this joins those instead: a title card, each cl
 with the pull request number in its corner covered, since it's the contributor's fork's numbering), and a closing card.
 It writes the same two files as record.py:
 
-    .venv\\Scripts\\python.exe scripts\\demo\\compose.py 0.9.5
+    .venv\\Scripts\\python.exe scripts\\demo\\compose.py 0.9.6
 
 frontend/public/whats-new/<version>.webm (the app's) and desktop/dist/whats-new-<version>.mp4 (for the release notes;
 not committed). The clips are downloaded from their pinned addresses (VIDEOS). Needs ffmpeg.
+
+The Christmas video for 0.9.6 uses its own artwork and cuts. See compose_0_9_6.py for the fonts and clips.
 """
 from __future__ import annotations
 
@@ -19,6 +21,11 @@ import sys
 import tempfile
 import urllib.request
 from pathlib import Path
+
+if __package__:
+    from . import compose_0_9_6
+else:
+    import compose_0_9_6
 
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "frontend" / "public" / "whats-new"
@@ -31,6 +38,7 @@ COVER = {"light": (1476, 54, 380, 42, "0xf4f5fa"), "dark": (624, 80, 112, 34, "0
 
 JK = "https://raw.githubusercontent.com/jernejk/WorkStation"
 VIDEOS = {
+    "0.9.6": {"build": compose_0_9_6.build},
     "0.9.5": {
         "intro": ("What's new in WorkStation 0.9.5", "Improvements from Jernej Kavka"),
         "clips": [
@@ -85,10 +93,18 @@ def clip(tmp: Path, i: int, src: Path, cover: str, credit: str) -> Path:
 def main() -> None:
     p = argparse.ArgumentParser(description="Join contributed clips into a version's feature video.")
     p.add_argument("version", choices=sorted(VIDEOS))
-    version = p.parse_args().version
+    p.add_argument("--clips", type=Path, help="0.9.6 only: a folder with the clips already downloaded")
+    args = p.parse_args()
+    version = args.version
     v = VIDEOS[version]
+    if args.clips is not None and "build" not in v:
+        p.error(f"--clips is not supported for {version}")
     tmp = Path(tempfile.mkdtemp(prefix="ws-compose-"))
     try:
+        if "build" in v:
+            for made in v["build"](ff, tmp, OUT, ROOT / "desktop" / "dist", args.clips):
+                print(f"  {made.relative_to(ROOT)}  {made.stat().st_size // 1024} KB")
+            return
         parts = [card(tmp, "intro", *v["intro"], 3.5)]
         for i, (url, cover) in enumerate(v["clips"]):
             src = tmp / f"src{i}.mp4"
