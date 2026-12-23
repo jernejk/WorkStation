@@ -9,6 +9,8 @@ It writes the same two files as record.py:
 
 frontend/public/whats-new/<version>.webm (the app's) and desktop/dist/whats-new-<version>.mp4 (for the release notes;
 not committed). The clips are downloaded from their pinned addresses (VIDEOS). Needs ffmpeg.
+
+0.9.6 is cut scene by scene with its own artwork: see compose_0_9_6.py.
 """
 from __future__ import annotations
 
@@ -84,11 +86,19 @@ def clip(tmp: Path, i: int, src: Path, cover: str, credit: str) -> Path:
 
 def main() -> None:
     p = argparse.ArgumentParser(description="Join contributed clips into a version's feature video.")
-    p.add_argument("version", choices=sorted(VIDEOS))
-    version = p.parse_args().version
-    v = VIDEOS[version]
+    p.add_argument("version", choices=sorted([*VIDEOS, "0.9.6"]))
+    p.add_argument("--clips", type=Path, help="0.9.6 only: a folder with the clips already downloaded")
+    args = p.parse_args()
+    version = args.version
     tmp = Path(tempfile.mkdtemp(prefix="ws-compose-"))
     try:
+        if version == "0.9.6":  # drawn and cut scene by scene, so it has a recipe of its own
+            import compose_0_9_6
+
+            for made in compose_0_9_6.build(ff, tmp, OUT, ROOT / "desktop" / "dist", args.clips):
+                print(f"  {made.relative_to(ROOT)}  {made.stat().st_size // 1024} KB")
+            return
+        v = VIDEOS[version]
         parts = [card(tmp, "intro", *v["intro"], 3.5)]
         for i, (url, cover) in enumerate(v["clips"]):
             src = tmp / f"src{i}.mp4"
