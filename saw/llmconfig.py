@@ -1,6 +1,6 @@
 """The language model's settings. .env gives the defaults (SAW_LLM_*); Settings can change them, saved in the database.
 
-Everything reads them from ``settings.llm_*``; ``load`` puts the effective values there. The API loads them at
+Azure settings stay in ``settings.llm_*``. An optional subscription takes precedence for model requests. The API loads them at
 startup and after a change; the worker checks the database before each run, so a worker in another process picks
 up a change within a minute. The API key is saved with ``saw.secret`` and never sent back to the browser.
 """
@@ -90,7 +90,7 @@ def view(s: Session) -> dict:
         "api_key_set": bool(key),
         "api_key_hint": f"…{key[-4:]}" if len(key) >= 12 else None,
         "sources": sources,
-        "enabled": bool(sub) or bool(values["base_url"] and key and values["model"]),
+        "enabled": bool(sub.model and sub.credential) if sub else bool(values["base_url"] and key and values["model"]),
         "key_encrypted": secret.encrypted(),
         "efforts": list(EFFORTS),
     }

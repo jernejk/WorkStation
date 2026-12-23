@@ -406,7 +406,7 @@ export default function SetupPage() {
 
         {step === 3 && (
           <Step n={4} title="AI model" busy={busy}>
-            {model.data && <ModelSelector data={model.data} onSaved={() => setStep(4)} onSkip={() => setStep(4)} />}
+            {model.data && <ModelSelector data={model.data} onAccountChange={model.reload} onSaved={() => setStep(4)} onSkip={() => setStep(4)} />}
             {model.loading && <p>Loading model settings…</p>}
             {model.error && <><Err e={model.error} /><button className="btn-secondary" onClick={model.reload}>Try again</button></>}
           </Step>

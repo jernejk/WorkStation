@@ -321,7 +321,7 @@ The release workflow signs and timestamps new Windows builds through Azure Artif
   minutes while it's running.
 - **A Logic App in your own Azure subscription** relays to Microsoft 365's Work IQ connectors under your own sign-in.
   There's no app registration, admin consent or IT involvement, and it stores nothing.
-- **Your chosen AI model** (Azure AI Foundry or GitHub Copilot) reads conversations to find what's asked of you and to answer questions.
+- **Your chosen AI model** (Azure AI Foundry, GitHub Copilot or ChatGPT) reads conversations to find what's asked of you and to answer questions.
 
 WorkStation reads Microsoft 365; it can't change it, apart from saving an email draft or posting a Teams reply, each
 off until you turn it on and only when you click. Once a day it sends usage counts and a random installation ID, which

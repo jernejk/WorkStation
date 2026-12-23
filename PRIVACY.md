@@ -46,6 +46,12 @@ the data folder in place: delete it to remove everything.
   a runtime on first use and runs each request in a temporary folder. Only Ask has access to WorkStation lookups.
   The Copilot Requests token is encrypted for your Windows account, separately from the optional credits token.
   Saving another provider removes the Copilot Requests token from WorkStation. You can revoke it in GitHub.
+- **ChatGPT**, if selected, receives the same work content through OpenAI’s Responses API using your authorised
+  plan. WorkStation requests no response storage (`store: false`). Your plan’s data policies apply. Sign-in shares
+  a random identifier for this installation with OpenAI and returns basic account details and tokens. WorkStation
+  encrypts these for your Windows account. Changing providers leaves the sign-in available. Choose **ChatGPT →
+  Sign out** to remove tokens and request revocation. A local registration identifier and account reference remain
+  so you can sign in again. WorkStation has no access to your ChatGPT conversations.
 - **Microsoft 365** only receives what you ask for: an email draft saved to Outlook Drafts, a Teams reply you
   posted (and its Undo), or a block of time booked on your own calendar with no one invited (and its Undo or
   deletion). Each is off until you turn it on in Settings, and only happens when you click. WorkStation never sends

@@ -6,6 +6,8 @@ Key changes in each version, newest first. Shown on WorkStation's **About** page
 
 ### Everyday use
 
+- **Sign in with ChatGPT**: use an eligible ChatGPT plan for WorkStation and choose a model in setup or Settings.
+
 - **Use GitHub Copilot**: choose a model from your Copilot subscription during setup or switch later in Settings → AI model.
 
 - **Topics opens faster**: with thousands of conversations, Topics loads in about a third of the time, and a theme's page in about a sixth.

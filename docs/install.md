@@ -118,6 +118,16 @@ connection still uses Azure.
 4. To switch back, choose **Azure AI Foundry** and save your Azure settings. A previous deployment and key are
    kept for you. The collector picks up changes within a minute when idle.
 
+**ChatGPT**
+
+1. Choose **ChatGPT** and **Continue with ChatGPT**. In the browser, select the account and workspace approved
+   for your work and allow WorkStation to use your plan. You need an [eligible ChatGPT plan](https://developers.openai.com/siwc/token-sharing-open-source).
+2. Return to WorkStation, choose **Load models**, pick one and select **Test and save**. The test uses a short
+   sample question. WorkStation sends work content only once you save. Analysis and Ask share your plan allowance.
+3. Check [ChatGPT usage](https://chatgpt.com/settings/usage) for limits. Changing provider keeps the sign-in
+   available. To disconnect, choose **ChatGPT** and **Sign out**. If ChatGPT was active, analysis uses simpler
+   rules until you save a model again. To change accounts, sign out and choose **Use another account**.
+
 **Azure AI Foundry**
 
 WorkStation shows your subscription's quota tier and the model it will create. Choose **Create my AI model**. In a

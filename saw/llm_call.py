@@ -36,7 +36,10 @@ SLOW = (httpx.ReadTimeout, httpx.WriteTimeout, httpx.PoolTimeout)
 
 
 def subscribed(sub: Subscription, body: dict, timeout: float = TIMEOUT, lookup=None) -> dict:
-    from . import github_model
+    from . import chatgpt_model, github_model
+
+    if sub.provider == "chatgpt":
+        return chatgpt_model.complete(sub, body, timeout)
 
     if sub.provider == "copilot":
         return github_model.complete(sub, body, timeout, lookup)

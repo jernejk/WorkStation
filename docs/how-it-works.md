@@ -150,6 +150,10 @@ admin consent or IT involvement is needed. Analysis uses the provider selected i
 - **GitHub Copilot** uses the official Copilot SDK in empty mode, with no built-in tools. Ask supplies its own
   lookups. Automatic analysis and manual requests use the selected model and count towards the Copilot plan.
   An unavailable model or exhausted allowance never redirects work to Azure.
+- **ChatGPT** uses OpenAI’s [sign-in for local open-source apps](https://developers.openai.com/siwc/token-sharing-open-source/sign-in)
+  and the account’s own model list. A one-time loopback listener handles the browser callback. The API and collector
+  share the protected login and serialise token refresh. Requests go to the public Responses API with streaming on
+  and storage off. WorkStation accepts only completed responses, including Ask’s tool calls.
 - **Azure AI model costs:** work nobody is waiting for (reading conversations, the follow-up check, learning about you and
   topic suggestions, during a collection run) is sent on Azure's **Flex** tier, which costs half as much for the same
   model and answers a little later when Azure is busy. If Flex is busy, takes over 10 minutes, or isn't offered for the
