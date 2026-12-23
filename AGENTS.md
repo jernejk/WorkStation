@@ -30,7 +30,7 @@ WorkStation is developed on GitHub. Treat every commit as public, even before re
 - **No secrets**: a fake value that looks like one gets `# gitleaks:allow` on its line.
 - **Screenshots** for PRs and docs come from demo data, never a real WorkStation.
 - **Releases**: each version ships a short demo-data feature video that plays after an update (#204). Releases are
-  built by GitHub Actions from a tag on a tested `main` commit
+  started manually in GitHub Actions from the tested version PR merge on `main`
   (`docs/releasing.md`); apart from the SharePoint bridge releases, never build or publish a release by hand.
 
 ## Shipping a version
@@ -40,7 +40,7 @@ ready until every item below is done. The detail is in [docs/releasing.md](docs/
 miss. Everything listed here is public as soon as you push.
 
 1. **Version**: `APP_VERSION` in `saw/__init__.py`, and the version and date `tests/test_release_notes.py` checks.
-   Bump the last number for a normal release (0.9.3 → 0.9.4). Use `python desktop/github_release.py --full` (the installer instead of
+   Bump the last number for a normal release (0.9.3 → 0.9.4). Select **Require the full installer** (the installer instead of
    Update now) only when Update now can't apply it, such as a change of Python.
 2. **CHANGELOG.md**: feature PRs add their entries under `## Next version` (exactly that: no other unnumbered heading
    such as "Unreleased"). The version PR renames it `## X.Y.Z – D Month YYYY`.
@@ -55,7 +55,7 @@ miss. Everything listed here is public as soon as you push.
    `scripts/demo/record.py` and `SCENES`, record it, keep `frontend/public/whats-new/X.Y.Z.webm` under 4 MB, and add
    `Video: X.Y.Z.webm` under the version in `whats_new.md`. Upload the MP4 to GitHub (any comment box, not posted) and
    put its `user-attachments` address at the top of `docs/releases/X.Y.Z.md`. A release of fixes only can skip the
-   video; say so in the version PR. When the features came with their own short videos (in contributors' pull
+   video; add `Fixes only: no video` on its own line in the version PR description. When the features came with their own short videos (in contributors' pull
    requests), join those instead with `scripts/demo/compose.py` (add the version to `VIDEOS`).
 5. **Release page pictures** (`docs/releases/X.Y.Z.md`): `### <bold title of a changelog item>`, then its demo-data
    screenshots (relative paths). A title that isn't in the changelog stops the release. Check the page with
@@ -69,7 +69,7 @@ miss. Everything listed here is public as soon as you push.
 9. **Tests**: the full suite on its own (test modules share SQLite files, so two runs at once give false "no such
    table" failures), and `npm --prefix frontend run build`.
 
-Then publish as `docs/releasing.md` says. Before publishing the draft, check:
+Use **Create a merge commit** for the version PR, then **Actions > Release > Run workflow** as `docs/releasing.md` says. Before publishing the draft, check:
 - both the installer and `WorkStation.exe` are **Valid**, signed by Strant Consulting Pty Ltd and timestamped;
 - `latest.json` has the installer's hash;
 - `_internal/base_library.zip` and `_internal/python*.dll` are unchanged from the last release.
@@ -91,7 +91,7 @@ Gitea lookup above. Gitea is for reading only. Never push or repoint an old priv
 
 - **Python and PyInstaller are pinned** (`desktop/python-version.txt`, `desktop/build.ps1`). Don't change them in a
   feature PR: a different runtime replaces hundreds of files on every copy (G#229). Change them in a release of their
-  own, with `--full`.
+  own, with **Require the full installer**.
 - **Database changes**: new tables are created at startup. A new column on an existing table also needs an
   idempotent `ALTER TABLE … ADD COLUMN IF NOT EXISTS …` in `MIGRATIONS` in `saw/db.py`. Tests run on SQLite and won't
   notice one that's missing, but every existing Postgres install will.

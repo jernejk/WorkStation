@@ -4,7 +4,7 @@ GitHub is the source for development and releases. A release tags a tested commi
 It never pushes a branch. The old private repository has different history: **do not change its remote,
 merge its history, run its publishing scripts or copy its tree over GitHub**. Use a fresh GitHub clone.
 
-## Once per computer
+## Once per contributor computer (not needed to start a release)
 
 - Install Git, Python 3.12 or newer and GitHub CLI. Sign in with `gh auth login` for GitHub.com.
 - **gitleaks**: `winget install Gitleaks.Gitleaks` and make sure `gitleaks` is on PATH.
@@ -22,20 +22,21 @@ for secrets. Review the diff, filenames, author details and every changed binary
 unchecked commit, even temporarily. Recheck after edits. If the tools or list are missing, stop and have a
 maintainer with the checks run them privately. Never upload the list. Check the PR text separately.
 
-Review workflows, dependencies, installer and signing changes carefully. Keep `v*` tag creation restricted
-to release maintainers and protect tags from updates and deletion. Check the signing environment rules below
-before releasing. Local checks alone cannot prevent another writer from pushing a tag.
+Review workflows, dependencies, installer and signing changes carefully. Protect `v*` tags against updates
+and deletion without bypass. The draft job must be able to create a new tag with its repository token.
+Do not push tags manually. Configure the [signing rules](#one-time-password-free-connection) before releasing.
 
 ## Each release
 
-1. On GitHub, merge a PR that sets the version in `saw/__init__.py` and gives it a numbered section in
+1. Merge feature PRs first. They add notes under **Next version** without changing the app version.
+   Prepare one `Version X.Y.Z` PR. Normally increment the last number once, not once per feature or build.
+   Update the date and version in `tests/test_release_notes.py`, help and roadmap. Set `saw/__init__.py` and add a dated section in
    `CHANGELOG.md` (with its highlights in `saw/data/whats_new.md`). In the same PR, for a release with something
    to see:
    - **Pictures for the release page**: `docs/releases/<version>.md`. Each `### <title>` names a changelog item by
      its bold title, and the demo-data screenshots under it (relative paths, usually in `docs/images/`) go straight
      under that item on the GitHub release page, shown small and linked full size. Anything before the first heading,
-     such as the video's address, goes at the top. A title that isn't in the changelog stops the release. Leave the
-     file out and the page has the notes alone.
+     such as the video's address, goes at the top. A title that isn't in the changelog stops the release. For fixes alone, omit the file if there is no media.
    - **A short video**: record the demo world with `scripts/demo/record.py <version>` (add a scenes function for the
      version first), which writes `frontend/public/whats-new/<version>.webm` (keep it under 4 MB). Add
      `Video: <version>.webm` under the version's heading in `saw/data/whats_new.md`: What's new plays it after the
@@ -45,16 +46,18 @@ before releasing. Local checks alone cannot prevent another writer from pushing 
      `docs/releases/<version>.md`, so the release page plays it. GitHub only plays videos it hosts itself.
      When the features came from pull requests with their own short videos, `scripts/demo/compose.py <version>` joins
      those (title card, each clip, closing card) into the same two files instead.
-2. On a clean GitHub `main`, pull with `git pull --ff-only`. Review the exact commit and run
-   `python desktop/github_release.py`. This dry run requires successful GitHub Tests for that commit,
-   checks the version and notes and repeats the privacy checks. Review the listed binary changes.
-3. Run `python desktop/github_release.py --push` and confirm the commit. Add `--full` for an update that
-   needs the installer. This creates and pushes only an annotated `v<version>` tag. If a push fails, check
-   the tag on GitHub before doing anything else. Do not move or overwrite a tag.
-4. The tag starts the **Release** workflow (`.github/workflows/release.yml`). It builds the app on Windows, signs
-   and verifies the app, regenerates the manifest, builds the installer from the signed app, and signs and verifies
-   the installer. Only then it runs `desktop/release.py pack` against the last published release's `manifest.json` and
-   `release.py latest`. It leaves a **draft** release with:
+   - For fixes without a video, include `Fixes only: no video` on a line by itself in the PR description.
+2. Review all changes, including anything added while preparing the version. Use **Create a merge commit**
+   on GitHub, not squash or rebase. Wait for **Tests** to pass on the merge itself. If a newer push cancelled
+   those tests, rerun the cancelled Tests run on the version merge. Merging does not start a release.
+3. Choose **Actions > Release > Run workflow**, select `main` and enter the merged version PR number.
+   Confirm **Fixes only** only if declared in the PR. Choose **Require the full installer** only if Update now
+   cannot apply the change, such as a Python upgrade. Start the run. The workflow uses the selected merge,
+   not the latest source on main. The release tools and checks come from main at the time you start the run.
+4. Read the summary. Check the complete comparison, release notes, screenshots, video and update mode.
+   Only the publisher approves signing. Use **Review deployments** for the app, then again for the installer.
+   Reject a request that does not match this run. The workflow verifies both signatures, checks the installed
+   app on a separate Windows runner, checks update files and tags the selected merge. The draft contains:
    - the installer
    - the changelog PDF
    - `collect-diagnostics.ps1`
@@ -64,8 +67,10 @@ before releasing. Local checks alone cannot prevent another writer from pushing 
    `manifest.json` with the last release's: `_internal/base_library.zip` and `_internal/python*.dll` should be
    unchanged unless this release changes Python on purpose (G#229).
 
-If the workflow fails, fix the cause and re-run it from the Actions tab: it replaces its own draft, never a
-published release. Fixing the source itself means a new version.
+If the run fails before a draft exists, start a fresh run with the same version PR and options. Approve
+signing again. The number stays the same. A matching lightweight tag is reused only on that exact merge.
+Never move a tag. An existing draft or published release stops the workflow. Inspect an incomplete draft
+before deciding how to recover. A change to already tagged source needs a new version.
 
 ## Issues and pull requests from other people
 
@@ -105,10 +110,15 @@ digests and `http://timestamp.acs.microsoft.com` (Microsoft's documented RFC 316
 2. Give that identity **Artifact Signing Certificate Profile Signer** on the **WorkStation certificate profile only**.
    Do not give subscription Contributor or account-wide signing access. Azure login uses `allow-no-subscriptions`
    because signing uses the profile data endpoint, not subscription management. No subscription ID is required in YAML.
-3. In GitHub **Settings > Environments**, create `azure-signing`. Set deployment branches and tags to **Selected branches
-   and tags**, and allow **Tags: v*** only. Do not add branch rules: branch and pull-request jobs must not reach signing.
-   Restrict release tags and approval of signing jobs to release maintainers: anyone able to change tagged workflow code can
-   request signatures through this environment. This setup does not add a separate reviewer approval for signing.
+3. Before switching, pause releases and check for pending runs. In **Settings > Environments > azure-signing**
+   set **Required reviewers** to `loryanstrant` alone. Leave **Prevent self-review** off so the publisher can
+   approve their own run. Turn off **Allow administrators to bypass configured protection rules**. Save and verify
+   before changing refs. Under **Selected branches and tags**, remove the old `v*` tag rule. Keep access blocked
+   until the manual workflow is merged and protected. Under **Settings > Rules > Rulesets**, require PRs, passing
+   `python` and `frontend` checks and code owner review on `main`. Dismiss stale approvals, prevent force pushes
+   and deletion, and protect the release tags as described above. Review all workflows with signing access.
+   Only then allow **Branch: main** alone in the environment, with no tag rules. Check the effective rules,
+   not just the workflow file. If any protection is unavailable, stop and do not enable signing.
 4. In that environment's **Variables**, set the following non-secret configuration. Do not commit tenant or client IDs
    into the public source. No password, PFX file or certificate thumbprint is needed.
 
@@ -130,28 +140,34 @@ digests and `http://timestamp.acs.microsoft.com` (Microsoft's documented RFC 316
 
 Set up and verified on 7 December 2026: the managed identity **workstation-release-signing** has **Artifact Signing
 Certificate Profile Signer** on the **WorkStation** certificate profile only, its federated credential matches the
-`azure-signing` environment, and that environment only allows `v*` tags. 0.9.3 was the first signed release.
+`azure-signing` environment. The original tag-only setup is superseded by the reviewer rules above.
+0.9.3 was the first signed release.
 
 ### Ordering and failure checks
 
 `build.ps1` still supports unsigned local `-Installer` builds. The release workflow builds the app without the installer,
 signs it, calls `verify-signature.ps1`, regenerates the app manifest, then calls `build-installer.ps1`. The installer thus
-contains the signed launcher and matching manifest. After installer signing and verification, `release.py pack` and
-`latest` hash the final bytes. Re-signing changes the launcher hash, so Update now includes the new signed launcher.
+contains the signed launcher and matching manifest. `release.py pack` uses the signed app. After installer signing and
+verification, `latest` records the signed installer hash. Re-signing changes the launcher hash, so Update now includes the new signed launcher.
 There is no unsigned fallback and no automatic publication.
 
 `verify-signature.ps1` requires Windows Authenticode status **Valid**, a signing certificate, a timestamp certificate,
-and an exact publisher-name match. Inspect the resulting executables on Windows with:
+and an exact publisher-name match. Before publishing, download the installer from the draft to a clean Windows
+test account. Open PowerShell in the download folder, replace `<version>` with the release number and check:
 
 ```powershell
-Get-AuthenticodeSignature .\desktop\dist\WorkStation\WorkStation.exe | Format-List Status,SignerCertificate,TimeStamperCertificate
-Get-AuthenticodeSignature .\desktop\dist\WorkStation-Setup-<version>.exe | Format-List Status,SignerCertificate,TimeStamperCertificate
+Get-AuthenticodeSignature .\WorkStation-Setup-<version>.exe | Format-List Status,SignerCertificate,TimeStamperCertificate
 ```
 
-Both must show **Valid**, the intended publisher and a timestamp. Azure supplies current short-lived certificates;
+Only run the installer if the status is **Valid**, the publisher is **Strant Consulting Pty Ltd** and a timestamp
+certificate is present. Then check the installed app, which is not a separate download:
+
+```powershell
+Get-AuthenticodeSignature "$env:LOCALAPPDATA\Programs\WorkStation\WorkStation.exe" | Format-List Status,SignerCertificate,TimeStamperCertificate
+```
+
+Require the same status, publisher and timestamp check for the app. Azure supplies current short-lived certificates;
 do not pin a thumbprint or test certificate expiry against today's date for previously timestamped releases.
 Existing releases are unchanged. Update manifests are not separately signed and the updater still trusts GitHub HTTPS
 and recorded hashes; executable signing does not authenticate all update contents. Inno Setup's generated uninstaller
 remains unsigned. SmartScreen can still warn about a signed download.
-
-After each release, check both files on the draft show **Valid**, Strant Consulting Pty Ltd and a timestamp, as above.
