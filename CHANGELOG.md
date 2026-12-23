@@ -28,6 +28,8 @@ Key changes in each version, newest first. Shown on WorkStation's **About** page
 
 - **Lists load once**: Today, Conversations, Asked of me and Done for you no longer load the same list twice after you change something.
 
+- **Teams sync recovers from a brief gateway timeout**: WorkStation retries the chat list once before marking Teams as out of date.
+
 ## 0.9.5 – 14 December 2026
 
 ### Everyday use

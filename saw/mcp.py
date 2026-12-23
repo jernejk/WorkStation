@@ -54,6 +54,14 @@ class McpError(RuntimeError):
     pass
 
 
+class McpProxyHttpError(McpError):
+    """The proxy itself returned an HTTP error, not an error inside the connector response."""
+
+    def __init__(self, status_code: int, text: str):
+        self.status_code = status_code
+        super().__init__(f"proxy HTTP {status_code}: {text[:300]}")
+
+
 class McpToolError(McpError):
     """The connector answered, and the tool said no (or there's no such tool, or WorkStation didn't call it): nothing
     was done. Any other McpError (a timeout, a server error) leaves it open whether a write happened."""
@@ -103,7 +111,7 @@ class McpClient:
         self.calls += 1
         r = self.http.post(self.url, json=body)
         if r.status_code >= 400:
-            raise McpError(f"proxy HTTP {r.status_code}: {r.text[:300]}")
+            raise McpProxyHttpError(r.status_code, r.text)
         env = r.json()
         raw = _decode_body(env.get("body"))
         if env.get("status") != "Succeeded":

@@ -165,6 +165,11 @@ No service is installed. WorkStation is an ordinary app in the tray: while it ru
 tray stops it. **Start when I sign in** (in the tray menu, or ticked in the installer) starts it quietly at
 sign-in. When it isn't running, nothing is collected and the Logic App does nothing; it has no schedule of its own.
 
+A slow Logic App run can miss its HTTP response window even when the underlying Teams action answers. If the
+proxy returns HTTP 504 while WorkStation is listing chats, WorkStation briefly waits and retries that read once.
+If it fails again, the Teams step is reported as failed and the other sources can still collect. The retry
+does not replay a message, draft or calendar change.
+
 When collection stops working while it runs (most often because the Logic App's Microsoft 365 connections need signing
 in again, after a password change), a red banner at the top of every page says since when and how to fix it, with
 **Check again**, and the tray says so once (`saw/connection_health.py`: two sign-in failures in a row, or three other
