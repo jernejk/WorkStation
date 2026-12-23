@@ -2,6 +2,26 @@
 
 Key changes in each version, newest first. Shown on WorkStation's **About** page and shared as a PDF beside the installer.
 
+## Next version
+
+### Everyday use
+
+- **Pages catch up by themselves**: if WorkStation restarts or stops answering, a page says so, keeps what it had loaded, and refreshes when WorkStation is back.
+
+  **Try again** checks straight away. A list that couldn't load no longer looks empty or says Loading… for good, and Settings no longer looks as if nothing is set up.
+
+- **Know when a change didn't go through**: if marking something done or moving it to a topic fails, WorkStation says so and shows the list as it really is.
+
+  A change is never sent twice by itself.
+
+### Fixes
+
+- **Run now can be pressed again**: if it fails, the button in Settings no longer stays switched off until you reopen the page.
+
+- **Interests and Edge profiles are kept**: adding one in Settings can no longer replace the others when they hadn't loaded yet.
+
+- **Lists load once**: Today, Conversations, Asked of me and Done for you no longer load the same list twice after you change something.
+
 ## 0.9.5 – 14 December 2026
 
 ### Everyday use

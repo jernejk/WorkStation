@@ -3,6 +3,7 @@ import { api } from "../api/client";
 import { dayName, daysLabel, firstDay, LOCALE, regionFirstDay, setFirstDay } from "../lib/locale";
 import { useApi } from "../lib/useApi";
 import { TEXT_SIZES, useTheme } from "../theme/ThemeContext";
+import LoadProblem from "./LoadProblem";
 
 export type Personal = {
   work_hours: { start: number; end: number; days: number[] };
@@ -103,7 +104,7 @@ function Pick({ id, label, children }: { id: string; label: string; children: Re
  * the AI writes in. Used in Settings and in setup; `saveLabel` and `onSaved` let setup carry on after saving.
  */
 export function PersonaliseFields({ saveLabel = "Save", onSaved }: { saveLabel?: string; onSaved?: () => void }) {
-  const { data, reload } = useApi<Personal>("/api/settings/app");
+  const { data, error, reload } = useApi<Personal>("/api/settings/app");
   const [hours, setHours] = useState<Personal["work_hours"] | null>(null);
   const [english, setEnglish] = useState("");
   const [week, setWeek] = useState(firstDay());
@@ -115,7 +116,7 @@ export function PersonaliseFields({ saveLabel = "Save", onSaved }: { saveLabel?:
       setEnglish(data.english);
     }
   }, [data, hours]);
-  if (!hours || !data) return <p className="text-sm muted">Loading…</p>;
+  if (!hours || !data) return error ? <LoadProblem error={error} reload={reload} /> : <p className="text-sm muted">Loading…</p>;
 
   const valid = hours.end > hours.start && hours.days.length > 0;
   const changed =

@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { api } from "../api/client";
 import type { ActionEntry, ActionsResponse, ItemState } from "../api/types";
 import EmptyState from "../components/EmptyState";
+import LoadProblem from "../components/LoadProblem";
 import SourceIcon from "../components/SourceIcon";
 import { useDrawer } from "../components/ThreadDrawer";
 import { useToast } from "../components/Toast";
@@ -431,7 +432,7 @@ export default function DoneForYouPage() {
   if (list) params.set("list", list);
   if (who) params.set("who", who);
   if (action) params.set("action", action);
-  const { data, error, reload } = useApi<ActionsResponse>(`/api/actions?${params}`);
+  const { data, error, loading, loadedAt, reload } = useApi<ActionsResponse>(`/api/actions?${params}`);
   const { version } = useDrawer();
   useEffect(() => {
     if (version) reload();
@@ -476,7 +477,8 @@ export default function DoneForYouPage() {
         </select>
       </div>
 
-      {error && <p className="text-sm text-red-600 dark:text-red-400">Couldn't load this: {error}</p>}
+      <LoadProblem error={error} loadedAt={loadedAt} reload={reload} />
+      {loading && <p className="muted text-sm">Loading…</p>}
       {data && data.actions.length === 0 &&
         (filtered ? (
           <EmptyState>Nothing matches these filters.</EmptyState>

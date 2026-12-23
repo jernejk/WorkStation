@@ -3,6 +3,7 @@ import { api } from "../api/client";
 import type { CopilotSession, CopilotSessionList } from "../api/types";
 import { CoworkMark } from "../components/Credits";
 import EmptyState from "../components/EmptyState";
+import LoadProblem from "../components/LoadProblem";
 import TopicChip from "../components/TopicChip";
 import { topicPatch } from "../api/client";
 import { ago } from "../lib/format";
@@ -67,7 +68,7 @@ export default function CopilotPage() {
   const params = new URLSearchParams({ days });
   if (kind) params.set("kind", kind);
   if (q.trim()) params.set("q", q.trim());
-  const { data, reload } = useApi<CopilotSessionList>(`/api/copilot-sessions?${params}`);
+  const { data, error, loadedAt, reload } = useApi<CopilotSessionList>(`/api/copilot-sessions?${params}`);
   const sessions = data?.sessions ?? [];
 
   const stats = useMemo(() => {
@@ -134,25 +135,23 @@ export default function CopilotPage() {
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <div className="card p-4">
               <div className="eyebrow">This week</div>
-              <div className="mt-1 text-2xl font-bold">{stats.week}</div>
+              <div className="mt-1 text-2xl font-bold">{data ? stats.week : "—"}</div>
               <div className="text-xs muted">sessions with activity</div>
             </div>
             <div className="card p-4">
               <div className="eyebrow">Chat · Cowork</div>
-              <div className="mt-1 text-2xl font-bold">
-                {stats.chat} · {stats.cowork}
-              </div>
+              <div className="mt-1 text-2xl font-bold">{data ? `${stats.chat} · ${stats.cowork}` : "—"}</div>
               <div className="text-xs muted">in the last {days} days</div>
             </div>
             <div className="card p-4">
               <div className="eyebrow">Matched to work</div>
-              <div className="mt-1 text-2xl font-bold">{sessions.length ? Math.round((100 * stats.filed) / sessions.length) : 0}%</div>
+              <div className="mt-1 text-2xl font-bold">{data ? `${sessions.length ? Math.round((100 * stats.filed) / sessions.length) : 0}%` : "—"}</div>
               <div className="text-xs muted">have a client or topic</div>
             </div>
             <div className="card p-4">
               <div className="eyebrow">Most used for</div>
               <div className="mt-1 space-y-0.5 text-xs">
-                {stats.top.length ? stats.top.map(([n, c]) => <div key={n} className="truncate">{n} <span className="muted">({c})</span></div>) : <span className="muted">No topics yet</span>}
+                {!data ? "—" : stats.top.length ? stats.top.map(([n, c]) => <div key={n} className="truncate">{n} <span className="muted">({c})</span></div>) : <span className="muted">No topics yet</span>}
               </div>
             </div>
           </div>
@@ -180,8 +179,9 @@ export default function CopilotPage() {
           </div>
 
           <section className="card p-2" aria-label="Copilot sessions">
+            <LoadProblem error={error} loadedAt={loadedAt} reload={reload} />
             {!data ? (
-              <EmptyState>Loading…</EmptyState>
+              !error && <EmptyState>Loading…</EmptyState>
             ) : !sessions.length ? (
               <EmptyState>No sessions match.</EmptyState>
             ) : (

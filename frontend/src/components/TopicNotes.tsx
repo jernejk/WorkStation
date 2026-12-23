@@ -3,6 +3,7 @@ import { api } from "../api/client";
 import { ago } from "../lib/format";
 import { useApi } from "../lib/useApi";
 import EmptyState from "./EmptyState";
+import LoadProblem from "./LoadProblem";
 import Markdown from "./Markdown";
 
 const TOOLS: { label: string; title: string; wrap: [string, string]; line?: boolean }[] = [
@@ -149,14 +150,15 @@ function Editor({ initial, onSave, onCancel }: { initial: Draft; onSave: (d: Dra
 /** My own notes and links on a topic, or on a client (#113). Ask on it uses them too. */
 export default function TopicNotes({ projectId, clientId }: { projectId?: number; clientId?: number }) {
   const path = clientId ? `/api/clients/${clientId}/items` : `/api/projects/${projectId}/items`;
-  const { data, reload } = useApi<TopicItem[]>(path);
+  const { data, error, loadedAt, reload } = useApi<TopicItem[]>(path);
   const [editing, setEditing] = useState<number | null>(null);
   const toDraft = (i: TopicItem): Draft => ({ kind: i.kind, title: i.title ?? "", url: i.url ?? "", text: i.text ?? "" });
   return (
     <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,3fr)_minmax(24rem,2fr)]">
       <section className="card" aria-label="Notes and links">
+        <LoadProblem className="m-4" error={error} loadedAt={loadedAt} reload={reload} />
         {!data ? (
-          <p className="p-4 text-sm muted">Loading…</p>
+          !error && <p className="p-4 text-sm muted">Loading…</p>
         ) : data.length ? (
           <ul className="divide-y divide-slate-100 dark:divide-slate-700/60">
             {data.map((i) => (
