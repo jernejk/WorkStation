@@ -376,7 +376,7 @@ function MostWanted({
                 <th className="px-4 py-2 font-medium">Rank</th>
                 <th className="px-4 py-2 font-medium">Offender</th>
                 <th className="px-4 py-2 font-medium">Type</th>
-                <th className="px-4 py-2 text-right font-medium" title="Each wrong spelling counts once per message">
+                <th className="px-4 py-2 text-right font-medium" title="Every time a name is written wrong counts, subject and body">
                   Offences
                 </th>
                 <th className="px-4 py-2 font-medium">Crimes</th>
@@ -428,7 +428,7 @@ function MostWanted({
                     </td>
                     <td
                       className="px-4 py-2.5 text-right font-semibold tabular-nums text-slate-900 dark:text-white"
-                      title={`${o.count} offence${o.count === 1 ? "" : "s"} in ${o.messages} message${o.messages === 1 ? "" : "s"} (${o.mentions} mention${o.mentions === 1 ? "" : "s"} in all)`}
+                      title={`${o.count} offence${o.count === 1 ? "" : "s"} in ${o.messages} message${o.messages === 1 ? "" : "s"}`}
                     >
                       {o.count}
                     </td>
@@ -707,7 +707,7 @@ export default function NameCrimesPage() {
             <KpiCard
               label="Total crimes"
               value={s.total}
-              hint={`Across ${s.products} products, last ${days} days. Each wrong spelling counts once per message.`}
+              hint={`Across ${s.products} products, last ${days} days. Every time a name is written wrong counts.`}
             />
             <KpiCard label="Repeat offenders" value={s.people} hint="People" />
             <KpiCard label="Most abused product" value={s.worst_product ?? "—"} />

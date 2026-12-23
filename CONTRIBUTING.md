@@ -12,14 +12,9 @@ Thanks for helping. WorkStation is a personal project, so replies can take a few
 
 ## Pull requests
 
-WorkStation is developed in a private repository, and this one gets a single commit for each release. So pull requests
-aren't merged here. Instead:
-
-1. Open your pull request against `main` as usual. The tests run on it.
-2. If it's a good fit, it's brought into the private repository for review, and your pull request says so. Questions
-   and requested changes come back to your pull request.
-3. When the release that includes it is published, your pull request is closed and you're credited as a co-author of
-   the release commit, so it shows on your GitHub profile.
+Open your pull request against `main` on GitHub. Tests run here, and review and merges happen here too.
+Keep author credit and any `Co-authored-by` lines when combining commits. A linked issue closes on merge,
+not when the next release ships. Keep private data out of **every commit**, including on your own branch.
 
 For anything bigger than a small fix, open an issue first so we can agree on the approach.
 

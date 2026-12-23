@@ -15,8 +15,7 @@ python desktop\release.py pack desktop\dist\WorkStation out --previous previous\
 `build.ps1` downloads the Postgres binaries once (cached in `%LOCALAPPDATA%\WorkStation-build`), builds the
 frontend if `frontend\dist` is missing (delete it to rebuild), and packs everything with PyInstaller, reproducibly
 (the same source gives the same bytes), with WorkStation's own code as `.py` files in `_internal` rather than inside the
-exe, and writes `manifest.json`. Releases aren't built here: `desktop\publish-github.ps1` publishes the source to
-GitHub and the release workflow builds it there (see [Releasing WorkStation](releasing.md)). `publish.ps1
+exe, and writes `manifest.json`. GitHub Actions builds releases from a tag on the tested GitHub commit (see [Releasing WorkStation](releasing.md)). `publish.ps1
 -Folder` is only for the bridge releases that move copies from before GitHub (0.8.0 and earlier, which check a
 SharePoint folder) over.
 Every build, here and on GitHub, uses the Python in `desktop\python-version.txt` (`build.ps1` refuses another) and a

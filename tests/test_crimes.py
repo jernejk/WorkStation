@@ -240,7 +240,7 @@ def test_api_shapes(seeded):
         scan_crimes(s)
     c = TestClient(app)
     summ = c.get("/api/crimes/summary?days=90").json()
-    assert set(summ) == {"total", "mentions", "people", "products", "worst_product", "dictionary",
+    assert set(summ) == {"total", "people", "products", "worst_product", "dictionary",
                          "coverage_from", "by_product", "by_class", "by_week", "by_source"}
     with session_scope() as s:
         earliest = s.query(func.min(Item.ts)).scalar()
@@ -258,7 +258,7 @@ def test_api_shapes(seeded):
 
     offs = c.get("/api/crimes/offenders?days=90&limit=20").json()
     assert offs[0]["name"] == "Cus Tomer" and offs[0]["count"] == 4 and offs[0]["products"] == 3
-    assert set(offs[0]) == {"name", "email", "author_class", "domain", "count", "mentions", "messages", "favourite",
+    assert set(offs[0]) == {"name", "email", "author_class", "domain", "count", "messages", "favourite",
                             "crimes", "products", "last_ts"}
     assert offs[0]["favourite"]["product"] == "Copilot" and offs[0]["favourite"]["count"] == 2
 
@@ -275,8 +275,9 @@ def test_api_shapes(seeded):
 
 
 @needs_sqlite
-def test_repeat_offences_count_once_per_message(seeded):
-    """Ravi writes "CoWork" five times and "CoPilot" once in one email: two offences, not six."""
+def test_every_time_a_name_is_written_wrong_counts(seeded):
+    """GH#39: Ravi writes "CoWork" five times and "CoPilot" once in one email, then "CoWork" in a chat: seven
+    offences. Recent offences still shows one line per spelling per message, with how many times."""
     from api.main import app
 
     with session_scope() as s:
@@ -289,8 +290,30 @@ def test_repeat_offences_count_once_per_message(seeded):
         scan_crimes(s)
     c = TestClient(app)
     ravi = next(o for o in c.get("/api/crimes/offenders?days=90&limit=50").json() if o["email"] == "ravi@kestrel.example")
-    assert ravi["count"] == 3 and ravi["mentions"] == 7 and ravi["messages"] == 2 and ravi["products"] == 2
-    assert ravi["crimes"] == [{"product": "Cowork", "variant": "CoWork", "count": 2},
+    assert ravi["count"] == 7 and ravi["messages"] == 2 and ravi["products"] == 2
+    assert ravi["crimes"] == [{"product": "Cowork", "variant": "CoWork", "count": 6},
                               {"product": "Copilot", "variant": "CoPilot", "count": 1}]
+    assert ravi["favourite"] == {"product": "Cowork", "variant": "CoWork", "count": 6}
+    summ = c.get("/api/crimes/summary?days=90").json()
+    cowork = next(p for p in summ["by_product"] if p["product"] == "Cowork")
+    assert {"variant": "CoWork", "count": 6} in cowork["variants"]
     feed = c.get("/api/crimes?email=ravi@kestrel.example").json()
     assert sorted((r["variant"], r["times"]) for r in feed) == [("CoPilot", 1), ("CoWork", 1), ("CoWork", 5)]
+
+
+@needs_sqlite
+def test_the_subject_and_the_body_both_count(seeded):
+    """GH#39: "CoWork" in an email's subject and again in its body is two offences; the reply's "RE:" subject isn't."""
+    from api.main import app
+
+    with session_scope() as s:
+        s.add(Item(id="eb1", source="mail", thread_key="mail:cw", title="CoWork Insights | Phase 1", sender_name="Eb",
+                   sender_email="eb@kestrel.example", ts=NOW - timedelta(hours=2), participants=[], body="Approving the CoWork requirements."))
+        s.add(Item(id="eb2", source="mail", thread_key="mail:cw", title="RE: CoWork Insights | Phase 1", sender_name="Al",
+                   sender_email="al@kestrel.example", ts=NOW - timedelta(hours=1), participants=[], body="Thanks, approved."))
+    with session_scope() as s:
+        scan_crimes(s)
+    c = TestClient(app)
+    offs = {o["email"]: o for o in c.get("/api/crimes/offenders?days=90&limit=50").json()}
+    assert offs["eb@kestrel.example"]["count"] == 2 and offs["eb@kestrel.example"]["messages"] == 1
+    assert "al@kestrel.example" not in offs

@@ -1,22 +1,34 @@
 # Releasing WorkStation
 
-WorkStation is worked on in a private Gitea repo. GitHub (`loryanstrant/WorkStation`) gets one commit per release:
-the source at that version, without the history. GitHub Actions builds each release from that commit, so the
-installer is built from the public source for that version.
+GitHub is the source for development and releases. A release tags a tested commit already on `main`.
+It never pushes a branch. The old private repository has different history: **do not change its remote,
+merge its history, run its publishing scripts or copy its tree over GitHub**. Use a fresh GitHub clone.
 
 ## Once per computer
 
-- **Git and the GitHub CLI**, signed in with permission to push workflow files:
-  `gh auth login`, then `gh auth refresh -h github.com -s workflow`.
-- **gitleaks**: `winget install Gitleaks.Gitleaks`, or `gitleaks.exe` in `%LOCALAPPDATA%\WorkStation-build`.
+- Install Git, Python 3.12 or newer and GitHub CLI. Sign in with `gh auth login` for GitHub.com.
+- **gitleaks**: `winget install Gitleaks.Gitleaks` and make sure `gitleaks` is on PATH.
 - **The deny-list**: `%LOCALAPPDATA%\WorkStation-build\public-denylist.txt`, outside the repo because it names the
   real organisations, people and tenants that must never be published. One regular expression per line, matched
   case-insensitively; start a line with `case:` to match it as written, and `#` for a comment. Without it nothing
   is published.
 
+## Before pushing a branch
+
+Maintainers: work in a clean HTTPS clone of `https://github.com/loryanstrant/WorkStation.git`.
+Make one commit directly on current GitHub `main` in a new branch. Run `python desktop/github_release.py --check-branch`
+from the repository root. This checks the committed contents and metadata against the private list and scans
+for secrets. Review the diff, filenames, author details and every changed binary manually. Never push an
+unchecked commit, even temporarily. Recheck after edits. If the tools or list are missing, stop and have a
+maintainer with the checks run them privately. Never upload the list. Check the PR text separately.
+
+Review workflows, dependencies, installer and signing changes carefully. Keep `v*` tag creation restricted
+to release maintainers and protect tags from updates and deletion. Check the signing environment rules below
+before releasing. Local checks alone cannot prevent another writer from pushing a tag.
+
 ## Each release
 
-1. On Gitea, merge a PR that sets the version in `saw/__init__.py` and gives it a numbered section in
+1. On GitHub, merge a PR that sets the version in `saw/__init__.py` and gives it a numbered section in
    `CHANGELOG.md` (with its highlights in `saw/data/whats_new.md`). In the same PR, for a release with something
    to see:
    - **Pictures for the release page**: `docs/releases/<version>.md`. Each `### <title>` names a changelog item by
@@ -33,26 +45,12 @@ installer is built from the public source for that version.
      `docs/releases/<version>.md`, so the release page plays it. GitHub only plays videos it hosts itself.
      When the features came from pull requests with their own short videos, `scripts/demo/compose.py <version>` joins
      those (title card, each clip, closing card) into the same two files instead.
-2. Make and check the snapshot without publishing anything:
-
-   ```powershell
-   .\desktop\publish-github.ps1 -WhatIf
-   ```
-
-   It takes Gitea's `main`, checks it against the deny-list (`desktop\public_check.py`) and gitleaks, and lists the
-   images and other binary files that are new or changed since the last release. Neither check can read those, so
-   look at each one.
-3. Publish it:
-
-   ```powershell
-   .\desktop\publish-github.ps1          # add -Full if this version needs the installer rather than Update now
-   ```
-
-   After you confirm, it pushes the commit and the tag `v<version>` to GitHub together, and tags the same commit on
-   Gitea. It also settles GitHub's side of the release (`desktop/github_refs.py`), and `-WhatIf` lists all of it first:
-   - every `Closes GH#n` in a commit since the last release closes GitHub #n: an issue through the release commit's
-     own `Closes #n`, and a pull request (brought in by `import-github-pr.ps1`) closed with a thank-you after the push;
-   - the people behind imported pull requests are `Co-authored-by` on the release commit, which credits them.
+2. On a clean GitHub `main`, pull with `git pull --ff-only`. Review the exact commit and run
+   `python desktop/github_release.py`. This dry run requires successful GitHub Tests for that commit,
+   checks the version and notes and repeats the privacy checks. Review the listed binary changes.
+3. Run `python desktop/github_release.py --push` and confirm the commit. Add `--full` for an update that
+   needs the installer. This creates and pushes only an annotated `v<version>` tag. If a push fails, check
+   the tag on GitHub before doing anything else. Do not move or overwrite a tag.
 4. The tag starts the **Release** workflow (`.github/workflows/release.yml`). It builds the app on Windows, signs
    and verifies the app, regenerates the manifest, builds the installer from the signed app, and signs and verifies
    the installer. Only then it runs `desktop/release.py pack` against the last published release's `manifest.json` and
@@ -71,22 +69,9 @@ published release. Fixing the source itself means a new version.
 
 ## Issues and pull requests from other people
 
-They arrive on GitHub, which gets nothing but release commits, so nothing is ever merged there.
-
-- **Issues** are tracked on GitHub only. A commit that fixes one says `Closes GH#n`, and the release closes it.
-- **Pull requests** are brought into Gitea for review:
-
-  ```powershell
-  .\desktop\import-github-pr.ps1 30 -WhatIf   # apply and commit it locally, and list what it changes
-  .\desktop\import-github-pr.ps1 30          # push github/pr-30, open the Gitea PR, thank them on GitHub
-  ```
-
-  It applies the pull request's changes to Gitea's `main` as one commit authored by the contributor, with
-  `Closes GH#30` and an `Imported-from:` line, and warns about changes to workflows, scripts, the installer and
-  dependencies. If they don't apply cleanly, it leaves a worktree to finish by hand. Merge it on Gitea like any other
-  PR; the release closes GitHub #30 and credits them.
-- The **Tests** workflow (`.github/workflows/test.yml`) runs on every GitHub pull request and on each release commit.
-  Fork pull requests get a read-only token and no secrets.
+Open, review and merge pull requests against `main` on GitHub. Use `Closes #n` to close an issue when the PR
+merges. Preserve author and co-author credit. Tests run on PRs and pushes to `main`. Fork PRs get a read-only
+token and no secrets. Merging a PR does not publish a release.
 
 ## The bridge release
 
@@ -122,7 +107,7 @@ digests and `http://timestamp.acs.microsoft.com` (Microsoft's documented RFC 316
    because signing uses the profile data endpoint, not subscription management. No subscription ID is required in YAML.
 3. In GitHub **Settings > Environments**, create `azure-signing`. Set deployment branches and tags to **Selected branches
    and tags**, and allow **Tags: v*** only. Do not add branch rules: branch and pull-request jobs must not reach signing.
-   Keep repository write access restricted to release maintainers: anyone able to change tagged workflow code can
+   Restrict release tags and approval of signing jobs to release maintainers: anyone able to change tagged workflow code can
    request signatures through this environment. This setup does not add a separate reviewer approval for signing.
 4. In that environment's **Variables**, set the following non-secret configuration. Do not commit tenant or client IDs
    into the public source. No password, PFX file or certificate thumbprint is needed.
@@ -138,7 +123,7 @@ digests and `http://timestamp.acs.microsoft.com` (Microsoft's documented RFC 316
 
    Identity and federation configuration should have a recovery record in the shared development vault; no private
    signing key leaves Azure. Never reuse the Azure MCP identity for release signing.
-5. Before calling signing verified, run the next checked release snapshot on Windows and inspect both signed files.
+5. Before calling signing verified, run the next checked release on Windows and inspect both signed files.
    The connection was configured separately from the source change; a configured connection is not a signed app.
 
 ### Current setup status

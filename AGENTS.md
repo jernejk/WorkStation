@@ -21,7 +21,7 @@ by navgen (`tools/navgen/navgen repo` in dev-standards) and refreshed nightly.
 
 ## Public repository rules
 
-WorkStation's release snapshots are published on GitHub (#174), so everything in this tree is public:
+WorkStation is developed on GitHub. Treat every commit as public, even before release:
 
 - **Fictional data only** in tests, fixtures, examples, comments, prompts, docs and screenshots: organisations such as
   Strant Heavy Industries (`strantheavy.example`), Kestrel, Meridian, Tailspin, Northwind, Contoso or Fabrikam, and
@@ -30,17 +30,17 @@ WorkStation's release snapshots are published on GitHub (#174), so everything in
 - **No secrets**: a fake value that looks like one gets `# gitleaks:allow` on its line.
 - **Screenshots** for PRs and docs come from demo data, never a real WorkStation.
 - **Releases**: each version ships a short demo-data feature video that plays after an update (#204). Releases are
-  built on GitHub from a snapshot `desktop\publish-github.ps1` pushes after a deny-list and gitleaks check
+  built by GitHub Actions from a tag on a tested `main` commit
   (`docs/releasing.md`); apart from the SharePoint bridge releases, never build or publish a release by hand.
 
 ## Shipping a version
 
 Every release goes through a **version PR** of its own ("Version X.Y.Z"), after the feature PRs are merged. It isn't
 ready until every item below is done. The detail is in [docs/releasing.md](docs/releasing.md); this is what's easy to
-miss. Everything listed here is public once released.
+miss. Everything listed here is public as soon as you push.
 
 1. **Version**: `APP_VERSION` in `saw/__init__.py`, and the version and date `tests/test_release_notes.py` checks.
-   Bump the last number for a normal release (0.9.3 → 0.9.4). Use `publish-github.ps1 -Full` (the installer instead of
+   Bump the last number for a normal release (0.9.3 → 0.9.4). Use `python desktop/github_release.py --full` (the installer instead of
    Update now) only when Update now can't apply it, such as a change of Python.
 2. **CHANGELOG.md**: feature PRs add their entries under `## Next version` (exactly that: no other unnumbered heading
    such as "Unreleased"). The version PR renames it `## X.Y.Z – D Month YYYY`.
@@ -78,28 +78,20 @@ Afterwards, update a real copy with Update now.
 
 ## Issues and outside contributions
 
-GitHub is the **only tracker for WorkStation's public work**, and where other people's pull requests arrive. Gitea has
-no push mirror (its history holds private data), so the two are joined by commit messages and two scripts.
+For WorkStation, use **GitHub** for live state, issues, pull requests and releases, overriding the generated
+Gitea lookup above. Gitea is for reading only. Never push or repoint an old private clone at GitHub.
 
-- **Issue numbers**: in Gitea commits, PRs and docs, a GitHub issue is `GH#n`; a bare `#n` on Gitea links to a Gitea
-  issue. (ROADMAP.md uses `G#n` for Gitea and `#n` for GitHub.)
-- **New public work** (bugs, features, ideas) gets a GitHub issue, never a Gitea one. Only private matters stay on
-  Gitea: anything about a colleague, a client, a tenant or real data. Don't copy those to GitHub.
-- **A commit that fixes a GitHub issue says `Closes GH#n`** in its message (the commit, not just the PR body: the
-  release reads commit messages). `publish-github.ps1` closes each one when the release commit reaches GitHub.
-- **Never commit, push, merge or close a pull request on GitHub.** The next release commit replaces GitHub's `main`,
-  so anything merged there is lost. Bring a pull request in with `desktop\import-github-pr.ps1 <n>` (try `-WhatIf`
-  first). It applies the change to a `github/pr-<n>` branch with the contributor as author, opens a Gitea PR and
-  thanks them on GitHub. Review and merge it on Gitea; the release closes the GitHub pull request and credits them.
-- **Questions for a contributor** go on their GitHub pull request, not the Gitea one: they can't see Gitea.
+- Start from a fresh GitHub clone. Before pushing, follow the privacy checks in `docs/releasing.md`.
+- Use `Closes #n` in the GitHub PR. Preserve contributor credit. Keep private matters off GitHub.
+- Respect agent permissions. If a session cannot submit or merge on GitHub, hand off to a maintainer.
 - Contributed code is untrusted until reviewed. Read every change to `.github/`, the `desktop/` scripts, the installer
-  and dependencies (the import lists them) before merging.
+  and dependencies before merging.
 
 ## Rules that are easy to break
 
 - **Python and PyInstaller are pinned** (`desktop/python-version.txt`, `desktop/build.ps1`). Don't change them in a
   feature PR: a different runtime replaces hundreds of files on every copy (G#229). Change them in a release of their
-  own, with `-Full`.
+  own, with `--full`.
 - **Database changes**: new tables are created at startup. A new column on an existing table also needs an
   idempotent `ALTER TABLE … ADD COLUMN IF NOT EXISTS …` in `MIGRATIONS` in `saw/db.py`. Tests run on SQLite and won't
   notice one that's missing, but every existing Postgres install will.
@@ -114,6 +106,6 @@ no push mirror (its history holds private data), so the two are joined by commit
 - **GitHub is the public home**: issues, discussions, releases and docs. Everything there is public, so the
   fictional-data rules above apply. The SharePoint pages only hold onboarding for colleagues at work and point to
   GitHub.
-- **Pull requests**: on Gitea against `main`, saying what changed, why, and what was actually verified. UI changes
-  include demo-data screenshots. Raise the PR and stop: Loryan merges.
+- **Pull requests**: on GitHub against `main`, saying what changed, why, and what was actually verified. UI changes
+  include demo-data screenshots. Raise the PR and stop: a maintainer merges.
 - **Writing**: plain Australian English, short and calm, as in `docs/development.md` (Writing update notes).

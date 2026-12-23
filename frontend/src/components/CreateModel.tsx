@@ -30,6 +30,10 @@ type Check = {
   choice: string | null;
   best: string;
   quota_form: string;
+  location: string;
+  location_label: string;
+  asked: string;
+  asked_label: string;
 };
 
 /** The AI model job (create, or the daily check run now): polled every 2 seconds while it runs, or while `starting` one. */
@@ -100,12 +104,19 @@ export default function CreateModel({ onDone }: { onDone: () => void }) {
   if (!chk) return <Waiting extras={false} steps={["Checking what your subscription allows…", "Looking at its Foundry quota…"]} />;
 
   const noQuota = chk.provider === "Registered" && !chk.choice;
+  const where = chk.location && chk.location !== chk.asked && (
+    <p className="muted">
+      WorkStation can't use Azure AI Foundry in {chk.asked_label}, where your proxy is, so it puts your AI model in{" "}
+      <strong>{chk.location_label}</strong>, the nearest region where it can. Your proxy stays where it is.
+    </p>
+  );
   return (
     <div className="space-y-2 rounded-lg border border-slate-200 p-3 text-sm dark:border-slate-700">
       <div className="font-semibold">Let WorkStation create it (recommended)</div>
       {noQuota ? (
         <p>
-          Your subscription has no quota for any model WorkStation can use yet{chk.tier ? ` (Microsoft's ${chk.tier})` : ""}. You can{" "}
+          Your subscription has no quota for any model WorkStation can use yet{chk.tier ? ` (Microsoft's ${chk.tier})` : ""}
+          {chk.location_label ? ` in ${chk.location_label}` : ""}. You can{" "}
           <a className="underline" href={chk.quota_form} target="_blank" rel="noreferrer">
             request quota
           </a>
@@ -114,7 +125,7 @@ export default function CreateModel({ onDone }: { onDone: () => void }) {
       ) : (
         <>
           <p>
-            WorkStation creates an Azure AI Foundry resource in your subscription, next to your proxy, and deploys{" "}
+            WorkStation creates an Azure AI Foundry resource in your subscription, in {chk.location_label || "your proxy's region"}, and deploys{" "}
             <strong>{chk.choice ?? "the best model your subscription allows"}</strong>
             {chk.tier && (
               <>
@@ -124,6 +135,7 @@ export default function CreateModel({ onDone }: { onDone: () => void }) {
             )}
             . It's billed to your subscription's Azure credit, by use.
           </p>
+          {where}
           {chk.choice && chk.choice !== chk.best && (
             <p className="muted">
               {chk.best} isn't available on your tier yet, so WorkStation starts with {chk.choice} and moves to {chk.best} by itself once Microsoft moves

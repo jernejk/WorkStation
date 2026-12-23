@@ -11,8 +11,7 @@ How it's kept:
 - Anything waiting on something outside the code (a connector, an approval, a decision) goes in
   **Waiting on something**, saying what's needed.
 
-PR numbers: **G#n** is Gitea (gitea.strant.com/loryanstrant/WorkStation), the source of truth where PRs are reviewed and merged.
-**#n** is GitHub (github.com/loryanstrant/WorkStation), which gets a snapshot of each release, builds it and takes public issues.
+PR numbers: **#n** is GitHub, where changes are reviewed and merged. **G#n** refers to historical Gitea work.
 
 ## In progress
 

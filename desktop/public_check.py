@@ -1,4 +1,4 @@
-"""The last check before a release snapshot goes public: no word from a private deny-list in any file.
+"""Check a source tree before a public push: no word from a private deny-list in any file.
 
   python desktop/public_check.py <folder> --deny <deny-list.txt>
 
@@ -55,12 +55,12 @@ def _lines(where: str, text: str, patterns: list[re.Pattern]) -> list[tuple[str,
     return hits
 
 
-def check(root: Path, patterns: list[re.Pattern]) -> tuple[list[tuple[str, int, str]], list[str]]:
+def check(root: Path, patterns: list[re.Pattern], *, tracked: bool = False) -> tuple[list[tuple[str, int, str]], list[str]]:
     """Every deny-list match under ``root`` as (file, line, text), and the binary files that couldn't be searched."""
     hits, unchecked = [], []
     for p in sorted(root.rglob("*")):
         rel = p.relative_to(root).as_posix()
-        if not p.is_file() or SKIP_DIRS.intersection(p.relative_to(root).parts):
+        if not p.is_file() or (not tracked and SKIP_DIRS.intersection(p.relative_to(root).parts)):
             continue
         hits += _lines(rel, rel, patterns)  # the name itself
         data = p.read_bytes()

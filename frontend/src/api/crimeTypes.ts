@@ -26,7 +26,6 @@ export interface CrimeOffender {
   author_class: AuthorClass;
   domain: string | null;
   count: number;
-  mentions: number;
   messages: number;
   favourite: { product: string; variant: string; count: number };
   crimes: { product: string; variant: string; count: number }[];
