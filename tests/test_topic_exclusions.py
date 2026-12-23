@@ -1,10 +1,13 @@
 """Removing one topic relationship preserves sources, clients and other memberships."""
 
+from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import event
 
+from api import main
 from api.main import app
 from saw import ask
 from saw.assign import assign_items, rebuild_threads, reassign_all
@@ -314,3 +317,65 @@ def test_no_client_or_topic_clears_a_copilot_sessions_themes(c):
         r = s.get(CopilotSession, "chat:fictional")
         copilot_sessions.tag(s, [r])
         assert (r.project_id, r.client_id, r.theme_ids) == (None, None, [])
+
+
+# ---------------------------------------------------------------- reading only what a topic needs
+
+
+@contextmanager
+def loaded(model):
+    """The rows of ``model`` read in full while this runs."""
+    rows = []
+
+    def note(row, _context):
+        rows.append(row)
+
+    event.listen(model, "load", note)
+    try:
+        yield rows
+    finally:
+        event.remove(model, "load", note)
+
+
+def test_a_theme_reads_only_its_own_conversations(c):
+    with SessionLocal() as s:
+        for i in range(1200):  # the theme has 600, which is more than one batch
+            s.add(Thread(key=f"mail:{i}", source="mail", title=f"Conversation {i}", theme_ids=[30] if i % 2 else [31] if i % 3 else [],
+                         last_ts=NOW - timedelta(minutes=(i * 7) % 1201)))
+        s.add(TopicExclusion(project_id=30, kind="thread", key="mail:1"))
+        s.commit()
+        newest = s.query(Thread).order_by(Thread.last_ts.desc())
+        expected = [t.key for t in newest if 30 in t.theme_ids and t.key != "mail:1"]
+    with SessionLocal() as s, loaded(Thread) as rows:
+        newest, theme = s.query(Thread).order_by(Thread.last_ts.desc()), s.get(Project, 30)
+        assert [t.key for t in main._scoped_threads(newest, theme)] == expected
+        assert len(rows) == len(expected) == 600
+        assert [t.key for t in main._scoped_threads(newest, theme, limit=5)] == expected[:5]
+
+
+def test_the_number_of_files_matches_the_list(c):
+    def file(fid, shared=False, **kw):
+        s.add(File(id=fid, source="sharepoint", name=f"{fid}.docx", modified_at=NOW, located_at=NOW, **{"origin": "folder", **kw}))
+        if shared:
+            s.add(FileShare(file_id=fid, item_id="mail:fictional", thread_key=KEY, shared_at=NOW, how="link"))
+
+    with SessionLocal() as s:
+        file("filed", project_id=10, client_id=1)
+        file("filed and shared", shared=True, project_id=10, client_id=1)
+        file("only shared", shared=True, origin="shared")
+        file("taken off", shared=True, project_id=10, client_id=1)
+        file("folder", is_folder=True, project_id=10, client_id=1)
+        file("shared folder", is_folder=True, origin="shared", project_id=10, client_id=1)
+        file("someone else's", project_id=11)
+        s.add(TopicExclusion(project_id=10, kind="file", key="taken off"))
+        s.commit()
+        # FID, from the fixture, is filed under the topic and shared in its conversation.
+        for topic, client, count in ((10, None, 5), (30, None, 4), (None, 1, 7)):
+            p = s.get(Project, topic) if topic else None
+            assert len(main._related_files(s, p, client, limit=500)) == count
+            s.expunge_all()
+            p = s.get(Project, topic) if topic else None
+            with loaded(File) as rows:
+                assert main._related_count(s, p, client) == count
+            assert rows == []
+    assert c.get("/api/projects/10").json()["summary"]["docs"] == 5
