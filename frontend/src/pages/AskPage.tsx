@@ -1,9 +1,12 @@
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { useSearchParams } from "react-router-dom";
-import { api } from "../api/client";
+import { api, NoAnswer, NOT_ANSWERING } from "../api/client";
 import { streamAsk, type AskFile, type AskMessage, type AskSession, type AskSessionDetail, type AskStep } from "../api/askTypes";
+import LoadProblem from "../components/LoadProblem";
 import Markdown from "../components/Markdown";
 import { useDrawer } from "../components/ThreadDrawer";
+import { useToast } from "../components/Toast";
+import { useApi } from "../lib/useApi";
 
 const STARTERS = [
   "What needs me today?",
@@ -11,6 +14,8 @@ const STARTERS = [
   "Summarise what happened while I was away this week",
   "Who am I waiting on?",
 ];
+
+const NOT_SENT = "Your question may not have been sent, so it's back in the box below.";
 
 function Spinner() {
   return (
@@ -150,52 +155,54 @@ export default function AskPage({ projectId, clientId }: { projectId?: number; c
       return out;
     });
   const sessionId = params.get("session") ? Number(params.get("session")) : null;
-  const [sessions, setSessions] = useState<AskSession[]>([]);
-  const [detail, setDetail] = useState<AskSessionDetail | null>(null);
+  const sessions = useApi<AskSession[]>(
+    projectId ? `/api/ask/sessions?project_id=${projectId}` : clientId ? `/api/ask/sessions?client_id=${clientId}` : "/api/ask/sessions",
+  );
+  const [loaded, setDetail] = useState<AskSessionDetail | null>(null);
+  const detail = loaded?.session.id === sessionId ? loaded : null; // never another conversation's messages
   const [input, setInput] = useState("");
-  const [busy, setBusy] = useState(false);
+  // The conversation being answered here. `made` is one just made for the question, until its address is open.
+  const [asking, setAsking] = useState<{ id: number | null; made?: number } | null>(null);
+  const busy = !!asking;
+  const here = !!asking && (sessionId === asking.id || sessionId === asking.made);
+  // Asked before this page was opened, in another window, or here before the connection dropped.
+  const working = !here && !!detail?.answering;
+  // An answer asked for here arrives by itself. Otherwise read what WorkStation has, again and again while it's working.
+  const chat = useApi<AskSessionDetail>(sessionId && !(here && detail) ? `/api/ask/sessions/${sessionId}` : null, working ? 3000 : 0);
   const [status, setStatus] = useState<string | null>(null);
+  const [waiting, setWaiting] = useState<string | null>(null);
   const [answered, setAnswered] = useState(false);
+  const waitingHere = (busy && !answered) || (working && !chat.error);
   const [liveSteps, setLiveSteps] = useState<string[]>([]);
-  const [error, setError] = useState<string | null>(null);
+  const [problem, setProblem] = useState<{ id: number | null; text: string } | null>(null); // why there's no answer
+  const [down, setDown] = useState(false); // a question couldn't be sent
   const [files, setFiles] = useState<Pending[]>([]);
   const [dragging, setDragging] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
-  const createdRef = useRef<number | null>(null);
+  const stream = useRef<AbortController | null>(null);
   const { open } = useDrawer();
-
-  const loadSessions = useCallback(async () => {
-    setSessions(await api.get<AskSession[]>(
-      projectId ? `/api/ask/sessions?project_id=${projectId}` : clientId ? `/api/ask/sessions?client_id=${clientId}` : "/api/ask/sessions",
-    ));
-  }, [projectId, clientId]);
+  const notify = useToast();
 
   useEffect(() => {
-    loadSessions().catch((e) => setError((e as Error).message));
-  }, [loadSessions]);
+    if (chat.data) setDetail(chat.data);
+  }, [chat.data]);
 
+  useEffect(() => setDown(false), [sessions.loadedAt, chat.loadedAt]); // it's answering again
+
+  // Opening another conversation stops listening here. WorkStation still finishes the answer, so it's there on coming back.
   useEffect(() => {
-    setError(null);
-    if (!sessionId) {
-      setDetail(null);
-      return;
-    }
-    if (createdRef.current === sessionId) return;
-    api
-      .get<AskSessionDetail>(`/api/ask/sessions/${sessionId}`)
-      .then(setDetail)
-      .catch((e) => setError((e as Error).message));
-  }, [sessionId]);
+    if (!asking) return;
+    if (asking.made && asking.made === sessionId) setAsking({ id: sessionId });
+    else if (!here) stream.current?.abort();
+  }, [asking, here, sessionId]);
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [detail?.messages.length, status]);
 
   function select(id: number | null) {
-    if (busy) return;
-    createdRef.current = null;
     setParams(id ? { session: String(id) } : {});
     // Not while renaming: a double-click to rename starts with a click that selects.
     setTimeout(() => !renamingRef.current && inputRef.current?.focus(), 0);
@@ -203,9 +210,13 @@ export default function AskPage({ projectId, clientId }: { projectId?: number; c
 
   async function remove(s: AskSession) {
     if (!window.confirm(`Delete “${s.title}”?`)) return;
-    await api.del(`/api/ask/sessions/${s.id}`);
-    if (s.id === sessionId) setParams({});
-    loadSessions();
+    try {
+      await api.del(`/api/ask/sessions/${s.id}`);
+      if (s.id === sessionId) setParams({});
+    } catch (e) {
+      notify((e as Error).message, { kind: "error" });
+    }
+    sessions.reload();
   }
 
   const [renaming, setRenaming] = useState<{ id: number; where: "list" | "header" } | null>(null);
@@ -216,11 +227,11 @@ export default function AskPage({ projectId, clientId }: { projectId?: number; c
     setRenaming(null);
     try {
       const s = await api.patch<AskSession>(`/api/ask/sessions/${id}`, { title });
-      setSessions((list) => list.map((x) => (x.id === id ? { ...x, ...s } : x)));
       setDetail((d) => (d && d.session.id === id ? { ...d, session: { ...d.session, ...s } } : d));
     } catch (e) {
-      setError((e as Error).message);
+      notify((e as Error).message, { kind: "error" });
     }
+    sessions.reload();
   }
 
   async function attach(list: FileList | File[]) {
@@ -242,49 +253,81 @@ export default function AskPage({ projectId, clientId }: { projectId?: number; c
   const ready = files.filter((f) => f.file).map((f) => f.file!.id);
   const uploading = files.some((f) => f.busy);
 
-  async function send(text: string) {
-    const content = text.trim() || (ready.length ? "Summarise the attached file" + (ready.length > 1 ? "s" : "") + "." : "");
-    if (!content || busy || uploading) return;
-    const ids = ready;
-    setFiles([]);
-    setBusy(true);
-    setError(null);
+  /** Ask a question, or `again` one that got no answer. It's already in the conversation, so WorkStation doesn't add it twice. */
+  async function send(text: string, again?: AskMessage) {
+    const content = again?.content ?? (text.trim() || (ready.length ? "Summarise the attached file" + (ready.length > 1 ? "s" : "") + "." : ""));
+    if (!content || busy || working || uploading) return;
+    const ids = again ? (again.attachments ?? []).map((a) => a.id) : ready;
+    const held = files;
+    // WorkStation never got it, so it's ready to send again, before anything typed since.
+    const putBack = () => {
+      setInput((typed) => [text, typed].filter(Boolean).join("\n\n"));
+      setFiles((added) => [...held, ...added]);
+    };
+    inputRef.current?.focus(); // the button that was pressed goes away or stops working
+    if (!again) {
+      setFiles([]);
+      setInput("");
+    }
+    setAsking({ id: sessionId });
+    setProblem(null);
+    setDown(false);
     setStatus("Starting…");
+    setWaiting(null);
     setAnswered(false);
     setLiveSteps([]);
-    setInput("");
+    const listening = new AbortController();
+    stream.current = listening;
+    let sid = sessionId;
+    let asked = !!again; // WorkStation has the question
+    let finished = false; // it has answered, or said why it can't
+    const update = (change: (d: AskSessionDetail) => AskSessionDetail) => setDetail((d) => (d?.session.id === sid ? change(d) : d));
+    const add = (m: AskMessage) => update((d) => (d.messages.some((x) => x.id === m.id) ? d : { ...d, messages: [...d.messages, m] }));
     try {
-      let sid = sessionId;
       if (!sid) {
         const s = await api.post<AskSession>("/api/ask/sessions", projectId ? { project_id: projectId } : clientId ? { client_id: clientId } : {});
+        if (listening.signal.aborted) return putBack(); // another conversation was opened meanwhile
         sid = s.id;
-        createdRef.current = s.id;
         setDetail({ session: s, messages: [] });
+        setAsking({ id: null, made: s.id });
         setParams({ session: String(s.id) });
       }
       await streamAsk(sid, content, (e) => {
         if (e.event === "session") {
-          setDetail((d) => (d ? { ...d, session: e.data } : { session: e.data, messages: [] }));
-          setSessions((list) => [e.data, ...list.filter((x) => x.id !== e.data.id)]);
+          update((d) => ({ ...d, session: e.data }));
+          sessions.reload();
         } else if (e.event === "user") {
-          setDetail((d) => (d ? { ...d, messages: [...d.messages, e.data] } : d));
+          asked = true;
+          add(e.data);
         } else if (e.event === "status") {
           setStatus(e.data.text);
           if (e.data.text !== "Thinking…") setLiveSteps((s) => [...s, e.data.text.replace(/…$/, "")]);
+        } else if (e.event === "waiting") {
+          setWaiting(e.data.text);
         } else if (e.event === "message") {
-          setDetail((d) => (d ? { ...d, messages: [...d.messages, e.data] } : d));
+          finished = true;
+          add(e.data);
           setAnswered(true); // WorkStation may still be naming the conversation; the answer is in
         } else if (e.event === "error") {
-          setError(e.data.message);
+          finished = true;
+          setProblem({ id: sid, text: e.data.message });
         }
-      }, undefined, ids);
+      }, listening.signal, ids);
+      asked = true;
     } catch (e) {
-      setError((e as Error).message);
+      if (listening.signal.aborted) return;
+      const dropped = e instanceof NoAnswer;
+      if (!asked) {
+        putBack();
+        setDown(dropped);
+      }
+      if (!asked || !dropped) setProblem({ id: sid, text: dropped ? NOT_SENT : (e as Error).message });
     } finally {
-      setBusy(false);
+      // When the connection drops, WorkStation carries on with the answer. Take it that it is until it says otherwise.
+      update((d) => ({ ...d, answering: asked && !finished }));
+      setAsking(null);
       setStatus(null);
-      loadSessions();
-      inputRef.current?.focus();
+      sessions.reload();
     }
   }
 
@@ -297,6 +340,10 @@ export default function AskPage({ projectId, clientId }: { projectId?: number; c
 
   const messages = detail?.messages ?? [];
   const session = detail?.session;
+  const last = messages[messages.length - 1];
+  const unanswered = !here && !working && last?.role === "user" ? last : null;
+  const trouble = problem?.id === sessionId ? problem.text : unanswered && "This question didn't get an answer.";
+  const notAnswering = chat.error ?? (down ? NOT_ANSWERING : null);
 
   return (
     <>
@@ -312,13 +359,19 @@ export default function AskPage({ projectId, clientId }: { projectId?: number; c
     <div className={`flex ${scoped ? "h-[72vh]" : "h-[calc(100vh-10rem)]"} min-h-[480px] gap-6`}>
       <aside className="card flex w-72 shrink-0 flex-col overflow-hidden" aria-label="Ask conversations">
         <div className="border-b border-slate-200 p-3 dark:border-slate-700">
-          <button type="button" className="btn-primary w-full" onClick={() => select(null)} disabled={busy}>
+          <button type="button" className="btn-primary w-full" onClick={() => select(null)}>
             New conversation
           </button>
         </div>
         <ul className="flex-1 space-y-0.5 overflow-y-auto p-2">
-          {sessions.length === 0 && <li className="muted px-2 py-3 text-sm">No conversations yet.</li>}
-          {sessions.map((s) => (
+          {!sessions.data && (
+            <li className="muted text-sm">
+              {sessions.loading && <p className="px-2 py-3">Loading…</p>}
+              <LoadProblem error={sessions.error === notAnswering ? null : sessions.error} reload={sessions.reload} />
+            </li>
+          )}
+          {sessions.data?.length === 0 && <li className="muted px-2 py-3 text-sm">No conversations yet.</li>}
+          {sessions.data?.map((s) => (
             <li key={s.id} className="group flex items-center gap-1">
               {renaming?.id === s.id && renaming.where === "list" ? (
                 <RenameBox value={s.title} className="flex-1 py-1.5 text-sm" onSave={(t) => rename(s.id, t)} onCancel={() => setRenaming(null)} />
@@ -391,7 +444,8 @@ export default function AskPage({ projectId, clientId }: { projectId?: number; c
         </header>
 
         <div className="flex-1 space-y-4 overflow-y-auto px-5 py-5" aria-live="polite">
-          {messages.length === 0 && !busy && (
+          {!!sessionId && !detail && chat.loading && <p className="muted text-sm">Loading…</p>}
+          {messages.length === 0 && !busy && (!sessionId || detail) && (
             <div className="mx-auto max-w-xl py-10 text-center">
               <p className="text-base font-semibold text-slate-800 dark:text-slate-100">What do you want to know?</p>
               <p className="muted mt-1 text-sm">
@@ -414,27 +468,33 @@ export default function AskPage({ projectId, clientId }: { projectId?: number; c
           {messages.map((m) => (
             <Bubble key={m.id} m={m} />
           ))}
-          {busy && !answered && (
+          {(here ? !answered && !trouble : working && !chat.error) && (
             <div className="flex justify-start" role="status">
               <div className="max-w-[85%] rounded-2xl rounded-bl-sm border border-slate-200 bg-white px-4 py-3 text-sm dark:border-slate-700 dark:bg-slate-900/60">
                 <div className="flex items-center gap-2 text-slate-700 dark:text-slate-200">
                   <Spinner />
-                  <span>{status || "Working…"}</span>
+                  <span>{here ? waiting || status || "Working…" : "Still working on the answer…"}</span>
                 </div>
-                {liveSteps.length > 0 && (
+                {here && liveSteps.length > 0 && (
                   <Steps steps={liveSteps.map((label) => ({ tool: "", args: {}, label, ms: 0 }))} defaultOpen />
                 )}
               </div>
             </div>
           )}
-          {error && (
+          {trouble && !notAnswering && (
             <div
               role="alert"
-              className="rounded-lg border border-red-200 bg-red-50 px-4 py-2 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300"
+              className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-red-200 bg-red-50 px-4 py-2 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300"
             >
-              {error}
+              <span className="min-w-0 flex-1 basis-40 break-words">{trouble}</span>
+              {unanswered && (
+                <button type="button" className="btn-secondary shrink-0 px-3 py-1" onClick={() => send("", unanswered)}>
+                  Try again
+                </button>
+              )}
             </div>
           )}
+          <LoadProblem error={notAnswering} reload={() => Promise.all([chat.reload(), sessions.reload()])} />
           <div ref={endRef} />
         </div>
 
@@ -478,7 +538,6 @@ export default function AskPage({ projectId, clientId }: { projectId?: number; c
             type="button"
             className="btn-secondary h-[2.75rem] px-3"
             onClick={() => fileRef.current?.click()}
-            disabled={busy}
             title="Attach files: Word, PowerPoint, Excel, PDF, text or images (or drop them here)"
             aria-label="Attach files"
           >
@@ -496,11 +555,10 @@ export default function AskPage({ projectId, clientId }: { projectId?: number; c
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={onKey}
-            disabled={busy}
           />
-          <button type="submit" className="btn-primary inline-flex items-center gap-2" disabled={busy || uploading || (!input.trim() && !ready.length)}>
-            {busy && !answered && <Spinner />}
-            {busy && !answered ? "Working…" : uploading ? "Reading…" : "Send"}
+          <button type="submit" className="btn-primary inline-flex items-center gap-2" disabled={busy || working || uploading || (!input.trim() && !ready.length)}>
+            {waitingHere && <Spinner />}
+            {waitingHere ? "Working…" : uploading ? "Reading…" : "Send"}
           </button>
           </div>
         </form>

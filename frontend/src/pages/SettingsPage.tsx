@@ -5,6 +5,7 @@ import { api } from "../api/client";
 import type { ClientConfig, DoneCheckLevel, ModelConfig, ModelTest, OrgConfig, ProjectConfig, RunInfo, ScheduleSettings, StatusInfo, TopicKind } from "../api/types";
 import CollapsibleCard, { setAllSections } from "../components/CollapsibleCard";
 import HistoryBackfill from "../components/HistoryBackfill";
+import LoadProblem from "../components/LoadProblem";
 import { ago, dateTime } from "../lib/format";
 import { lengthLabel } from "../lib/schedule";
 
@@ -320,7 +321,7 @@ function ShowInactive({ count, shown, onChange, what }: { count: number; shown: 
 
 /** Buttons in a row where one is chosen. */
 function PersonalContacts() {
-  const { data, reload } = useApi<{ addresses: string[] }>("/api/personal");
+  const { data, error, reload } = useApi<{ addresses: string[] }>("/api/personal");
   const [address, setAddress] = useState("");
   const [err, setErr] = useState<string | null>(null);
   async function add() {
@@ -341,6 +342,7 @@ function PersonalContacts() {
         only with them are never collected, and are deleted if they already were. Use <strong>Personal</strong> on a
         conversation to add everyone in it.
       </p>
+      <LoadProblem className="mt-3" error={error} reload={reload} />
       <div className="mt-3 flex flex-wrap gap-2">
         {data?.addresses.length ? (
           data.addresses.map((a) => (
@@ -360,7 +362,7 @@ function PersonalContacts() {
             </span>
           ))
         ) : (
-          <span className="text-sm muted">None yet.</span>
+          data && <span className="text-sm muted">None yet.</span>
         )}
       </div>
       <form
@@ -384,7 +386,7 @@ function PersonalContacts() {
 }
 
 function EngageInterests() {
-  const { data, reload } = useApi<{ interests: string[] }>("/api/engage/interests");
+  const { data, error, reload } = useApi<{ interests: string[] }>("/api/engage/interests");
   const [word, setWord] = useState("");
   const [err, setErr] = useState<string | null>(null);
   async function save(list: string[]) {
@@ -404,6 +406,7 @@ function EngageInterests() {
         topics or themes, when they mention one of these interests, or when one of the people I work with most started them.
         Everything else on Engage is left alone. Changing interests reads the feeds again from the start on the next run.
       </p>
+      <LoadProblem className="mt-3" error={error} reload={reload} />
       <div className="mt-3 flex flex-wrap gap-2">
         {list.length ? (
           list.map((w) => (
@@ -419,14 +422,15 @@ function EngageInterests() {
             </span>
           ))
         ) : (
-          <span className="text-sm muted">None: only conversations I'm in, about my work, or started by people I work with.</span>
+          data && <span className="text-sm muted">None: only conversations I'm in, about my work, or started by people I work with.</span>
         )}
       </div>
       <form
         className="mt-3 flex max-w-lg gap-2"
         onSubmit={(e) => {
           e.preventDefault();
-          if (word.trim()) {
+          // Saving replaces the whole list, so not before it has loaded.
+          if (data && word.trim()) {
             save([...list, word.trim()]);
             setWord("");
           }
@@ -436,7 +440,7 @@ function EngageInterests() {
           Interest
         </label>
         <input id="engage-add" className="input" placeholder="A word or phrase, e.g. Copilot Studio" value={word} onChange={(e) => setWord(e.target.value)} />
-        <button className="btn-secondary" disabled={!word.trim()}>
+        <button className="btn-secondary" disabled={!data || !word.trim()}>
           Add
         </button>
       </form>
@@ -532,10 +536,12 @@ function ConnectionSettings({ onSaved }: { onSaved: () => void }) {
       <div className="max-w-3xl space-y-5 text-sm">
         <div>
           <div className="eyebrow mb-1">Logic App proxy</div>
-          <p>
-            {data?.proxy_set ? <>✅ {data.proxy_host}</> : "❌ Not set: run setup"}
-            {from("proxy_url")}. {data?.encrypted ? "Stored encrypted for your Windows account." : "Stored in WorkStation's database."}
-          </p>
+          {data && (
+            <p>
+              {data.proxy_set ? <>✅ {data.proxy_host}</> : "❌ Not set: run setup"}
+              {from("proxy_url")}. {data.encrypted ? "Stored encrypted for your Windows account." : "Stored in WorkStation's database."}
+            </p>
+          )}
           <form className="mt-2 flex gap-2" onSubmit={(e) => (e.preventDefault(), save({ proxy_url: proxy }, "Proxy URL saved."))}>
             <input className="input" type="password" autoComplete="off" placeholder="Paste a new trigger URL (https://….logic.azure.com/…)" value={proxy} onChange={(e) => setProxy(e.target.value)} />
             <button className="btn-secondary" disabled={!proxy.trim()}>
@@ -546,9 +552,13 @@ function ConnectionSettings({ onSaved }: { onSaved: () => void }) {
         <div>
           <div className="eyebrow mb-1">GitHub Copilot credits (optional)</div>
           <p>
-            {data?.github_token_set ? <>✅ Token set{data.github_token_hint ? `, ends ${data.github_token_hint.slice(1)}` : ""}</> : "Not set: only needed if you use GitHub Copilot"}
-            {from("github_token")}. A fine-grained token with only the account permission <strong>Plan: read-only</strong>; WorkStation checks it with GitHub
-            before saving it.
+            {data && (
+              <>
+                {data.github_token_set ? <>✅ Token set{data.github_token_hint ? `, ends ${data.github_token_hint.slice(1)}` : ""}</> : "Not set: only needed if you use GitHub Copilot"}
+                {from("github_token")}.{" "}
+              </>
+            )}
+            A fine-grained token with only the account permission <strong>Plan: read-only</strong>; WorkStation checks it with GitHub before saving it.
           </p>
           <div className="mt-2">
             <GitHubTokenForm
@@ -572,7 +582,8 @@ function ConnectionSettings({ onSaved }: { onSaved: () => void }) {
           <div className="eyebrow mb-1">Work browser history</div>
           <p className="muted">Only tick work Edge profiles; nothing is read from the others.{from("browser_profiles")}</p>
           <div className="mt-2 space-y-1">
-            {(edge?.profiles ?? []).map((p) => (
+            {/* Saving replaces the ones ticked before, so not until those have loaded. */}
+            {data && edge?.profiles.map((p) => (
               <label key={p.dir} className="flex items-center gap-2">
                 <input type="checkbox" checked={profiles.includes(p.dir)} onChange={(e) => setPicked(e.target.checked ? [...profiles, p.dir] : profiles.filter((x) => x !== p.dir))} />
                 {p.name} {p.user && <span className="muted">({p.user})</span>}
@@ -711,9 +722,10 @@ function ModelSettings({ onSaved }: { onSaved: () => void }) {
             autoComplete="new-password"
           />
           <div className="mt-1 text-xs muted">
-            {data?.key_encrypted
-              ? "Saved encrypted, so only your Windows account on this machine can read it."
-              : "Saved in WorkStation's database, as it is in .env."}{" "}
+            {data &&
+              (data.key_encrypted
+                ? "Saved encrypted, so only your Windows account on this machine can read it. "
+                : "Saved in WorkStation's database, as it is in .env. ")}
             It's never shown again. {source("api_key")}
           </div>
         </Field>
@@ -1131,7 +1143,7 @@ function CollectionFrequency({ onSaved }: { onSaved: () => Promise<void> }) {
 }
 
 export default function SettingsPage() {
-  const { data: status, reload: reloadStatus } = useApi<StatusInfo>("/api/status", 5000);
+  const { data: status, error, loadedAt, reload: reloadStatus } = useApi<StatusInfo>("/api/status", 5000);
   const { data: runs, reload: reloadRuns } = useApi<RunInfo[]>("/api/runs", 5000);
   const { topics, clients, loaded, reload: reloadTopics } = useTopics();
   const [showInactive, setShowInactive] = useState({ clients: false, topics: false });
@@ -1165,9 +1177,12 @@ export default function SettingsPage() {
 
   async function runNow() {
     setBusy(true);
-    await api.post("/api/run");
-    await Promise.all([reloadStatus(), reloadRuns()]);
-    setBusy(false);
+    try {
+      await api.post("/api/run");
+      await Promise.all([reloadStatus(), reloadRuns()]);
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (
@@ -1218,6 +1233,7 @@ export default function SettingsPage() {
         </div>
       </div>
 
+      <LoadProblem error={error} loadedAt={loadedAt} reload={reloadStatus} />
       <Group id="station" title="WorkStation" description="Collecting, connections, the AI model, spotting finished items, email drafts, Teams replies, scheduling, privacy and how WorkStation looks." cards={["collection", "appearance", "connection", "model", "done-check", "email-drafts", "teams-replies", "scheduling", "privacy"]}>
         <CollapsibleCard
           id="collection"
@@ -1235,22 +1251,24 @@ export default function SettingsPage() {
             </button>
           }
         >
-          <div className="space-y-1 text-sm">
+          {status && (
+            <div className="space-y-1 text-sm">
               <div>
-                Signed in to Microsoft 365 as <strong>{status?.me?.email ?? "unknown (no run yet)"}</strong> via the Logic App proxy{" "}
-                {status?.proxy_configured ? "✅" : "❌ not configured"}
+                Signed in to Microsoft 365 as <strong>{status.me?.email ?? "unknown (no run yet)"}</strong> via the Logic App proxy{" "}
+                {status.proxy_configured ? "✅" : "❌ not configured"}
               </div>
               <div>
-                Analysis: {status?.llm.enabled ? <>✅ {status.llm.model}</> : "heuristics only (no model configured)"}{" "}
+                Analysis: {status.llm.enabled ? <>✅ {status.llm.model}</> : "heuristics only (no model configured)"}{" "}
                 <a href="#model" className="text-brand-700 hover:underline dark:text-brand-300">
                   Change
                 </a>
               </div>
               <div className="muted">
-                Runs every {status?.interval_minutes} minutes while this machine is on. {status?.counts.items ?? 0} messages,{" "}
-                {status?.counts.threads ?? 0} conversations, {status?.counts.events ?? 0} calendar events stored locally.
+                Runs every {status.interval_minutes} minutes while this machine is on. {status.counts.items ?? 0} messages,{" "}
+                {status.counts.threads ?? 0} conversations, {status.counts.events ?? 0} calendar events stored locally.
               </div>
-          </div>
+            </div>
+          )}
           <CollectionFrequency onSaved={reloadStatus} />
         </CollapsibleCard>
         <Appearance />

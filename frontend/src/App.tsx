@@ -1,7 +1,8 @@
-import { Component, createElement, lazy, Suspense, type ComponentProps, type ComponentType, type ReactNode } from "react";
+import { Component, createElement, lazy, Suspense, useEffect, type ComponentProps, type ComponentType, type ReactNode } from "react";
 import { Navigate, Route, Routes, useLocation, useParams } from "react-router-dom";
 import HelpPage from "./components/Help";
 import Layout from "./components/Layout";
+import LoadProblem from "./components/LoadProblem";
 import { PrepProvider } from "./components/MeetingPrep";
 import { DrawerProvider } from "./components/ThreadDrawer";
 import { useApi } from "./lib/useApi";
@@ -11,7 +12,33 @@ import TodayPage from "./pages/TodayPage";
 import TokenBurnPage from "./pages/TokenBurnPage";
 import TopicsPage from "./pages/TopicsPage";
 
-// An update can replace a page file while another window is still open.
+const loading = <p className="text-sm text-slate-500 dark:text-slate-400">Loading…</p>;
+let unanswered = false; // a page's code couldn't load because WorkStation wasn't answering
+
+/**
+ * A page's own code couldn't load. When WorkStation isn't answering, wait for it and then load the window again: if it
+ * stopped to update, this window needs the new files anyway. An open panel can hold an unsaved email, so then the person
+ * chooses when. Otherwise an update replaced the file while the window was open.
+ */
+function PageProblem() {
+  const { data, error, reload } = useApi("/api/status");
+  const again = !!data && !error && unanswered && !document.querySelector('[role="dialog"]');
+  useEffect(() => {
+    if (error) unanswered = true;
+    if (again) window.location.reload();
+  }, [again, error]);
+  if (error) return <LoadProblem error={error} reload={reload} />;
+  if (!data || again) return loading;
+  return (
+    <div role="alert" className="card space-y-3 p-5">
+      <p>This page couldn’t load. Reload WorkStation to try again.</p>
+      <button type="button" className="btn-primary px-3 py-1.5" onClick={() => window.location.reload()}>
+        Reload WorkStation
+      </button>
+    </div>
+  );
+}
+
 class PageBoundary extends Component<{ children: ReactNode }> {
   state = { failed: false };
 
@@ -20,15 +47,7 @@ class PageBoundary extends Component<{ children: ReactNode }> {
   }
 
   render() {
-    if (!this.state.failed) return this.props.children;
-    return (
-      <div role="alert" className="card space-y-3 p-5">
-        <p>This page couldn’t load. Reload WorkStation to try again.</p>
-        <button type="button" className="btn-primary px-3 py-1.5" onClick={() => window.location.reload()}>
-          Reload WorkStation
-        </button>
-      </div>
-    );
+    return this.state.failed ? <PageProblem /> : this.props.children;
   }
 }
 
@@ -37,9 +56,7 @@ function lazyPage<T extends ComponentType>(load: () => Promise<{ default: T }>) 
   return function LazyPage(props: ComponentProps<typeof Page>) {
     return (
       <PageBoundary>
-        <Suspense fallback={<p className="text-sm text-slate-500 dark:text-slate-400">Loading…</p>}>
-          {createElement(Page, props)}
-        </Suspense>
+        <Suspense fallback={loading}>{createElement(Page, props)}</Suspense>
       </PageBoundary>
     );
   };

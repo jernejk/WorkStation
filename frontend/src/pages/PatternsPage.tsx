@@ -6,6 +6,7 @@ import ChartTooltip from "../components/ChartTooltip";
 import { useChartTheme } from "../components/chartTheme";
 import EmptyState from "../components/EmptyState";
 import KpiCard from "../components/KpiCard";
+import LoadProblem from "../components/LoadProblem";
 import { useApi } from "../lib/useApi";
 import Waiting from "../components/Waiting";
 import { dayName, daysLabel, firstDay, LOCALE } from "../lib/locale";
@@ -182,7 +183,7 @@ function PlateChart({ weeks }: { weeks: number }) {
   const t = useChartTheme();
   const tick = { fill: t.axis, fontSize: 12 };
   const [lists, setLists] = useState<Plate["lists"]>("me");
-  const { data: p, error } = useApi<Plate>(`/api/patterns/plate?weeks=${weeks}&lists=${lists}`);
+  const { data: p, error, reload } = useApi<Plate>(`/api/patterns/plate?weeks=${weeks}&lists=${lists}`);
   const span = weeks === 1 ? "week" : `${weeks} weeks`;
   const data = (p?.days ?? []).map((d) => ({
     label: shortDate(d.day),
@@ -221,10 +222,8 @@ function PlateChart({ weeks }: { weeks: number }) {
           </button>
         ))}
       </div>
-      {error ? (
-        <p className="text-sm text-red-600">{error}</p>
-      ) : !p || !tot ? (
-        <p className="text-sm muted">Counting…</p>
+      {!p || !tot ? (
+        error ? <LoadProblem error={error} reload={reload} /> : <p className="text-sm muted">Counting…</p>
       ) : !p.tracking_from ? (
         <EmptyState>Nothing tracked yet. WorkStation starts counting the next time it starts.</EmptyState>
       ) : (
@@ -309,8 +308,7 @@ function ReplyRow({ label, r }: { label: string; r: ReplyStats }) {
 
 export default function PatternsPage() {
   const [weeks, setWeeks] = useState(4);
-  const { data: p, error } = useApi<Patterns>(`/api/patterns?weeks=${weeks}`);
-  if (error) return <div className="text-red-600">{error}</div>;
+  const { data: p, error, reload } = useApi<Patterns>(`/api/patterns?weeks=${weeks}`);
   const k = p?.kpis;
   const prev = p?.previous;
 
@@ -348,8 +346,9 @@ export default function PatternsPage() {
         </div>
       </div>
 
+      {error && !p && <LoadProblem error={error} reload={reload} />}
       {!p || !k || !prev ? (
-        <Waiting steps={["Counting your meetings…", "Finding your focus time…", "Working out how quickly you reply…", "Comparing with the period before…"]} />
+        !error && <Waiting steps={["Counting your meetings…", "Finding your focus time…", "Working out how quickly you reply…", "Comparing with the period before…"]} />
       ) : (
         <>
           {p.coverage.calendar_partial && (

@@ -11,7 +11,6 @@ from datetime import date, datetime, timedelta, timezone
 from typing import Callable
 from zoneinfo import ZoneInfo
 
-import httpx
 from sqlalchemy import JSON, DateTime, ForeignKey, Integer, String, Text, func, or_
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
@@ -777,23 +776,6 @@ def system_prompt(me: dict | None, profile: str = "") -> str:
     ) + (f"\n\n{note}" if note else "") + known
 
 
-def _post(http: httpx.Client, body: dict) -> dict:
-    url = settings.llm_base_url.rstrip("/") + "/responses"
-    headers = {"api-key": settings.llm_api_key, "Content-Type": "application/json"}
-    for attempt in range(4):
-        r = http.post(url, headers=headers, json=body)
-        if r.status_code == 400 and "reasoning" in r.text and "reasoning" in body:
-            body.pop("reasoning")
-            continue
-        if r.status_code in (429, 500, 502, 503) and attempt < 3:
-            time.sleep(float(r.headers.get("retry-after", 2 ** (attempt + 1))))
-            continue
-        break
-    if r.status_code >= 400:
-        raise RuntimeError(f"Model call failed: HTTP {r.status_code}: {r.text[:300]}")
-    return r.json()
-
-
 def _text(resp: dict) -> str:
     return resp.get("output_text") or "".join(
         c.get("text", "")
@@ -806,7 +788,7 @@ def _text(resp: dict) -> str:
 
 def call_model(input_items: list[dict]) -> dict:
     """One Responses API round. Monkeypatched in tests."""
-    from . import llm_usage
+    from . import llm_call, llm_usage
 
     body = {
         "model": settings.llm_model,
@@ -817,8 +799,7 @@ def call_model(input_items: list[dict]) -> dict:
     if settings.llm_reasoning_effort:
         body["reasoning"] = {"effort": settings.llm_reasoning_effort}
     try:
-        with httpx.Client(timeout=120) as http:
-            resp = _post(http, body)
+        resp = llm_call.post(body)
     except Exception:
         llm_usage.record("ask", None, failed=True)
         raise
@@ -832,15 +813,20 @@ def run_agent(
     history: list[dict],
     question: str | list,
     on_status: Callable[[str], None] = lambda _m: None,
+    on_wait: Callable[[str | None], None] | None = None,
 ) -> tuple[str, list[dict]]:
-    """Answer ``question`` (text, or input_text/input_image parts) with tools. Returns (answer, steps)."""
+    """Answer ``question`` (text, or input_text/input_image parts) with tools. Returns (answer, steps).
+    ``on_wait``: what to show while a busy model means waiting before trying again, then None."""
+    from . import llm_usage
+
     if not settings.llm_enabled and call_model is _real_call_model:
         raise RuntimeError("No language model is configured (Settings → AI model), so chat isn't available.")
     items: list[dict] = [{"role": "system", "content": system}, *history, {"role": "user", "content": question}]
     steps: list[dict] = []
     on_status("Thinking…")
     for _round in range(MAX_TOOL_ROUNDS + 1):
-        resp = call_model(items)
+        with llm_usage.task("ask", on_wait=on_wait):
+            resp = call_model(items)
         output = resp.get("output", []) or []
         calls = [o for o in output if o.get("type") == "function_call"]
         if not calls or _round == MAX_TOOL_ROUNDS:
@@ -889,7 +875,8 @@ def _name_model(system: str, user: str) -> dict:
     from . import llm_usage
     from .analyse import complete_json
 
-    with llm_usage.task("ask_title"):
+    # The answer's already on screen and the next question waits for this, so don't keep trying for long.
+    with llm_usage.task("ask_title", patience=10):
         return complete_json(system, user)
 
 

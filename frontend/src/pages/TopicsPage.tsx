@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { api } from "../api/client";
 import type { ProjectSummary, Source, TopicFind, TopicFindOutcome, TopicKind, TopicSuggestion, TopicsOverview } from "../api/types";
 import EmptyState from "../components/EmptyState";
+import LoadProblem from "../components/LoadProblem";
 import { useAfterTopicChange } from "../components/Toast";
 import SourceIcon, { SourceCounts } from "../components/SourceIcon";
 import { useDrawer } from "../components/ThreadDrawer";
@@ -379,7 +380,7 @@ function FindTopics({ onFound, onSay }: { onFound: (o: TopicFindOutcome) => void
 type Said = { text: string; bad: boolean };
 
 export default function TopicsPage() {
-  const { data, error, reload } = useApi<TopicsOverview>("/api/projects", 60000);
+  const { data, error, loadedAt, reload } = useApi<TopicsOverview>("/api/projects", 60000);
   const [kind, setKind] = useState<TopicKind | "">("");
   const [openSuggestions, setOpenSuggestions] = useState(0);
   const [said, setSaid] = useState<Said | null>(null);
@@ -405,8 +406,7 @@ export default function TopicsPage() {
     };
   }, [data, kind]);
 
-  if (error) return <div className="text-red-600">{error}</div>;
-  if (!data || !groups) return <div className="muted">Loading…</div>;
+  if (!data || !groups) return error ? <LoadProblem error={error} reload={reload} /> : <div className="muted">Loading…</div>;
 
   return (
     <div className="space-y-8">
@@ -451,6 +451,7 @@ export default function TopicsPage() {
           {said.text}
         </p>
       )}
+      <LoadProblem error={error} loadedAt={loadedAt} reload={reload} />
 
       {data.suggestions.length > 0 && (
         <Suggestions

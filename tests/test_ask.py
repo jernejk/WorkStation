@@ -139,6 +139,75 @@ def test_chat_reports_errors_as_events(seeded, monkeypatch):
     assert "event: error" in body and "model down" in body and "event: done" in body
 
 
+def _ask(client, sid, text):
+    with client.stream("POST", f"/api/ask/sessions/{sid}/messages", json={"content": text}) as r:
+        return "".join(r.iter_text())
+
+
+def test_chat_says_when_the_model_is_busy(seeded, monkeypatch):
+    import httpx
+
+    from api.main import app
+    from saw import llm_call
+    from saw.config import settings
+
+    replies = [httpx.Response(429, headers={"Retry-After": "20"}), httpx.Response(200, json={"output_text": "All clear."})]
+    real = httpx.Client
+    monkeypatch.setattr(llm_call.time, "sleep", lambda _s: None)
+    monkeypatch.setattr(httpx, "Client", lambda **kw: real(transport=httpx.MockTransport(lambda _r: replies.pop(0)), **kw))
+    with TestClient(app) as client:  # starting up loads the saved model settings, so these come after it
+        monkeypatch.setattr(settings, "llm_base_url", "https://example.test/openai/v1")
+        monkeypatch.setattr(settings, "llm_model", "gpt-test")
+        monkeypatch.setattr(settings, "llm_api_key", "k")
+        body = _ask(client, client.post("/api/ask/sessions", json={}).json()["id"], "Anything urgent?")
+    busy = body.index('event: waiting\ndata: {"text": "The AI model is busy. Trying again in 20 seconds…"}')
+    assert busy < body.index('event: waiting\ndata: {"text": null}') < body.index("event: message")
+
+
+def test_asking_again_after_a_failure_doesnt_repeat_the_question(seeded, monkeypatch):
+    import httpx
+
+    from api.main import app
+
+    asked = []
+
+    def model(items):
+        asked.append([i["content"] for i in items if i.get("role") == "user"])
+        if len(asked) == 1:
+            raise httpx.ReadTimeout("it took longer than 2 minutes")
+        return {"output_text": "The SOW review."}
+
+    monkeypatch.setattr(ask, "call_model", model)
+    with TestClient(app) as client:
+        sid = client.post("/api/ask/sessions", json={}).json()["id"]
+        assert "The AI model didn't answer: it took longer than 2 minutes." in _ask(client, sid, "What's due?")
+        assert "event: message" in _ask(client, sid, "What's due?")
+        _ask(client, sid, "What's due?")  # answered by now, so this is a new question
+        messages = client.get(f"/api/ask/sessions/{sid}").json()["messages"]
+    assert [m["role"] for m in messages] == ["user", "assistant", "user", "assistant"]
+    assert asked == [["What's due?"], ["What's due?"], ["What's due?", "What's due?"]]
+
+
+def test_a_question_being_answered_isnt_answered_twice(seeded, monkeypatch):
+    from api.main import app
+
+    during = {}
+
+    def model(items):
+        client = TestClient(app)
+        during["answering"] = client.get(f"/api/ask/sessions/{sid}").json()["answering"]
+        during["again"] = client.post(f"/api/ask/sessions/{sid}/messages", json={"content": "What's due?"})
+        return {"output_text": "The SOW review."}
+
+    monkeypatch.setattr(ask, "call_model", model)
+    with TestClient(app) as client:
+        sid = client.post("/api/ask/sessions", json={}).json()["id"]
+        _ask(client, sid, "What's due?")
+        after = client.get(f"/api/ask/sessions/{sid}").json()
+    assert during["answering"] is True and during["again"].status_code == 409
+    assert after["answering"] is False and [m["role"] for m in after["messages"]] == ["user", "assistant"]
+
+
 def test_rename_keeps_your_name(seeded, monkeypatch):
     monkeypatch.setattr(ask, "call_model", lambda items: {"output": [{"type": "message", "content": [
         {"type": "output_text", "text": "Done."}]}]})

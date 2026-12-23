@@ -49,7 +49,7 @@ export default function HistoryBackfill({
   onAdvance?: () => void;
 }) {
   const [polling, setPolling] = useState(false);
-  const { data: h, reload } = useApi<HistoryState | null>("/api/history", polling ? 10000 : 0);
+  const { data: h, loadedAt, reload } = useApi<HistoryState | null>("/api/history", polling ? 10000 : 0);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const running = h?.status === "running";
@@ -118,7 +118,9 @@ export default function HistoryBackfill({
         ? `✓ ${h.days} days fetched ${h.finished_at ? ago(h.finished_at) : ""}`
         : h?.status === "error"
           ? "Stopped after errors"
-          : "Recent mail and chats only";
+          : loadedAt
+            ? "Recent mail and chats only"
+            : undefined;
   return (
     <CollapsibleCard id="history" title="History" summary={summary}>
       <div className="flex flex-wrap items-start justify-between gap-4">

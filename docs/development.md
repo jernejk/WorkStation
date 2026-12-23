@@ -95,4 +95,5 @@ Open [the local demo](http://127.0.0.1:8765). Leave external links unopened.
   Visitor numbers are overdue. Expand **No date** to find the buddy request.
 
 To reset, press Ctrl+C, run the last command again and reload the page. Each start uses a fresh temporary database.
-Omit `--testing` for the usual screenshot data.
+Omit `--testing` for the usual screenshot data. `--slow-ai` makes Ask take a few seconds, and sometimes fail, as a real AI
+model can. `scripts/demo/check-ask-recovery.js` needs it.

@@ -5,6 +5,7 @@ import { api, threadPath, topicPatch } from "../api/client";
 import type { AskRef, AsksResponse, FollowupCheckJob, HiddenCounts, ItemState, ScheduleSettings, TaskItem, TidiedRef } from "../api/types";
 import BulkBar, { useSelection } from "../components/BulkBar";
 import EmptyState from "../components/EmptyState";
+import LoadProblem from "../components/LoadProblem";
 import SelectAll from "../components/SelectAll";
 import SourceIcon from "../components/SourceIcon";
 import TaskList from "../components/TaskList";
@@ -498,10 +499,11 @@ export default function AsksPage() {
   const client = params.get("client") ?? "";
   const { version, refresh } = useDrawer();
   const path = `/api/asks?days=30${project !== "" ? `&project_id=${project}` : ""}${client ? `&client_id=${client}` : ""}`;
-  const { data, error, loading, reload } = useApi<AsksResponse>(path);
+  const { data, error, loading, loadedAt, reload } = useApi<AsksResponse>(path);
   const { topics, clients } = useTopics();
   const taskPath = `/api/tasks${client ? `?client_id=${client}` : project !== "" ? `?project_id=${project}` : ""}`;
-  const { data: tasks } = useApi<TaskItem[]>(taskPath);
+  const taskList = useApi<TaskItem[]>(taskPath);
+  const tasks = taskList.data;
   const { data: app } = useApi<{ schedule?: ScheduleSettings }>("/api/settings/app");
   const estimates = !!app?.schedule?.time_estimates;
   const sel = useSelection(data ? [...new Set(SECTIONS.flatMap((s) => data[s.kind].map((a) => a.thread)))] : []);
@@ -517,7 +519,6 @@ export default function AsksPage() {
   async function close(key: string, status: string) {
     await api.patch(threadPath(key), { status });
     refresh();
-    reload();
   }
 
   // Items I've just marked, hidden straight away rather than waiting for the reload.
@@ -561,7 +562,8 @@ export default function AsksPage() {
   }
 
   const shown = (rows: AskRef[] = []) => rows.filter((a) => !marked.has(a.id));
-  const counts = { asks: shown(data?.asks).length, mine: shown(data?.mine).length, theirs: shown(data?.theirs).length, tasks: tasks?.length ?? 0 };
+  // No number until a list has loaded: 0 would say there's nothing to do.
+  const count = (kind: Kind) => (data ? shown(data[kind]).length : undefined);
   const overdue = data ? shown(data.asks).filter((a) => dueBucket(a.due)[0] === 0).length : 0;
   const items = view === "tasks" || !data ? [] : shown(data[view]);
   const hidden = view === "tasks" ? "" : hiddenLine(data?.hidden?.[view]);
@@ -609,7 +611,9 @@ export default function AsksPage() {
         <div>
           <h1 className="text-2xl font-semibold text-slate-900 dark:text-slate-100">Asked of me</h1>
           <p className="muted text-sm">
-            {counts.asks} open{overdue ? ` · ${overdue} overdue` : ""} · {counts.mine} I said I'd · {counts.tasks} task{counts.tasks === 1 ? "" : "s"} · last 30 days
+            {data && `${count("asks")} open${overdue ? ` · ${overdue} overdue` : ""} · ${count("mine")} I said I'd · `}
+            {tasks && `${tasks.length} task${tasks.length === 1 ? "" : "s"} · `}
+            {data || tasks ? "last" : "Last"} 30 days
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -663,10 +667,10 @@ export default function AsksPage() {
           value={view}
           onChange={setView}
           options={[
-            ["asks", "Asked of me", counts.asks, "Requests people have made of you that you haven't answered yet"],
-            ["mine", "I said I'd", counts.mine, "Things you said you'd do, from your own messages"],
-            ["theirs", "Waiting on others", counts.theirs, "Things others said they'd do, or you asked for and haven't had"],
-            ["tasks", "Tasks", counts.tasks, "Your Planner tasks and To Do items, soonest due first"],
+            ["asks", "Asked of me", count("asks"), "Requests people have made of you that you haven't answered yet"],
+            ["mine", "I said I'd", count("mine"), "Things you said you'd do, from your own messages"],
+            ["theirs", "Waiting on others", count("theirs"), "Things others said they'd do, or you asked for and haven't had"],
+            ["tasks", "Tasks", tasks?.length, "Your Planner tasks and To Do items, soonest due first"],
           ]}
         />
         {view !== "tasks" && (
@@ -683,7 +687,7 @@ export default function AsksPage() {
         )}
       </div>
       {review && data ? (
-        <ReviewProposals items={proposed} start={review.start} onClose={closeReview} onChanged={() => (refresh(), reload())} sure={data.done_check?.confirm_all} />
+        <ReviewProposals items={proposed} start={review.start} onClose={closeReview} onChanged={refresh} sure={data.done_check?.confirm_all} />
       ) : proposed.length > 0 && (
         <div className="card flex flex-wrap items-center justify-between gap-2 border-l-4 border-l-amber-400 px-4 py-2.5 text-sm">
           <span title="WorkStation looked at later messages and meetings for these items. Nothing changes until you say so.">{tallyLine}</span>
@@ -692,14 +696,15 @@ export default function AsksPage() {
           </button>
         </div>
       )}
-      {error && <p className="text-sm text-red-700 dark:text-red-300">Couldn't load: {error}</p>}
+      {view !== "tasks" && <LoadProblem error={error} loadedAt={loadedAt} reload={reload} />}
       {view === "tasks" ? (
         <section className="card p-4" aria-label="Tasks">
           <p className="mb-1 text-sm muted">Planner tasks assigned to me and my To Do tasks, soonest due first.</p>
-          {tasks?.length ? <TaskList tasks={tasks} showWhere={!project && !client} /> : <EmptyState>No open tasks.</EmptyState>}
+          <LoadProblem className="my-2" error={taskList.error} loadedAt={taskList.loadedAt} reload={taskList.reload} />
+          {tasks?.length ? <TaskList tasks={tasks} showWhere={!project && !client} /> : tasks && <EmptyState>No open tasks.</EmptyState>}
         </section>
-      ) : loading && !data ? (
-        <p className="muted text-sm">Loading…</p>
+      ) : !data ? (
+        loading && <p className="muted text-sm">Loading…</p>
       ) : (
         <section className="card p-2" aria-label={SECTIONS.find((s) => s.kind === view)?.title}>
           {groups.length ? (
@@ -730,7 +735,7 @@ export default function AsksPage() {
                   {!shut && (
                     <ul className="divide-y divide-slate-100 dark:divide-slate-700/40">
                       {g.rows.map((a) => (
-                        <AskRow key={a.id} a={a} kind={view as Kind} onClose={close} onItem={markItem} onReview={(x) => setReviewing(x.id)} sel={sel} onChanged={() => (refresh(), reload())} estimates={estimates} />
+                        <AskRow key={a.id} a={a} kind={view as Kind} onClose={close} onItem={markItem} onReview={(x) => setReviewing(x.id)} sel={sel} onChanged={refresh} estimates={estimates} />
                       ))}
                     </ul>
                   )}

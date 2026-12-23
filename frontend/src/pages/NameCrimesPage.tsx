@@ -21,6 +21,7 @@ import { useChartTheme } from "../components/chartTheme";
 import EmptyState from "../components/EmptyState";
 import HistoryBackfill from "../components/HistoryBackfill";
 import KpiCard from "../components/KpiCard";
+import LoadProblem from "../components/LoadProblem";
 import SourceIcon from "../components/SourceIcon";
 import { useDrawer } from "../components/ThreadDrawer";
 import { ago, dateTime } from "../lib/format";
@@ -589,11 +590,7 @@ export default function NameCrimesPage() {
   const { reload: reloadSummary } = summary;
   const { reload: reloadOffenders } = offenders;
   const { reload: reloadFeed } = feed;
-  const reloadAll = useCallback(() => {
-    reloadSummary();
-    reloadOffenders();
-    reloadFeed();
-  }, [reloadSummary, reloadOffenders, reloadFeed]);
+  const reloadAll = useCallback(() => Promise.all([reloadSummary(), reloadOffenders(), reloadFeed()]), [reloadSummary, reloadOffenders, reloadFeed]);
 
   const rescan = async () => {
     setRescanning(true);
@@ -671,10 +668,9 @@ export default function NameCrimesPage() {
         </p>
       )}
 
-      {summary.error && !s ? (
-        <EmptyState>Couldn't load name crimes: {summary.error}</EmptyState>
-      ) : !s ? (
-        <EmptyState>Gathering evidence…</EmptyState>
+      <LoadProblem error={summary.error} loadedAt={summary.loadedAt} reload={reloadAll} />
+      {!s ? (
+        summary.loading && <EmptyState>Gathering evidence…</EmptyState>
       ) : s.total === 0 ? (
         <div className="card p-8 text-center">
           <p className="text-4xl" aria-hidden>
@@ -793,10 +789,8 @@ export default function NameCrimesPage() {
                 </span>
               )}
             </div>
-            {feed.error ? (
-              <div className="mt-3">
-                <EmptyState>Couldn't load offences: {feed.error}</EmptyState>
-              </div>
+            {feed.error && !feed.data ? (
+              <LoadProblem className="mt-3" error={feed.error} reload={reloadFeed} />
             ) : feed.data?.length ? (
               <ul className={`mt-2 divide-y divide-slate-100 dark:divide-slate-700/60 ${SCROLL} max-h-[36rem]`}>
                 {feed.data.map((c) => (
