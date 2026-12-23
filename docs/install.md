@@ -39,7 +39,9 @@ Setting it up takes about **30 minutes** the first time:
   comes to cents or a few dollars a month.
 - **AI model:** charged per token. Typical use is a few dollars a month, depending on how much mail and chat you have.
 
-**Pick a region** close to you. Setup puts the Logic App and the AI model there.
+**Pick a region** close to you. Setup puts the Logic App and the AI model there. Azure AI Foundry isn't offered in
+every region (there's none in Australia Southeast, for example), so if yours doesn't have it, setup puts the AI model
+in the nearest region that does and says so.
 
 > **New subscriptions start on a smaller AI model.** Microsoft puts each subscription on a Foundry quota tier, and new
 > ones start on the Free Tier. That tier doesn't include gpt-6.1-sol (the model WorkStation is built with), only
@@ -85,8 +87,9 @@ back to WorkStation.
 ### Step 2: Create your proxy
 
 Pick your subscription, keep the suggested resource group name (**WorkStation**) and choose the region closest to you,
-then **Create the proxy**. WorkStation creates the Logic App and its connections in a minute or two. There's nothing to
-build by hand.
+then **Create the proxy**. The regions are the ones your subscription can use for the proxy, grouped by area, with the
+one nearest you (from your time zone) already chosen. WorkStation creates the Logic App and its connections in a minute
+or two. There's nothing to build by hand.
 
 <img src="images/setup/2-proxy.png" alt="Setup step 2: subscription, resource group and region" width="720">
 
@@ -135,6 +138,8 @@ minute or so it creates the resource, deploys the model, tests it and saves it. 
 Windows account on this PC can read it.
 
 - On the **Free Tier** it starts with **gpt-5-mini**, and moves to **gpt-6.1-sol** when your subscription has it.
+- If Foundry, or a model WorkStation can use, isn't in your proxy's region, it uses the nearest region that has one
+  and tells you which. The proxy stays where you put it.
 - If your subscription has no quota for any model yet, it says so, with a link to request some. Choose **Skip for
   now** and add the model later.
 - Using your own model? Paste its endpoint, deployment name and key under **Or use an existing Azure deployment**, then **Test and

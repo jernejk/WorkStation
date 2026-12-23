@@ -6,6 +6,8 @@ Key changes in each version, newest first. Shown on WorkStation's **About** page
 
 ### Everyday use
 
+- **Follow changes on GitHub**: see which contributions have been accepted before the next release.
+
 - **Sign in with ChatGPT**: use an eligible ChatGPT plan for WorkStation and choose a model in setup or Settings.
 
 - **Use GitHub Copilot**: choose a model from your Copilot subscription during setup or switch later in Settings → AI model.
@@ -26,6 +28,8 @@ Key changes in each version, newest first. Shown on WorkStation's **About** page
 
 ### Fixes
 
+- **Azure setup**: choose a region your subscription supports. WorkStation looks nearby if the model is unavailable there.
+
 - **When the AI model is busy**: WorkStation waits as long as Azure asks before trying again, stops in good time, and says why there's no answer.
 
 - **Run now can be pressed again**: if it fails, the button in Settings no longer stays switched off until you reopen the page.
@@ -33,6 +37,8 @@ Key changes in each version, newest first. Shown on WorkStation's **About** page
 - **Interests and Edge profiles are kept**: adding one in Settings can no longer replace the others when they hadn't loaded yet.
 
 - **Lists load once**: Today, Conversations, Asked of me and Done for you no longer load the same list twice after you change something.
+
+- **Name crimes**: every misspelling counts, even when the same name appears twice in one message.
 
 - **Teams sync recovers from a brief gateway timeout**: WorkStation retries the chat list once before marking Teams as out of date.
 

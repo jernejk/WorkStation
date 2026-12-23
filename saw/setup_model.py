@@ -6,6 +6,8 @@ API to ask for it. So setup:
 
 1. Checks the subscription: its offer, quota tier, whether Microsoft.CognitiveServices is registered (registers it if
    not), the default version of each model on offer, and how much Global Standard quota each has left.
+   Foundry is in fewer regions than the proxy (none in Australia Southeast, GH#38), so the resource goes in the proxy's
+   region if it can, otherwise the nearest region that has Foundry and quota for a model in ``PREFERENCE``.
 2. Creates a Foundry resource (kind AIServices) in the proxy's resource group and deploys the first model in
    ``PREFERENCE`` with quota, then saves its endpoint, deployment and key as the AI model (``llmconfig``), tested.
 3. After that, saw/model_keeper.py keeps the model current once a day: the model Loryan names centrally, or the
@@ -35,6 +37,7 @@ ENOUGH = 10  # below this a model is as good as unavailable
 NS = "Microsoft.CognitiveServices"
 API = "2024-10-01"
 TIERS_API = "2025-10-01-preview"
+NEAREST = 4  # regions to look at for quota, nearest first, when the proxy's region has none
 QUOTA_FORM = "https://aka.ms/oai/stuquotarequest"
 MANAGED = "ai.managed"  # the resource and model WorkStation looks after: {subscription, resource_group, location, account, model, ...}
 KEEPER = "ai.keeper"  # the daily check's last result (saw/model_keeper.py)
@@ -108,6 +111,48 @@ def models(sub: str, location: str, also: tuple[str, ...] = (), kind: str = "AIS
     return out
 
 
+def regions(sub: str, near: str) -> tuple[str, list[dict]]:
+    """``near``'s name for people ("Australia Southeast"), and the regions where this subscription can create a Foundry
+    resource, nearest ``near`` first (``near`` itself, if it's one, then the same geography): [{name, label}]. Both come
+    from Azure, so new regions are picked up without a release."""
+    can = az.offered(sub, NS, "accounts")
+    try:
+        places = az.locations(sub)
+    except az.SetupError as e:
+        if e.status == 429:
+            raise
+        log.info("AI model: no list of regions: %s", e)
+        places = {}  # then just alphabetical, after near
+    near_label = az.label(places, near)
+    if can is None:  # Azure didn't say: try the one asked for
+        return near_label, [{"name": near, "label": near_label}]
+    names = az.nearest([n for n in can if n in places or not places], places, near)
+    return near_label, [{"name": n, "label": az.label(places, n)} for n in names]
+
+
+def place(sub: str, near: str) -> dict:
+    """Where the AI model goes: ``near`` (the proxy's region) if Foundry is there with quota for a model WorkStation
+    can use, otherwise the nearest of the next few regions that is, otherwise the nearest one that has Foundry (so
+    "no quota" is about a real place). {location, label, asked, asked_label, models}."""
+    near_label, options = regions(sub, near)
+    first = None
+    for r in options[:NEAREST]:
+        try:
+            found = models(sub, r["name"])
+        except az.SetupError as e:
+            if e.status == 429:
+                raise
+            log.info("AI model: can't use %s: %s", r["name"], e)
+            continue
+        here = {"location": r["name"], "label": r["label"], "asked": near, "asked_label": near_label, "models": found}
+        if best(found):
+            return here
+        first = first or here
+    if first:
+        return first
+    raise az.SetupError(f"Azure AI Foundry isn't available to this subscription in {near_label} or the regions near it.")
+
+
 def is_free(tier_name: str | None) -> bool:
     return bool(tier_name) and ("free" in tier_name.lower() or tier_name.strip().lower() == "tier 0")
 
@@ -116,15 +161,25 @@ def best(found: list[dict]) -> dict | None:
     return next((m for m in found if m["version"] and m["available"] >= ENOUGH), None)
 
 
+def _unregistered_place(sub: str, near: str) -> dict:
+    """Before Microsoft.CognitiveServices is registered Azure won't list models, but it does say where Foundry is."""
+    near_label, options = regions(sub, near)
+    if not options:
+        raise az.SetupError(f"Azure AI Foundry isn't available to this subscription in {near_label} or the regions near it.")
+    return {"location": options[0]["name"], "label": options[0]["label"], "asked": near, "asked_label": near_label, "models": []}
+
+
 def check(sub: str, location: str) -> dict:
     offer = (az.arm("GET", _sub(sub), "2020-01-01").get("subscriptionPolicies") or {}).get("quotaId")
     provider = provider_state(sub)
-    found = models(sub, location) if provider == "Registered" else []
+    at = place(sub, location) if provider == "Registered" else _unregistered_place(sub, location)
+    found = at["models"]
     choice = best(found)
     t = tier(sub) if provider == "Registered" else {}
     return {"offer": offer, "tier": t.get("name"), "upgrade_policy": t.get("upgrade_policy"), "provider": provider,
             "models": found, "choice": choice["name"] if choice else None, "best": PREFERENCE[0],
-            "quota_form": QUOTA_FORM}
+            "quota_form": QUOTA_FORM, "location": at["location"], "location_label": at["label"],
+            "asked": at["asked"], "asked_label": at["asked_label"]}
 
 
 # ---------------------------------------------------------------- creating it
@@ -196,15 +251,19 @@ def _step(text: str) -> None:
 def create(sub: str, rg: str, location: str, oid: str | None) -> dict:
     _step("Checking what your subscription allows")
     register_provider(sub)
-    found = models(sub, location)
+    with SessionLocal() as s:
+        managed = get_state(s, MANAGED) or {}
+    again = managed.get("subscription") == sub and managed.get("resource_group") == rg
+    account = managed.get("account") if again else account_name(sub, rg, oid)
+    if again and managed.get("location"):  # a resource's region can't change
+        location, found = managed["location"], models(sub, managed["location"])
+    else:
+        at = place(sub, location)
+        location, found = at["location"], at["models"]
     m = best(found)
     if not m:
         raise az.SetupError("Your subscription has no quota for any of " + ", ".join(PREFERENCE) +
                             f" yet. Request some ({QUOTA_FORM}), or use your own model.")
-    with SessionLocal() as s:
-        managed = get_state(s, MANAGED) or {}
-    account = managed.get("account") if managed.get("subscription") == sub and managed.get("resource_group") == rg \
-        else account_name(sub, rg, oid)
     _step("Creating your AI resource in Azure")
     create_account(sub, rg, location, account)
     _step(f"Deploying {m['name']}")

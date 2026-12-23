@@ -1,4 +1,4 @@
-# Builds a WorkStation release when desktop/publish-github.ps1 pushes its tag (v<version>) and leaves it as a draft:
+# Builds a WorkStation release when a maintainer pushes a release tag (v<version>) and leaves it as a draft:
 # the installer, the changelog PDF, the diagnostics script, and what Update now reads (latest.json, manifest.json,
 # files.zip and files-from-<previous>.zip, made by desktop/release.py against the last published release).
 # Publish the draft and every WorkStation finds it within a day (saw/updates.py reads releases/latest).

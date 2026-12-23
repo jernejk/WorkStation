@@ -12,6 +12,7 @@ Everything here is one person's, in the open window of the app, so state is kept
 
 import json
 import logging
+import math
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -285,6 +286,70 @@ def arm(method: str, path: str, api: str, body: dict | None = None, tenant: str 
         raise SetupError(f"Azure said {r.status_code}: {msg[:400]}", r.status_code)
     return r.json() if r.content else {}
 
+
+# ---------------------------------------------------------------- regions (GH#38)
+
+LOCATIONS_API = "2022-12-01"
+# What the proxy needs in its region: the Logic App, and the API connections it calls Microsoft 365 through.
+PROXY_NEEDS = (("Microsoft.Logic", "workflows"), ("Microsoft.Web", "connections"))
+
+
+def locations(sub: str) -> dict[str, dict]:
+    """The physical regions this subscription can see, by name ("australiaeast"): displayName and metadata (latitude,
+    longitude, geography, geographyGroup), as Azure lists them, so new regions need no release."""
+    return {p["name"]: p for p in arm("GET", f"/subscriptions/{sub}/locations", LOCATIONS_API).get("value") or []
+            if p.get("name") and (p.get("metadata") or {}).get("regionType") == "Physical"}
+
+
+def offered(sub: str, namespace: str, resource_type: str) -> set[str] | None:
+    """The regions a resource type is offered in for this subscription, or None if Azure doesn't say. Azure lists them
+    by display name ("Australia East"), which is the region's name with the spaces taken out."""
+    types = arm("GET", f"/subscriptions/{sub}/providers/{namespace}", "2021-04-01").get("resourceTypes") or []
+    t = next((t for t in types if (t.get("resourceType") or "").lower() == resource_type.lower()), None)
+    return None if t is None else {loc.replace(" ", "").lower() for loc in t.get("locations") or []} - {"global"}
+
+
+def label(places: dict[str, dict], name: str) -> str:
+    return (places.get(name) or {}).get("displayName") or name
+
+
+def nearest(names, places: dict[str, dict], near: str | None) -> list[str]:
+    """``names`` nearest ``near`` first: itself, then the same geography (data stays in the country where it can),
+    then by distance. Regions without coordinates go last, alphabetically."""
+    def md(name: str) -> dict:
+        return (places.get(name) or {}).get("metadata") or {}
+
+    def coords(name: str) -> tuple[float, float] | None:
+        try:
+            return math.radians(float(md(name)["latitude"])), math.radians(float(md(name)["longitude"]))
+        except (KeyError, TypeError, ValueError):
+            return None
+
+    here, country = (coords(near), md(near).get("geography")) if near else (None, None)
+
+    def km(name: str) -> float:
+        there = coords(name)
+        if not (here and there):
+            return math.inf
+        (a, b), (c, d) = here, there
+        h = math.sin((c - a) / 2) ** 2 + math.cos(a) * math.cos(c) * math.sin((d - b) / 2) ** 2
+        return 12742 * math.asin(math.sqrt(min(1.0, h)))
+
+    return sorted(names, key=lambda n: (n != near, bool(country) and md(n).get("geography") != country, km(n), n))
+
+
+def proxy_regions(sub: str, near: str | None = None) -> dict:
+    """The regions this subscription can put the proxy in (everything in ``PROXY_NEEDS`` is offered there), grouped as
+    Azure groups them, and the one to suggest: ``near`` (from the computer's time zone) or the nearest to it."""
+    places = locations(sub)
+    names = set(places)
+    for namespace, resource_type in PROXY_NEEDS:
+        can = offered(sub, namespace, resource_type)
+        if can is not None:
+            names &= can
+    out = sorted(({"name": n, "label": label(places, n), "group": (places[n].get("metadata") or {}).get("geographyGroup") or "Other"}
+                  for n in names), key=lambda r: (r["group"], r["label"]))
+    return {"regions": out, "suggested": next(iter(nearest(names, places, near)), None)}
 
 SUBS_FRESH = 600  # seconds a subscription list is reused for
 _subs_lock = threading.Lock()

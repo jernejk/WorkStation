@@ -9,5 +9,4 @@ Fixes #
 - [ ] Screenshots from the demo data (if something you can see changed)
 - [ ] Only fictional names and data in code, tests, docs and screenshots
 
-<!-- Pull requests aren't merged on GitHub: accepted ones go into the next release, which closes this pull request and
-credits you as a co-author. CONTRIBUTING.md has the detail. -->
+<!-- Target main. Keep contributor credit and check every commit for private data before pushing. -->

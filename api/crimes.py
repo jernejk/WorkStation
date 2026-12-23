@@ -49,8 +49,9 @@ def _key(c: NameCrime) -> tuple:
 
 
 def _offences(rows: list[NameCrime]) -> tuple[list[NameCrime], Counter]:
-    """One offence per wrong spelling per message: "CoWork" five times in one email is one offence (shown as
-    x5), "CoWork" and "CoPilot" in it are two. Returns the first occurrence of each, and how many times."""
+    """Recent offences shows one line per wrong spelling per message, with how many times it's there ("×2 in this
+    message"). Every one of those times is an offence everywhere else (GH#39). Returns the first occurrence of each,
+    and how many times."""
     times: Counter = Counter(_key(c) for c in rows)
     first: dict[tuple, NameCrime] = {}
     for c in sorted(rows, key=lambda c: (c.position or 0, c.id or 0)):
@@ -69,8 +70,7 @@ def _monday(dt: datetime, tz: ZoneInfo) -> date:
 
 @router.get("/summary")
 def summary(days: int = 90, s: Session = Depends(db)):
-    raw = _rows(s, days)
-    rows, _ = _offences(raw)
+    rows = _rows(s, days)  # every time a name is written wrong is an offence (GH#39)
     entries, meta = dictionary_info(s)
     tz = ZoneInfo(settings.timezone)
 
@@ -100,7 +100,6 @@ def summary(days: int = 90, s: Session = Depends(db)):
 
     return {
         "total": len(rows),
-        "mentions": len(raw),
         "people": len({_who(c) for c in rows}),
         "products": len(products),
         "worst_product": by_product[0]["product"] if by_product else None,
@@ -117,8 +116,7 @@ def summary(days: int = 90, s: Session = Depends(db)):
 @router.get("/offenders")
 def offenders(days: int = 90, limit: int = Query(20, ge=1, le=500), s: Session = Depends(db)):
     groups: dict[str, list[NameCrime]] = defaultdict(list)
-    rows, times = _offences(_rows(s, days))
-    for c in rows:
+    for c in _rows(s, days):  # every time a name is written wrong is an offence (GH#39)
         groups[_who(c)].append(c)
     out = []
     for crimes in groups.values():
@@ -133,7 +131,6 @@ def offenders(days: int = 90, limit: int = Query(20, ge=1, le=500), s: Session =
             "author_class": last.author_class,
             "domain": last.author_domain,
             "count": len(crimes),
-            "mentions": sum(times[_key(c)] for c in crimes),
             "messages": len({(c.source_kind, c.source_id) for c in crimes}),
             "favourite": {"product": fav[0], "variant": fav[1], "count": fav_n},
             # Every product and spelling they've got wrong, most often first.
