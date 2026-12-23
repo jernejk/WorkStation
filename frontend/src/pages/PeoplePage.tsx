@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import type { PersonRow, StatusInfo } from "../api/types";
 import EmptyState from "../components/EmptyState";
 import HoverCard from "../components/HoverCard";
+import LoadProblem from "../components/LoadProblem";
 import SourceIcon, { SourceCounts } from "../components/SourceIcon";
 import { SOURCE_LABEL, ago } from "../lib/format";
 import { initials } from "../lib/ui";
@@ -254,7 +255,7 @@ function Orbit({ people }: { people: PersonRow[] }) {
 }
 
 export default function PeoplePage() {
-  const { data } = useApi<PersonRow[]>("/api/people");
+  const { data, error, reload } = useApi<PersonRow[]>("/api/people");
   const [q, setQ] = useState("");
   const [view, setView0] = useState<"orbit" | "table">(() => (localStorage.getItem("saw_people_view") as "orbit" | "table") || "orbit");
   const setView = (v: "orbit" | "table") => (localStorage.setItem("saw_people_view", v), setView0(v));
@@ -311,7 +312,9 @@ export default function PeoplePage() {
           </button>
         ))}
       </div>
-      {!rows.length ? (
+      {!data && error ? (
+        <LoadProblem error={error} reload={reload} />
+      ) : !rows.length ? (
         <div className="card p-4">
           <EmptyState>{data ? "No one matches." : "Loading…"}</EmptyState>
         </div>

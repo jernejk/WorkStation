@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import type { StatusInfo, UpdateInfo } from "../api/types";
 import { api } from "../api/client";
+import LoadProblem from "../components/LoadProblem";
 import Markdown from "../components/Markdown";
 import ReleaseNotes from "../components/ReleaseNotes";
 import { UpdatePanel } from "../components/UpdateNow";
@@ -240,7 +241,7 @@ function Usage() {
 }
 
 export default function AboutPage() {
-  const { data, reload } = useApi<StatusInfo>("/api/status");
+  const { data, error, loadedAt, reload } = useApi<StatusInfo>("/api/status");
   const { hash } = useLocation();
   useEffect(() => {
     if (data && (hash === "#updates" || hash === "#usage")) document.getElementById(hash.slice(1))?.scrollIntoView();
@@ -251,6 +252,7 @@ export default function AboutPage() {
         <h1 className="text-2xl font-bold">About</h1>
         <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">What WorkStation is, how it handles data, what's changed and what's coming.</p>
       </div>
+      <LoadProblem error={error} loadedAt={loadedAt} reload={reload} />
       <section className="card space-y-3 p-6 text-sm leading-relaxed">
         <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-200">What this is</h3>
         <p>
@@ -270,7 +272,7 @@ export default function AboutPage() {
           ].map(([label, href]) => <a key={href} href={href} target="_blank" rel="noopener noreferrer" className="text-brand-700 underline dark:text-brand-300">{label} ↗</a>)}
         </div>
       </section>
-      <Updates status={data} reload={reload} />
+      {data && <Updates status={data} reload={reload} />}
       <section className="card space-y-2 p-6 text-sm">
         <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-200">Your data</h3>
         <div>

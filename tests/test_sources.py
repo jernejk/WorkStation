@@ -4,6 +4,7 @@ import sqlite3
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 
@@ -246,3 +247,36 @@ def test_meeting_prep_gathers_and_caches(s, monkeypatch):
     cached = TestClient(app).get("/api/events/ev%2F1%3D%3D/prep").json()
     assert cached["prep"]["brief"]["talking_points"] == ["Confirm pilot group"]
     assert TestClient(app).get("/api/events/nope/prep").status_code == 404
+
+
+def _meeting(s, *people):
+    s.add(Event(id="ev1", subject="Q7 weekly", start=NOW + timedelta(hours=2), end=NOW + timedelta(hours=3),
+                attendees=[{"name": p.title(), "email": f"{p}@meridian.example"} for p in people]))
+    s.commit()
+
+
+def test_meeting_prep_goes_ahead_when_the_connector_cant_be_reached(s):
+    _meeting(s, "alex", "sam", "robin")
+    tried = []
+
+    class Unreachable:
+        def rest(self, server, path, params):
+            tried.append(path)
+            raise httpx.ReadTimeout("The read operation timed out")
+
+    out = prep.prepare(s, "ev1", Unreachable(), complete=lambda system, user: {"headline": "Weekly catch-up"})
+    assert out["brief"]["headline"] == "Weekly catch-up"
+    assert len(tried) == 1  # each wait can be minutes, so it doesn't wait again for the next person
+
+
+def test_meeting_prep_says_why_the_model_didnt_answer(s, monkeypatch):
+    _meeting(s, "alex")
+    monkeypatch.setattr(type(settings), "llm_enabled", property(lambda self: True))
+    monkeypatch.setattr(settings, "proxy_url", None)
+
+    def busy(system, user):
+        raise httpx.ReadTimeout("it took longer than 2 minutes")
+
+    monkeypatch.setattr("saw.analyse.complete_json", busy)
+    r = TestClient(app).post("/api/events/ev1/prep")
+    assert r.status_code == 502 and r.json()["detail"] == "The AI model didn't answer: it took longer than 2 minutes."

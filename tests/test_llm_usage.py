@@ -12,7 +12,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from api.main import app
-from saw import analyse, llm_usage
+from saw import analyse, llm_call, llm_usage
 from saw.config import settings
 from saw.db import Base, SessionLocal, engine
 from saw.state import get_state
@@ -30,7 +30,7 @@ def model(monkeypatch):
     monkeypatch.setattr(settings, "llm_flex", True)
     monkeypatch.setattr(analyse, "_NO_FLEX", set())
     monkeypatch.setattr(llm_usage, "_pending", {})
-    monkeypatch.setattr(analyse.time, "sleep", lambda _s: None)
+    monkeypatch.setattr(llm_call.time, "sleep", lambda _s: None)
 
 
 def azure(monkeypatch, answer):

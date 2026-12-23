@@ -7,7 +7,6 @@ configured, otherwise a simple heuristic so the portal still works.
 import json
 import logging
 import re
-import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 
@@ -304,10 +303,9 @@ def _follow_up(raw, refs: dict[str, Item]) -> dict | None:
 def complete_json(system: str, user: str) -> dict:
     """One model call that answers JSON. Work nobody is waiting for (``llm_usage.task(..., background=True)``) goes on
     Azure's Flex tier at half the price, and again on the default tier if Flex is busy, slow or not offered."""
-    from . import llm_usage
+    from . import llm_call, llm_usage
 
     job = llm_usage.current()
-    url = settings.llm_base_url.rstrip("/") + "/responses"
     body = {
         "model": settings.llm_model,
         "input": [{"role": "system", "content": system}, {"role": "user", "content": user}],
@@ -316,38 +314,13 @@ def complete_json(system: str, user: str) -> dict:
     }
     if settings.llm_reasoning_effort:
         body["reasoning"] = {"effort": settings.llm_reasoning_effort}
-    flex = job.background and settings.llm_flex and settings.llm_model not in _NO_FLEX
-    if flex:
-        body["service_tier"] = "flex"
-    fell_back = False
-    headers = {"api-key": settings.llm_api_key, "Content-Type": "application/json"}
+    resp, fell_back = None, False
     try:
-        # Flex can queue a request for minutes when Azure is busy; the default tier answers or fails quickly.
-        with httpx.Client(timeout=FLEX_TIMEOUT if flex else 120) as http:
-            for attempt in range(4):
-                try:
-                    r = http.post(url, headers=headers, json=body)
-                except httpx.TimeoutException:
-                    if not body.pop("service_tier", None):
-                        raise
-                    fell_back = True
-                    continue
-                if r.status_code == 400 and "reasoning" in r.text and "reasoning" in body:
-                    body.pop("reasoning")
-                    continue
-                if body.get("service_tier") and (r.status_code == 429 or (r.status_code == 400 and "service_tier" in r.text)):
-                    if r.status_code == 400:
-                        _NO_FLEX.add(settings.llm_model)  # this model has no Flex: don't ask again
-                    log.info("Flex unavailable for %s (HTTP %s); using the default tier", job.name, r.status_code)
-                    body.pop("service_tier")
-                    fell_back = True
-                    continue
-                if r.status_code in (429, 500, 502, 503) and attempt < 3:
-                    time.sleep(float(r.headers.get("retry-after", 2 ** (attempt + 1))))
-                    continue
-                break
-            r.raise_for_status()
-            resp = r.json()
+        if job.background and settings.llm_flex and settings.llm_model not in _NO_FLEX:
+            resp = _on_flex(body)
+            fell_back = resp is None
+        if resp is None:
+            resp = llm_call.post(body)
     except Exception:
         llm_usage.record(job.name, None, fell_back=fell_back, failed=True)
         raise
@@ -360,6 +333,27 @@ def complete_json(system: str, user: str) -> dict:
         if c.get("type") in ("output_text", "text")
     )
     return json.loads(text)
+
+
+def _on_flex(body: dict) -> dict | None:
+    """The answer from the Flex tier, or None when the default tier should be asked instead: Flex can queue a request
+    for minutes when Azure is busy, and not every model has it."""
+    from . import llm_call
+
+    body["service_tier"] = "flex"
+    try:
+        return llm_call.post(body, timeout=FLEX_TIMEOUT, retry=llm_call.BUSY - {429})
+    except httpx.TimeoutException:
+        return None
+    except httpx.HTTPStatusError as e:
+        if e.response.status_code == 429:
+            return None
+        if e.response.status_code == 400 and "service_tier" in e.response.text:
+            _NO_FLEX.add(settings.llm_model)  # this model has no Flex: don't ask again
+            return None
+        raise
+    finally:
+        del body["service_tier"]
 
 
 FLEX_TIMEOUT = 600  # seconds; Microsoft suggests allowing up to 15 minutes for a Flex request

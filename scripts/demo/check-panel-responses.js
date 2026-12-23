@@ -31,10 +31,9 @@ export default async function checkPanelResponses(page, base = "http://127.0.0.1
     return promise;
   }
   async function reply(route, json, status = 200) {
-    await Promise.all([
-      page.waitForEvent("requestfinished", (request) => request === route.request()),
-      route.fulfill({ status, json }),
-    ]);
+    await route.fulfill({ status, json });
+    // There's no response when the page has cancelled a read it no longer needs.
+    await (await route.request().response())?.finished();
     // Let React paint any state changes caused by the delayed response.
     await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   }

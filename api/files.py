@@ -5,6 +5,7 @@ import threading
 from collections import Counter, defaultdict
 from datetime import datetime, timedelta, timezone
 
+import httpx
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
@@ -229,6 +230,8 @@ def prep_make(event_id: str, s: Session = Depends(db)):
         s.commit()
     except LookupError as e:
         raise HTTPException(404, str(e))
+    except httpx.HTTPError as e:
+        raise HTTPException(502, f"The AI model didn't answer: {e}.") from e
     finally:
         if client:
             client.close()

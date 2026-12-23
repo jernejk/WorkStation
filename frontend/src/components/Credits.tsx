@@ -7,6 +7,7 @@ import { loadSubscriptions, SubscriptionsProgress, type Subscription, type Subsc
 import { useApi } from "../lib/useApi";
 import CollapsibleCard from "./CollapsibleCard";
 import { GitHubTokenForm } from "./GitHubToken";
+import LoadProblem from "./LoadProblem";
 import { LOCALE } from "../lib/locale";
 
 const n = (v: number | null | undefined) => (v ?? 0).toLocaleString(LOCALE);
@@ -315,7 +316,7 @@ function allowanceSummary(a: Allowance): string {
 
 /** Token burn card for GitHub Copilot, with a refresh. */
 export function CopilotCreditsCard() {
-  const { data, reload } = useApi<CopilotUsage>("/api/copilot-usage");
+  const { data, error, reload } = useApi<CopilotUsage>("/api/copilot-usage");
   const [busy, setBusy] = useState(false);
   const [u, setU] = useState<CopilotUsage | null>(null);
   const cur = u ?? data;
@@ -356,7 +357,7 @@ export function CopilotCreditsCard() {
       }
     >
       {!cur ? (
-        <p className="mt-3 text-sm muted">Loading…</p>
+        error ? <LoadProblem className="mt-3" error={error} reload={reload} /> : <p className="mt-3 text-sm muted">Loading…</p>
       ) : !cur.configured ? (
         <div className="reading mt-3 space-y-3 text-sm">
           <p className="muted">
@@ -462,7 +463,7 @@ function CoworkDailyNote({ c }: { c: CoworkUsage }) {
 }
 
 export function CoworkCreditsCard() {
-  const { data: c } = useApi<CoworkUsage>("/api/cowork-usage", 60000);
+  const { data: c, error, reload } = useApi<CoworkUsage>("/api/cowork-usage", 60000);
   const a = fromCowork(c);
   const stale = isStale(c?.received_at);
   return (
@@ -485,7 +486,7 @@ export function CoworkCreditsCard() {
       summary={a ? `${c?.me ? `Me ${n(c.me.consumed)} · ` : ""}group ${allowanceSummary(a)}` : c ? "Not reported yet" : undefined}
     >
       {!c ? (
-        <p className="mt-3 text-sm muted">Loading…</p>
+        error ? <LoadProblem className="mt-3" error={error} reload={reload} /> : <p className="mt-3 text-sm muted">Loading…</p>
       ) : !a ? (
         <div className="reading mt-3 space-y-2 text-sm muted">
           <p>
@@ -618,7 +619,7 @@ export function AzureMark({ className = "h-3.5 w-3.5" }: { className?: string })
 
 /** Token burn: this month's Azure cost in WorkStation's subscription against its monthly credit. */
 export function AzureUsageCard() {
-  const { data, reload } = useApi<AzureUsage>("/api/azure-usage");
+  const { data, error, reload } = useApi<AzureUsage>("/api/azure-usage");
   const [u, setU] = useState<AzureUsage | null>(null);
   const [busy, setBusy] = useState(false);
   const [subs, setSubs] = useState<Subscription[] | null>(null);
@@ -702,7 +703,9 @@ export function AzureUsageCard() {
       <div className="space-y-4 text-sm">
         {err && <p className="text-red-600 dark:text-red-400">{err}</p>}
         {cur?.error && <p className="text-amber-700 dark:text-amber-400">Azure said: {cur.error}</p>}
-        {!cur?.signed_in ? (
+        {!cur ? (
+          error ? <LoadProblem error={error} reload={reload} /> : <p className="muted">Loading…</p>
+        ) : !cur.signed_in ? (
           <div className="space-y-2">
             <p className="muted">WorkStation uses your own Azure sign-in (the one from setup) to read costs. It only reads; it can't change anything.</p>
             <button className="btn-primary" onClick={signIn} disabled={busy}>

@@ -6,6 +6,7 @@ import BulkBar, { useSelection } from "../components/BulkBar";
 import EmptyState from "../components/EmptyState";
 import EventCard from "../components/EventCard";
 import FileList from "../components/FileList";
+import LoadProblem from "../components/LoadProblem";
 import SelectAll from "../components/SelectAll";
 import { SourceCounts } from "../components/SourceIcon";
 import TaskList from "../components/TaskList";
@@ -188,7 +189,7 @@ export default function ProjectPage({ client = false }: { client?: boolean }) {
   const [params, setParams] = useSearchParams();
   const tab = (params.get("tab") as Tab) || "overview";
   const { version } = useDrawer();
-  const { data, error, reload } = useApi<ProjectDetail>(client ? `/api/clients/${id}` : `/api/projects/${id}`);
+  const { data, error, loadedAt, reload } = useApi<ProjectDetail>(client ? `/api/clients/${id}` : `/api/projects/${id}`);
   const [filter, setFilter] = useState<Status | "all">("all");
   const tabsRef = useRef<HTMLDivElement>(null);
   const threads = !data
@@ -201,8 +202,7 @@ export default function ProjectPage({ client = false }: { client?: boolean }) {
     if (version) reload();
   }, [version, reload]);
 
-  if (error) return <div className="text-red-600 dark:text-red-400">{error}</div>;
-  if (!data) return <div className="muted">Loading…</div>;
+  if (!data) return error ? <LoadProblem error={error} reload={reload} /> : <div className="muted">Loading…</div>;
   const s = data.summary;
   const now = Date.now();
   const upcoming = data.events.filter((e) => new Date(e.end).getTime() > now);
@@ -278,6 +278,8 @@ export default function ProjectPage({ client = false }: { client?: boolean }) {
           <span className="text-slate-500 dark:text-slate-400">Last activity {ago(s.last_activity)}</span>
         </div>
       </div>
+
+      <LoadProblem error={error} loadedAt={loadedAt} reload={reload} />
 
       <div ref={tabsRef} className="scroll-mt-2 border-b border-slate-200 dark:border-slate-700">
         <div role="tablist" aria-label="Sections" className="-mb-px flex flex-wrap gap-x-1">

@@ -1,10 +1,12 @@
 """Ask endpoints: chat sessions with WorkStation, answers streamed as SSE."""
 
 import json
+import logging
 import queue
 import threading
 from datetime import datetime, timezone
 
+import httpx
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
@@ -16,7 +18,11 @@ from saw.db import SessionLocal
 from saw.knowledge import profile_text
 from saw.state import get_state
 
+log = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/ask")
+
+_lock = threading.Lock()
+_answering: set[int] = set()  # the questions (AskMessage ids) being answered now
 
 
 def db():
@@ -108,7 +114,8 @@ def create_session(body: SessionIn, s: Session = Depends(db)):
 def get_session(sid: int, s: Session = Depends(db)):
     a = _get(s, sid)
     msgs = s.query(ask.AskMessage).filter(ask.AskMessage.session_id == sid).order_by(ask.AskMessage.id).all()
-    return {"session": ask.session_out(a), "messages": [ask.message_out(m) for m in msgs]}
+    return {"session": ask.session_out(a), "messages": [ask.message_out(m) for m in msgs],
+            "answering": bool(msgs) and msgs[-1].id in _answering}
 
 
 @router.patch("/sessions/{sid}")
@@ -138,7 +145,8 @@ def _sse(event: str, data) -> str:
     return f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
 
 
-def _answer(sid: int, question: str, q: "queue.Queue[tuple[str, object] | None]", file_ids: list[int] | None = None) -> None:
+def _answer(sid: int, message_id: int, question: str, q: "queue.Queue[tuple[str, object] | None]",
+            file_ids: list[int] | None = None) -> None:
     s = SessionLocal()
     try:
         a = s.get(ask.AskSession, sid)
@@ -153,7 +161,9 @@ def _answer(sid: int, question: str, q: "queue.Queue[tuple[str, object] | None]"
                                           ask.topic_context(s, a.project_id if a else None, a.client_id if a else None)) if x)
         if extra:
             system += "\n\n" + extra
-        answer, steps = ask.run_agent(s, system, history, question_content(question, files), on_status=lambda m: q.put(("status", {"text": m})))
+        answer, steps = ask.run_agent(s, system, history, question_content(question, files),
+                                      on_status=lambda m: q.put(("status", {"text": m})),
+                                      on_wait=lambda m: q.put(("waiting", {"text": m})))
         msg = ask.AskMessage(session_id=sid, role="assistant", content=answer, steps=steps)
         s.add(msg)
         if a:
@@ -164,10 +174,22 @@ def _answer(sid: int, question: str, q: "queue.Queue[tuple[str, object] | None]"
             q.put(("session", ask.session_out(a)))
     except Exception as e:
         s.rollback()
-        q.put(("error", {"message": str(e)[:500] or e.__class__.__name__}))
+        log.warning("Ask couldn't answer in conversation %s: %s", sid, str(e)[:300] or e.__class__.__name__)
+        text = f"The AI model didn't answer: {e}." if isinstance(e, httpx.HTTPError) else str(e)[:500] or e.__class__.__name__
+        q.put(("error", {"message": text}))
     finally:
         s.close()
+        with _lock:
+            _answering.discard(message_id)
         q.put(None)
+
+
+def _unanswered(s: Session, sid: int, question: str, files: list) -> ask.AskMessage | None:
+    """The same question (words and files) when it's the last thing said here, so it never got an answer."""
+    last = s.query(ask.AskMessage).filter(ask.AskMessage.session_id == sid).order_by(ask.AskMessage.id.desc()).first()
+    same = last and last.role == "user" and last.content == question and (
+        [a["id"] for a in last.attachments or []] == [f.id for f in files])
+    return last if same else None
 
 
 @router.post("/sessions/{sid}/messages")
@@ -180,18 +202,25 @@ def post_message(sid: int, body: MessageIn, s: Session = Depends(db)):
     files = [f for f in (s.get(ask.AskAttachment, i) for i in body.attachment_ids[:10]) if f and f.session_id in (None, sid)]
     for f in files:
         f.session_id = sid
-    user_msg = ask.AskMessage(session_id=sid, role="user", content=question, steps=[],
-                              attachments=[{"id": f.id, "name": f.name, "kind": f.kind} for f in files])
-    s.add(user_msg)
+    # Asked again after it failed: the question is already in the conversation, so it isn't added twice.
+    user_msg = _unanswered(s, sid, question, files)
+    if not user_msg:
+        user_msg = ask.AskMessage(session_id=sid, role="user", content=question, steps=[],
+                                  attachments=[{"id": f.id, "name": f.name, "kind": f.kind} for f in files])
+        s.add(user_msg)
     if first and a.title_by == "auto" and (not a.title or a.title == "New conversation"):
         one_line = " ".join(question.split())
         a.title = one_line if len(one_line) <= 60 else one_line[:59].rstrip() + "…"
     a.updated_at = datetime.now(timezone.utc)
     s.commit()
     session_payload, user_payload = ask.session_out(a), ask.message_out(user_msg)
+    with _lock:
+        if user_msg.id in _answering:
+            raise HTTPException(409, "WorkStation is still working on that question. The answer shows here when it's ready.")
+        _answering.add(user_msg.id)
 
     q: "queue.Queue[tuple[str, object] | None]" = queue.Queue()
-    threading.Thread(target=_answer, args=(sid, question, q, [f.id for f in files]), daemon=True).start()
+    threading.Thread(target=_answer, args=(sid, user_msg.id, question, q, [f.id for f in files]), daemon=True).start()
 
     def stream():
         yield _sse("session", session_payload)

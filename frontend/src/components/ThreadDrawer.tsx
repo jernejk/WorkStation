@@ -5,8 +5,10 @@ import type { Ask, DocFile, Status, Thread, ThreadItem } from "../api/types";
 import DraftEmail from "./DraftEmail";
 import { TeamsReply } from "./TeamsReply";
 import FileList from "./FileList";
+import LoadProblem from "./LoadProblem";
 import { KIND_STYLE, TopicOptions, useTopics } from "../lib/topics";
 import { useApi } from "../lib/useApi";
+import { useFailedChanges } from "../lib/useFailedChanges";
 import { ASIDE_LABEL, SOURCE_APP, SOURCE_LABEL, STATUS_HINT, STATUS_LABEL, dateTime } from "../lib/format";
 import SourceIcon from "./SourceIcon";
 import StatusPill from "./StatusPill";
@@ -68,6 +70,7 @@ export function DrawerProvider({ children }: { children: ReactNode }) {
   const active = useRef<ActiveDrawer>(null);
   const [version, setVersion] = useState(0);
   const refresh = useCallback(() => setVersion((v) => v + 1), []);
+  useFailedChanges(refresh);
   // Following a link to this same conversation is still a new selection.
   const opening = useRef(0);
   const open = useCallback((key: string, opts?: DrawerOptions) => {
@@ -87,7 +90,7 @@ export function DrawerProvider({ children }: { children: ReactNode }) {
 function ThreadDrawer({ selection, active, close }: { selection: Selection; active: RefObject<ActiveDrawer>; close: () => void }) {
   const { key, about = "" } = selection;
   const { refresh } = useDrawer();
-  const { data, error, loading, reload } = useApi<{ thread: Thread; items: ThreadItem[]; files?: DocFile[] }>(`${threadPath(key)}/items`);
+  const { data, error, loading, loadedAt, reload } = useApi<{ thread: Thread; items: ThreadItem[]; files?: DocFile[] }>(`${threadPath(key)}/items`);
   const { topics: projects, clients } = useTopics();
   const [actionError, setActionError] = useState<string | null>(null);
   const [copilot, setCopilot] = useState<CopilotTask | null>(null);
@@ -175,7 +178,8 @@ function ThreadDrawer({ selection, active, close }: { selection: Selection; acti
                 ✕
               </button>
             </div>
-            {(actionError || error) && <p role="alert" className="px-6 py-4 text-sm text-red-600 dark:text-red-400">{actionError || error}</p>}
+            {actionError && <p role="alert" className="px-6 py-4 text-sm text-red-600 dark:text-red-400">{actionError}</p>}
+            <LoadProblem className="mx-6 my-4" error={error} loadedAt={loadedAt} reload={reload} />
             {t && (
               <div className="flex-1 space-y-5 overflow-y-auto px-6 py-5">
                 <div className="flex flex-wrap items-center gap-2">

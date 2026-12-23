@@ -2,6 +2,7 @@
 
     .venv\\Scripts\\python.exe scripts\\demo\\serve.py              # http://127.0.0.1:8765
     .venv\\Scripts\\python.exe scripts\\demo\\serve.py --testing    # also add the Eastfield handover examples
+    .venv\\Scripts\\python.exe scripts\\demo\\serve.py --slow-ai    # Ask takes a few seconds, and can fail
     .venv\\Scripts\\python.exe scripts\\demo\\serve.py --tz Etc/GMT-10 --port 8766
 
 It seeds a fresh SQLite database (scripts/demo/world.py) in a new temp folder, runs from that folder (so no .env is
@@ -16,12 +17,15 @@ today's meetings are still ahead. The frontend must be built (npm --prefix front
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import shutil
 import socket
 import sys
 import tempfile
 import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -83,7 +87,35 @@ def _environment(folder: Path, tz: str | None) -> None:
         os.environ["SAW_TIMEZONE"] = tz
 
 
-def _stand_ins() -> None:
+def _slow_ai() -> str:
+    """Start a stand-in for Azure on this machine, so Ask goes through WorkStation's own AI client. Each answer takes
+    1.5 seconds. The first question with "busy" in it is turned away once, and so is the first with "refuse"."""
+    import world
+
+    turn_away = {"busy": 429, "refuse": 400}
+
+    class Azure(BaseHTTPRequestHandler):
+        def do_POST(self) -> None:
+            items = json.loads(self.rfile.read(int(self.headers["Content-Length"])))["input"]
+            time.sleep(1.5)
+            question = str(next(i["content"] for i in reversed(items) if i.get("role") == "user")).lower()
+            status = next((turn_away.pop(word) for word in list(turn_away) if word in question), 200)
+            reply = world.fake_call_model(items) if status == 200 else {"error": {"message": "The demo turned this away."}}
+            self.send_response(status)
+            if status == 429:
+                self.send_header("Retry-After", "2")
+            self.end_headers()
+            self.wfile.write(json.dumps(reply).encode())
+
+        def log_message(self, *args) -> None:
+            pass
+
+    azure = ThreadingHTTPServer(("127.0.0.1", 0), Azure)
+    threading.Thread(target=azure.serve_forever, daemon=True).start()
+    return f"http://127.0.0.1:{azure.server_port}/openai/v1"
+
+
+def _stand_ins(slow_ai: bool = False) -> None:
     """Swap every outward-facing function for a local stand-in. Must run before api.main is imported."""
     import world
 
@@ -97,7 +129,8 @@ def _stand_ins() -> None:
 
     saw.mcp.McpClient = world.FakeMcp
     saw.analyse.complete_json = world.fake_complete_json
-    saw.ask.call_model = world.fake_call_model
+    if not slow_ai:
+        saw.ask.call_model = world.fake_call_model
 
     def no_azure(*args, **kwargs):
         raise az.SetupError("Demo mode: Azure isn't contacted.")
@@ -123,6 +156,7 @@ def main() -> None:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("--port", type=int, default=8765)
     p.add_argument("--testing", action="store_true", help="add the Eastfield handover requests and email attachments")
+    p.add_argument("--slow-ai", action="store_true", help="make Ask take a few seconds, as it does with a real AI model")
     p.add_argument("--tz", help="IANA time zone for the app and the seed, e.g. Etc/GMT-10 (default: this device's)")
     p.add_argument("--keep", action="store_true", help="keep the temp folder (and its demo.db) on exit")
     p.add_argument("--stop-on-eof", action="store_true", help="stop cleanly when stdin closes (how shoot.py stops it)")
@@ -136,7 +170,9 @@ def main() -> None:
     sys.path[:0] = [str(ROOT), str(HERE)]
     _local_only()
     try:
-        _stand_ins()
+        if args.slow_ai:
+            os.environ["SAW_LLM_BASE_URL"] = _slow_ai()
+        _stand_ins(args.slow_ai)
         _refuse_real_data()
 
         import world
