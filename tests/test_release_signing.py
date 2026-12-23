@@ -17,7 +17,9 @@ from desktop import release
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW = yaml.safe_load((ROOT / '.github/workflows/release.yml').read_text())
-STEPS = WORKFLOW['jobs']['release']['steps']
+JOBS = WORKFLOW['jobs']
+SIGN = yaml.safe_load((ROOT / '.github/workflows/sign-windows.yml').read_text())['jobs']['sign']
+STEPS = [s for job in [*JOBS.values(), SIGN] for s in job.get('steps', [])]
 
 
 def step(name):
@@ -25,53 +27,60 @@ def step(name):
 
 
 def test_release_signs_before_embedding_and_hashing():
-    names = [s.get('name') for s in STEPS]
-    ordered = ['Check signing configuration', 'Build the app', 'Azure signing login', 'Sign WorkStation',
-               'Verify the app and refresh its manifest', 'Build the installer with the signed app',
-               'Sign the installer', 'Verify the installer', 'Pack for Update now', 'Draft the release']
-    assert sorted(ordered, key=names.index) == ordered
+    assert list(WORKFLOW[True]) == ['workflow_dispatch']
+    assert 'github.ref_protected' in JOBS['check']['if']
+    assert JOBS['build']['needs'] == 'check'
+    for name, dependency in [('sign_app', 'build'), ('installer', 'sign_app'),
+                             ('sign_setup', 'installer'), ('draft', 'sign_setup')]:
+        assert dependency in JOBS[name]['needs']
     assert '-Installer' not in step('Build the app')['run']
-    assert 'build.ps1' not in step('Build the installer with the signed app')['run']
-    verify = step('Verify the app and refresh its manifest')['run']
-    assert verify.index('verify-signature.ps1') < verify.index('release.py manifest')
-    assert 'if ($LASTEXITCODE)' in verify
+    assert 'verify_install' in JOBS['draft']['needs']
+    assert JOBS['verify_install']['permissions'] == {}
+    assert 'Get-FileHash' in step('Check the installed app on a fresh runner')['run']
+    build = step('Build the installer with the signed app')['run']
+    assert build.index('verify-signature.ps1') < build.index('release.py manifest') < build.index('build-installer.ps1')
+    assert build.index('build-installer.ps1') < build.index('windows_draft pack')
+    draft = step('Verify both signatures and draft the release')['run']
+    assert draft.count('verify-signature.ps1') == 2 and draft.rindex('verify-signature.ps1') < draft.index('windows_draft draft')
     assert all(not s.get('continue-on-error') and 'if' not in s for s in STEPS)
-    assert '--draft' in step('Draft the release')['run']
 
 
 def test_only_the_two_product_executables_are_signed_and_timestamped():
-    signing = [s for s in STEPS if s.get('uses', '').startswith('azure/artifact-signing-action@')]
-    assert len(signing) == 2
-    assert signing[0]['with']['files'] == '${{ github.workspace }}\\desktop\\dist\\WorkStation\\WorkStation.exe'
-    assert signing[1]['with']['files'] == '${{ github.workspace }}\\desktop\\dist\\WorkStation-Setup-${{ steps.version.outputs.version }}.exe'
-    for s in signing:
-        inputs = s['with']
-        assert inputs['timestamp-rfc3161'] == 'http://timestamp.acs.microsoft.com'
-        assert inputs['timestamp-digest'] == inputs['file-digest'] == 'SHA256'
-        assert inputs['exclude-environment-credential'] is True
-        assert inputs['exclude-azure-cli-credential'] is False
-        assert inputs['cache-dependencies'] is False
-        assert 'files-folder' not in inputs and 'azure-client-secret' not in inputs
-        assert inputs['certificate-profile-name'] == '${{ vars.AZURE_SIGNING_PROFILE }}'
+    assert JOBS['sign_app']['with']['file'] == 'WorkStation.exe'
+    assert JOBS['sign_setup']['with']['file'] == 'WorkStation-Setup-${{ needs.check.outputs.version }}.exe'
+    inputs = step('Sign the selected file')['with']
+    assert inputs['files'] == r'${{ github.workspace }}\unsigned\${{ inputs.file }}'
+    assert inputs['timestamp-rfc3161'] == 'http://timestamp.acs.microsoft.com'
+    assert inputs['timestamp-digest'] == inputs['file-digest'] == 'SHA256'
+    assert inputs['exclude-environment-credential'] is True
+    assert inputs['exclude-azure-cli-credential'] is False
+    assert inputs['cache-dependencies'] is False
+    assert 'files-folder' not in inputs and 'azure-client-secret' not in inputs
+    assert inputs['certificate-profile-name'] == '${{ vars.AZURE_SIGNING_PROFILE }}'
+    assert 'verify-signature.ps1' in step('Verify signature before handoff')['run']
 
 
 def test_oidc_is_environment_scoped_and_configuration_is_required():
-    job = WORKFLOW['jobs']['release']
-    assert job['environment'] == 'azure-signing'
-    assert job['permissions'] == {'contents': 'write', 'id-token': 'write'}
-    # PyYAML's YAML 1.1 treats the GitHub Actions "on" key as True.
-    assert WORKFLOW.get('on', WORKFLOW.get(True)) == {'push': {'tags': ['v*']}}
+    assert SIGN['environment'] == 'azure-signing'
+    assert SIGN['permissions']['id-token'] == 'write' and SIGN['permissions']['contents'] == 'read'
+    assert 'github.workflow_ref' in SIGN['if']
+    for name, job in JOBS.items():
+        permissions = job.get('permissions', WORKFLOW['permissions'])
+        assert (permissions.get('contents') == 'write') == (name == 'draft')
+        if permissions.get('id-token') == 'write':
+            assert job['uses'] == './.github/workflows/sign-windows.yml'
+    for s in STEPS:
+        if 'uses' in s:
+            assert re.search(r'@[a-f0-9]{40}$', s['uses'])
     login = step('Azure signing login')
-    assert login['uses'] == 'azure/login@v3'
+    assert login['uses'].startswith('azure/login@')
     assert login['with']['allow-no-subscriptions'] is True
-    assert 'subscription-id' not in login['with']
     assert set(login['with']) == {'client-id', 'tenant-id', 'allow-no-subscriptions'}
     config = step('Check signing configuration')
-    assert set(config['env']) == {'AZURE_CLIENT_ID', 'AZURE_TENANT_ID', 'SIGNING_ENDPOINT', 'SIGNING_ACCOUNT',
-                                  'SIGNING_PROFILE', 'SIGNING_PUBLISHER'}
-    for key in config['env']:
-        assert f'"{key}"' in config['run']
-    assert 'throw ' in config['run']
+    for key in ('AZURE_CLIENT_ID', 'AZURE_TENANT_ID', 'SIGNING_ENDPOINT', 'SIGNING_ACCOUNT',
+                'SIGNING_PROFILE', 'SIGNING_PUBLISHER'):
+        assert key in config['env'] and f'"{key}"' in config['run']
+    assert 'throw ' in config['run'] and 'release_checks recheck' in config['run']
 
 
 def test_signing_changes_must_be_recorded_before_packing(tmp_path):

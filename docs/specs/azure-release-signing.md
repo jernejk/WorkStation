@@ -1,5 +1,8 @@
 # Azure release signing
 
+> Historical specification. The [Windows release workflow](windows-release.md) replaces the tag trigger and
+> tag-only signing rule. Follow [Releasing WorkStation](../releasing.md) for the current approval settings.
+
 ## Problem and users
 
 WorkStation's publisher needs every new Windows release signed with the existing Azure Public Trust profile and

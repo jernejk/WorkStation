@@ -347,8 +347,8 @@ WorkStation is a personal project, shared as is and not covered by any support a
 ideas are welcome as [issues](https://github.com/loryanstrant/WorkStation/issues/new/choose); see
 [SUPPORT.md](SUPPORT.md). For security problems, follow [SECURITY.md](SECURITY.md).
 
-Pull requests are welcome too. The code here is a snapshot of each release, so they aren't merged on GitHub: accepted
-ones go into the next release, and you're credited as a co-author. [CONTRIBUTING.md](CONTRIBUTING.md) explains how.
+Open a pull request against `main` on GitHub. We review and merge changes here. A merged change can be tried
+from source before it ships in a release. See [Contributing](CONTRIBUTING.md).
 
 ## The name
 

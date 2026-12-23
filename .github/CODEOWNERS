@@ -1,0 +1,5 @@
+# Require publisher review of the signing boundary in the main branch ruleset.
+/.github/ @loryanstrant
+/desktop/ @loryanstrant
+/pyproject.toml @loryanstrant
+/frontend/package*.json @loryanstrant

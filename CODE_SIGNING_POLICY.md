@@ -13,7 +13,7 @@ stop Windows SmartScreen warning about a new download until it has seen enough o
 ## What is signed
 
 Each [release](https://github.com/loryanstrant/WorkStation/releases) is built by GitHub Actions
-([`.github/workflows/release.yml`](.github/workflows/release.yml)) from the tagged source in this repository. Only
+([`.github/workflows/release.yml`](.github/workflows/release.yml)) from the selected version PR merge in this repository. The draft job tags that exact source. Only
 WorkStation's own files are signed:
 
 - `WorkStation-Setup-<version>.exe`, the installer
@@ -32,8 +32,9 @@ GitHub; the manifest itself isn't separately signed.
 | Committers and reviewers | [Loryan Strant](https://github.com/loryanstrant) |
 | Approvers | [Loryan Strant](https://github.com/loryanstrant) |
 
-Every release is approved before it's published. The workflow leaves each build as a draft, and it's published by
-hand.
+The publisher reviews the selected changes and approves the app and installer signing jobs separately in the
+protected `azure-signing` environment, including for their own runs. Build jobs have no Azure signing access.
+After checking both signatures and the installed app, the workflow creates a draft. Publication is manual.
 
 ## Privacy
 

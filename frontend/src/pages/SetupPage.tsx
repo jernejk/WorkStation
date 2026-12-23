@@ -28,7 +28,10 @@ type Setup = {
 type Conn = { name: string; label: string; status: string; connected: boolean; portal: string };
 type Profile = { dir: string; name: string; user: string | null };
 
-const REGIONS = [
+type Region = { name: string; label: string; group: string };
+
+/** Only if Azure can't say which regions the subscription has (normally the list comes from Azure, GH#38). */
+const COMMON_REGIONS: Region[] = [
   ["australiaeast", "Australia East"],
   ["australiasoutheast", "Australia Southeast"],
   ["southeastasia", "Southeast Asia"],
@@ -49,31 +52,47 @@ const REGIONS = [
   ["westus2", "West US 2"],
   ["canadacentral", "Canada Central"],
   ["brazilsouth", "Brazil South"],
-];
+].map(([name, label]) => ({ name, label, group: "" }));
 
-/** The region nearest this computer, from its time zone; Australia East if it can't tell. */
+/**
+ * A region near this computer, from its time zone; Australia East if it can't tell. Only a starting point: WorkStation
+ * suggests the region nearest it that the subscription can use, so it needn't be one the subscription has.
+ */
 function nearestRegion(): string {
   const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "";
   const rules: [RegExp, string][] = [
     [/^Australia\/(Melbourne|Hobart|Adelaide|Victoria|Tasmania|South)/, "australiasoutheast"],
-    [/^(Australia|Pacific\/(Auckland|Chatham|Fiji))/, "australiaeast"],
-    [/^Asia\/(Singapore|Kuala_Lumpur|Jakarta|Bangkok|Manila|Ho_Chi_Minh|Saigon)/, "southeastasia"],
-    [/^Asia\/(Hong_Kong|Taipei|Shanghai|Macau)/, "eastasia"],
+    [/^Pacific\/(Auckland|Chatham)|^NZ/, "newzealandnorth"],
+    [/^(Australia|Pacific\/Fiji)/, "australiaeast"],
+    [/^Asia\/(Singapore|Bangkok|Manila|Ho_Chi_Minh|Saigon)/, "southeastasia"],
+    [/^Asia\/Kuala_Lumpur/, "malaysiawest"],
+    [/^Asia\/Jakarta/, "indonesiacentral"],
+    [/^Asia\/Taipei/, "taiwannorth"],
+    [/^Asia\/(Hong_Kong|Shanghai|Macau)/, "eastasia"],
     [/^Asia\/Tokyo/, "japaneast"],
     [/^Asia\/Seoul/, "koreacentral"],
     [/^Asia\/(Kolkata|Calcutta|Colombo|Dhaka|Kathmandu)/, "centralindia"],
-    [/^Asia\/(Dubai|Muscat|Qatar|Bahrain|Riyadh|Kuwait)/, "uaenorth"],
+    [/^Asia\/(Qatar|Bahrain)/, "qatarcentral"],
+    [/^Asia\/(Dubai|Muscat|Riyadh|Kuwait)/, "uaenorth"],
+    [/^Asia\/(Jerusalem|Tel_Aviv)/, "israelcentral"],
     [/^Africa\//, "southafricanorth"],
     [/^Europe\/(London|Belfast|Guernsey|Jersey|Isle_of_Man)|^GB/, "uksouth"],
     [/^(Europe\/Dublin|Atlantic\/Reykjavik)/, "northeurope"],
     [/^Europe\/Paris/, "francecentral"],
-    [/^Europe\/(Berlin|Vienna|Zurich|Busingen)/, "germanywestcentral"],
-    [/^Europe\/(Stockholm|Oslo|Copenhagen|Helsinki)/, "swedencentral"],
+    [/^Europe\/(Berlin|Vienna|Busingen)/, "germanywestcentral"],
+    [/^Europe\/Zurich/, "switzerlandnorth"],
+    [/^Europe\/Oslo/, "norwayeast"],
+    [/^Europe\/(Stockholm|Copenhagen|Helsinki)/, "swedencentral"],
+    [/^Europe\/Madrid/, "spaincentral"],
+    [/^Europe\/Rome/, "italynorth"],
+    [/^Europe\/Warsaw/, "polandcentral"],
     [/^Europe\//, "westeurope"],
     [/^America\/(Toronto|Montreal|Vancouver|Edmonton|Winnipeg|Halifax|Regina|St_Johns)/, "canadacentral"],
-    [/^America\/(Sao_Paulo|Argentina|Santiago|Bogota|Lima|Montevideo)/, "brazilsouth"],
+    [/^America\/Mexico_City/, "mexicocentral"],
+    [/^America\/Santiago/, "chilecentral"],
+    [/^America\/(Sao_Paulo|Argentina|Bogota|Lima|Montevideo)/, "brazilsouth"],
     [/^America\/(Los_Angeles|Phoenix|Denver|Boise|Anchorage)|^Pacific\/Honolulu/, "westus2"],
-    [/^America\/(Chicago|Mexico_City)/, "centralus"],
+    [/^America\/Chicago/, "centralus"],
     [/^America\//, "eastus"],
   ];
   return rules.find(([re]) => re.test(tz))?.[1] ?? "australiaeast";
@@ -120,6 +139,9 @@ export default function SetupPage() {
   const [subsStatus, setSubsStatus] = useState<SubscriptionsStatus | null>(null);
   const listing = useRef(false);
   const [target, setTarget] = useState({ subscription: "", resource_group: "WorkStation", location: nearestRegion() });
+  const [regions, setRegions] = useState<Region[] | null>(null);
+  const [regionsNote, setRegionsNote] = useState<string | null>(null);
+  const regionChosen = useRef(false); // picked by hand: kept when the subscription changes, if it has it
   const [conns, setConns] = useState<Conn[] | null>(null);
   const model = useApi<ModelConfig>(step === 3 ? "/api/settings/model" : null);
   const [profiles, setProfiles] = useState<Profile[] | null>(null);
@@ -232,6 +254,38 @@ export default function SetupPage() {
         .catch(() => setGh({ configured: false }));
   }, [step, setup, subs, profiles, gh]);
 
+  // The regions this subscription can put the proxy in, from Azure, with the one nearest this computer chosen.
+  useEffect(() => {
+    if (step !== 1 || !target.subscription) return;
+    let live = true;
+    setRegions(null);
+    const q = new URLSearchParams({ subscription: target.subscription, near: nearestRegion() });
+    const keep = (list: Region[], fallback: string) =>
+      setTarget((t) => (regionChosen.current && list.some((r) => r.name === t.location) ? t : { ...t, location: fallback }));
+    api
+      .get<{ regions: Region[]; suggested: string | null }>(`/api/setup/azure/regions?${q}`)
+      .then((r) => {
+        if (!live) return;
+        if (!r.regions.length) throw new Error("Azure didn't list any");
+        setRegions(r.regions);
+        setRegionsNote(null);
+        keep(r.regions, r.suggested ?? r.regions[0].name);
+      })
+      .catch((e) => {
+        if (!live) return;
+        setRegions(COMMON_REGIONS);
+        setRegionsNote(`WorkStation couldn't list this subscription's regions (${(e as Error).message}), so these are the most common ones.`);
+        const guess = nearestRegion();
+        keep(COMMON_REGIONS, COMMON_REGIONS.some((r) => r.name === guess) ? guess : COMMON_REGIONS[0].name);
+      });
+    return () => {
+      live = false;
+    };
+  }, [step, target.subscription]);
+  const regionGroups = Object.entries(
+    (regions ?? []).reduce<Record<string, Region[]>>((g, r) => ({ ...g, [r.group]: [...(g[r.group] ?? []), r] }), {}),
+  );
+
   async function act(fn: () => Promise<unknown>) {
     setBusy(true);
     setErr(null);
@@ -320,17 +374,39 @@ export default function SetupPage() {
                   </label>
                   <label className="block">
                     <span className="eyebrow mb-1 block">Region</span>
-                    <select className="input" value={target.location} onChange={(e) => setTarget({ ...target, location: e.target.value })}>
-                      {REGIONS.map(([v, l]) => (
-                        <option key={v} value={v}>
-                          {l}
-                        </option>
-                      ))}
+                    <select
+                      className="input"
+                      value={target.location}
+                      disabled={!regions}
+                      onChange={(e) => {
+                        regionChosen.current = true;
+                        setTarget({ ...target, location: e.target.value });
+                      }}
+                    >
+                      {!regions && <option value={target.location}>Looking up your subscription's regions…</option>}
+                      {regionGroups.map(([group, list]) =>
+                        group ? (
+                          <optgroup key={group} label={group}>
+                            {list.map((r) => (
+                              <option key={r.name} value={r.name}>
+                                {r.label}
+                              </option>
+                            ))}
+                          </optgroup>
+                        ) : (
+                          list.map((r) => (
+                            <option key={r.name} value={r.name}>
+                              {r.label}
+                            </option>
+                          ))
+                        ),
+                      )}
                     </select>
                   </label>
                 </div>
+                {regionsNote && <p className="text-xs muted">{regionsNote}</p>}
                 <div className="flex flex-wrap gap-2">
-                  <button className="btn-primary" disabled={busy || az?.deploy === "running" || !target.subscription} onClick={() => act(async () => { await api.post("/api/setup/deploy", target); await load(); })}>
+                  <button className="btn-primary" disabled={busy || az?.deploy === "running" || !target.subscription || !regions} onClick={() => act(async () => { await api.post("/api/setup/deploy", target); await load(); })}>
                     {az?.deploy === "running" ? "Creating… (a minute or two)" : "Create the proxy"}
                   </button>
                   {setup?.target && az?.deploy !== "running" && (

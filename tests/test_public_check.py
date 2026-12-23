@@ -1,4 +1,4 @@
-"""The deny-list check a release snapshot passes before it goes public (desktop/public_check.py)."""
+"""The deny-list check a source tree passes before it goes public (desktop/public_check.py)."""
 import zipfile
 
 from desktop.public_check import check, load, main

@@ -3,6 +3,7 @@
 import html
 import json
 import logging
+import re
 import time
 from pathlib import Path
 
@@ -123,6 +124,14 @@ def llm_usage_totals(days: int = 7, s: Session = Depends(db)):
 def azure_subscriptions():
     """Listed in the background, every directory at once; call again until ``status`` is "done"."""
     return az.subscriptions_status()
+
+
+@router.get("/api/setup/azure/regions")
+def azure_regions(subscription: str, near: str | None = None):
+    """The regions this subscription can put the proxy in, and the one nearest ``near`` (the time zone's guess)."""
+    if not re.fullmatch(r"[0-9a-fA-F-]{36}", subscription):
+        raise HTTPException(400, "That isn't a subscription ID.")
+    return _azure(az.proxy_regions, subscription, near)
 
 
 class DeployIn(BaseModel):

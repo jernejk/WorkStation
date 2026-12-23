@@ -11,8 +11,7 @@ How it's kept:
 - Anything waiting on something outside the code (a connector, an approval, a decision) goes in
   **Waiting on something**, saying what's needed.
 
-PR numbers: **G#n** is Gitea (gitea.strant.com/loryanstrant/WorkStation), the source of truth where PRs are reviewed and merged.
-**#n** is GitHub (github.com/loryanstrant/WorkStation), which gets a snapshot of each release, builds it and takes public issues.
+PR numbers: **#n** is GitHub, where changes are reviewed and merged. **G#n** refers to historical Gitea work.
 
 ## In progress
 
@@ -43,7 +42,7 @@ PR numbers: **G#n** is Gitea (gitea.strant.com/loryanstrant/WorkStation), the so
 
 Newest first. WorkStation (then Station @ Work) started on 2 October 2026.
 
-- **Version 0.9.6** (23 December 2026) brings together six contributions from GitHub.
+- **Version 0.9.6** (23 December 2026) includes the changes below, improvements to Azure region selection and a fix so Name crimes counts repeated misspellings in the same message.
 - **Choose your AI provider** (#47, #49). Use GitHub Copilot or an eligible ChatGPT plan alongside the existing Azure AI Foundry option in setup and Settings. Version 0.9.6.
 - **Ask picks up after a break** (#43). Ask checks for an answer when the connection returns, explains delays and lets you retry unanswered questions. Version 0.9.6.
 - **Pages recover after a restart** (#42). Pages keep what they last showed, refresh when WorkStation is back and tell you if a change might have failed. Version 0.9.6.

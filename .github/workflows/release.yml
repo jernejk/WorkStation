@@ -1,187 +1,269 @@
-# Builds a WorkStation release when desktop/publish-github.ps1 pushes its tag (v<version>) and leaves it as a draft:
-# the installer, the changelog PDF, the diagnostics script, and what Update now reads (latest.json, manifest.json,
-# files.zip and files-from-<previous>.zip, made by desktop/release.py against the last published release).
-# Publish the draft and every WorkStation finds it within a day (saw/updates.py reads releases/latest).
-# Re-running a failed run replaces its draft; a published release is never replaced.
 name: Release
+run-name: Windows release from version PR ${{ inputs.version_pr }}
 
 on:
-  push:
-    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      version_pr:
+        description: Merged version PR number
+        required: true
+        type: string
+      full:
+        description: Require the full installer instead of Update now
+        type: boolean
+        default: false
+      fixes_only:
+        description: Fixes only, no video (must also be declared in the PR)
+        type: boolean
+        default: false
 
 permissions:
-  contents: write
+  contents: read
+  actions: read
+  deployments: read
 
 concurrency:
   group: release
   cancel-in-progress: false
 
 env:
-  PG_VERSION: "16.14-1"
+  FULL: ${{ inputs.full }}
+  FIXES: ${{ inputs.fixes_only }}
 
 jobs:
-  release:
-    runs-on: windows-latest
-    environment: azure-signing
+  check:
+    if: github.repository == 'loryanstrant/WorkStation' && github.ref == 'refs/heads/main' && github.ref_protected
+    runs-on: ubuntu-latest
     permissions:
-      contents: write
-      id-token: write
-    defaults:
-      run:
-        shell: pwsh
-    env:
-      GH_TOKEN: ${{ github.token }}
-      TAG: ${{ github.ref_name }}
+      contents: read
+      actions: read
+      deployments: read
+      pull-requests: read
+    outputs:
+      source: ${{ steps.version.outputs.source }}
+      version: ${{ steps.version.outputs.version }}
+      previous: ${{ steps.version.outputs.previous }}
     steps:
-      - uses: actions/checkout@v4
-
-      - name: Check the tag matches the version
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check the version PR and signing rules
         id: version
-        run: |
-          # actions/checkout leaves the tag lightweight; fetch it again for its message ("full: true").
-          git fetch --force origin "+refs/tags/${env:TAG}:refs/tags/${env:TAG}"
-          $version = (Select-String saw/__init__.py -Pattern 'APP_VERSION\s*=\s*"([^"]+)"').Matches[0].Groups[1].Value
-          if ("v$version" -ne $env:TAG) { throw "The tag is $env:TAG but saw/__init__.py says $version." }
-          $full = [bool]@(git tag -l --format='%(contents)' $env:TAG | Where-Object { $_ -match '^full:\s*true\s*$' }).Count
-          "version=$version" >> $env:GITHUB_OUTPUT
-          "full=$full" >> $env:GITHUB_OUTPUT
-          Write-Output "WorkStation $version$(if ($full) { ', needs the installer' })"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ inputs.version_pr }}
+        run: python -m desktop.release_checks select
 
-      # The same Python every release is built with (desktop/python-version.txt): a different one changes the whole
-      # runtime, which Update now would have to replace (G#229).
-      - uses: actions/setup-python@v5
+  build:
+    needs: check
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ needs.check.outputs.source }}
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version-file: desktop/python-version.txt
-
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
-          node-version: "22"
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
-
-      - name: Cache the Postgres download
-        uses: actions/cache@v4
+          node-version: '22'
+      - name: Build the app
+        run: |
+          npm --prefix frontend ci
+          if ($LASTEXITCODE) { throw 'Frontend install failed' }
+          npm --prefix frontend run build
+          if ($LASTEXITCODE) { throw 'Frontend build failed' }
+          ./desktop/build.ps1 -PgVersion '16.14-1' -Python python
+          Copy-Item "$env:LOCALAPPDATA/WorkStation-build/station.ico" desktop/dist
+          if ($env:FIXES -ne 'true') {
+            $clip = 'whats-new/${{ needs.check.outputs.version }}.webm'
+            if ((Get-FileHash "frontend/public/$clip").Hash -ne (Get-FileHash "desktop/dist/WorkStation/_internal/frontend/dist/$clip").Hash) {
+              throw 'Packaged video does not match the version PR'
+            }
+          }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        id: app
         with:
-          path: ~/AppData/Local/WorkStation-build/postgresql-${{ env.PG_VERSION }}-windows-x64-binaries.zip
-          key: postgres-${{ env.PG_VERSION }}
+          name: app-${{ github.run_attempt }}
+          path: desktop/dist/WorkStation/WorkStation.exe
+          if-no-files-found: error
+          retention-days: 2
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        id: bundle
+        with:
+          name: bundle-${{ github.run_attempt }}
+          path: desktop/dist
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 2
+    outputs:
+      app: ${{ steps.app.outputs.artifact-id }}
+      bundle: ${{ steps.bundle.outputs.artifact-id }}
 
-      - name: Inno Setup
+  sign_app:
+    needs: [check, build]
+    uses: ./.github/workflows/sign-windows.yml
+    permissions:
+      contents: read
+      actions: read
+      deployments: read
+      id-token: write
+    with:
+      file: WorkStation.exe
+      artifact: ${{ needs.build.outputs.app }}
+      source: ${{ needs.check.outputs.source }}
+      version: ${{ needs.check.outputs.version }}
+      previous: ${{ needs.check.outputs.previous }}
+
+  installer:
+    needs: [check, build, sign_app]
+    runs-on: windows-latest
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+      PREVIOUS: ${{ needs.check.outputs.previous }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ needs.check.outputs.source }}
+          path: candidate
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version-file: candidate/desktop/python-version.txt
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          artifact-ids: ${{ needs.build.outputs.bundle }}
+          merge-multiple: true
+          path: candidate/desktop/dist
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          artifact-ids: ${{ needs.sign_app.outputs.artifact }}
+          merge-multiple: true
+          path: signed
+      - name: Get the last published manifest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download $env:PREVIOUS --pattern manifest.json --dir previous
+      - name: Build the installer with the signed app
         run: |
           if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
             choco install innosetup --no-progress -y
-            if ($LASTEXITCODE) { throw "Couldn't install Inno Setup" }
+            if ($LASTEXITCODE) { throw 'Inno Setup installation failed' }
+          }
+          $dist = 'candidate/desktop/dist'
+          Copy-Item signed/WorkStation.exe "$dist/WorkStation/WorkStation.exe" -Force
+          ./desktop/verify-signature.ps1 -Path "$dist/WorkStation/WorkStation.exe" -ExpectedPublisher 'Strant Consulting Pty Ltd'
+          python desktop/release.py manifest "$dist/WorkStation" $env:VERSION
+          if ($LASTEXITCODE) { throw 'Manifest failed' }
+          ./candidate/desktop/build-installer.ps1 -Version $env:VERSION -Python python -Icon (Resolve-Path "$dist/station.ico").Path
+          python -m desktop.windows_draft pack
+          if ($LASTEXITCODE) { throw 'Update packaging failed' }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        id: setup
+        with:
+          name: setup-${{ github.run_attempt }}
+          path: candidate/desktop/dist/WorkStation-Setup-${{ env.VERSION }}.exe
+          if-no-files-found: error
+          retention-days: 2
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        id: packs
+        with:
+          name: packs-${{ github.run_attempt }}
+          path: out
+          if-no-files-found: error
+          retention-days: 2
+    outputs:
+      setup: ${{ steps.setup.outputs.artifact-id }}
+      packs: ${{ steps.packs.outputs.artifact-id }}
+
+  sign_setup:
+    needs: [check, installer]
+    uses: ./.github/workflows/sign-windows.yml
+    permissions:
+      contents: read
+      actions: read
+      deployments: read
+      id-token: write
+    with:
+      file: WorkStation-Setup-${{ needs.check.outputs.version }}.exe
+      artifact: ${{ needs.installer.outputs.setup }}
+      source: ${{ needs.check.outputs.source }}
+      version: ${{ needs.check.outputs.version }}
+      previous: ${{ needs.check.outputs.previous }}
+
+  verify_install:
+    needs: [check, sign_app, sign_setup]
+    runs-on: windows-latest
+    timeout-minutes: 15
+    permissions: {}
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          artifact-ids: ${{ needs.sign_app.outputs.artifact }}
+          merge-multiple: true
+          path: app
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          artifact-ids: ${{ needs.sign_setup.outputs.artifact }}
+          merge-multiple: true
+          path: setup
+      - name: Check the installed app on a fresh runner
+        run: |
+          $expected = (Get-FileHash app/WorkStation.exe).Hash
+          $setup = 'setup/WorkStation-Setup-${{ needs.check.outputs.version }}.exe'
+          $dir = Join-Path $env:RUNNER_TEMP 'installed'
+          $flags = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/TELEMETRY=off', "/DIR=`"$dir`"")
+          $result = Start-Process -FilePath $setup -ArgumentList $flags -PassThru -Wait
+          if ($result.ExitCode -ne 0 -or (Get-FileHash "$dir/WorkStation.exe").Hash -ne $expected) {
+            throw 'Installer did not deliver the verified signed app'
           }
 
-      - name: Check signing configuration
-        env:
-          AZURE_CLIENT_ID: ${{ vars.AZURE_SIGNING_CLIENT_ID }}
-          AZURE_TENANT_ID: ${{ vars.AZURE_SIGNING_TENANT_ID }}
-          SIGNING_ENDPOINT: ${{ vars.AZURE_SIGNING_ENDPOINT }}
-          SIGNING_ACCOUNT: ${{ vars.AZURE_SIGNING_ACCOUNT }}
-          SIGNING_PROFILE: ${{ vars.AZURE_SIGNING_PROFILE }}
-          SIGNING_PUBLISHER: ${{ vars.AZURE_SIGNING_PUBLISHER }}
-        run: |
-          foreach ($key in @("AZURE_CLIENT_ID", "AZURE_TENANT_ID",
-                             "SIGNING_ENDPOINT", "SIGNING_ACCOUNT", "SIGNING_PROFILE", "SIGNING_PUBLISHER")) {
-            if ([string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($key))) {
-              throw "Missing $key. Configure the azure-signing environment before releasing."
-            }
-          }
-
-      - name: Build the app
-        run: ./desktop/build.ps1 -PgVersion $env:PG_VERSION -Python python
-
-      - name: Azure signing login
-        uses: azure/login@v3
+  draft:
+    needs: [check, sign_app, installer, sign_setup, verify_install]
+    runs-on: windows-latest
+    permissions:
+      contents: write
+      actions: read
+      deployments: read
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+      SOURCE: ${{ needs.check.outputs.source }}
+      PREVIOUS: ${{ needs.check.outputs.previous }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          client-id: ${{ vars.AZURE_SIGNING_CLIENT_ID }}
-          tenant-id: ${{ vars.AZURE_SIGNING_TENANT_ID }}
-          # The identity has only profile-scoped access, not subscription Reader.
-          allow-no-subscriptions: true
-
-      - name: Sign WorkStation
-        uses: azure/artifact-signing-action@v2
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          endpoint: ${{ vars.AZURE_SIGNING_ENDPOINT }}
-          signing-account-name: ${{ vars.AZURE_SIGNING_ACCOUNT }}
-          certificate-profile-name: ${{ vars.AZURE_SIGNING_PROFILE }}
-          files: ${{ github.workspace }}\desktop\dist\WorkStation\WorkStation.exe
-          file-digest: SHA256
-          timestamp-rfc3161: http://timestamp.acs.microsoft.com
-          timestamp-digest: SHA256
-          exclude-environment-credential: true
-          exclude-azure-cli-credential: false
-          cache-dependencies: false
-
-      - name: Verify the app and refresh its manifest
-        env:
-          SIGNING_PUBLISHER: ${{ vars.AZURE_SIGNING_PUBLISHER }}
-        run: |
-          ./desktop/verify-signature.ps1 -Path desktop/dist/WorkStation/WorkStation.exe -ExpectedPublisher $env:SIGNING_PUBLISHER
-          # Signing changes the exe. Both the installer and Update now must carry hashes of the signed bytes.
-          python desktop/release.py manifest desktop/dist/WorkStation "${{ steps.version.outputs.version }}"
-          if ($LASTEXITCODE) { throw "Couldn't refresh the signed app manifest" }
-
-      - name: Build the installer with the signed app
-        run: ./desktop/build-installer.ps1 -Version "${{ steps.version.outputs.version }}"
-
-      - name: Sign the installer
-        uses: azure/artifact-signing-action@v2
+          ref: ${{ needs.check.outputs.source }}
+          path: candidate
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
-          endpoint: ${{ vars.AZURE_SIGNING_ENDPOINT }}
-          signing-account-name: ${{ vars.AZURE_SIGNING_ACCOUNT }}
-          certificate-profile-name: ${{ vars.AZURE_SIGNING_PROFILE }}
-          files: ${{ github.workspace }}\desktop\dist\WorkStation-Setup-${{ steps.version.outputs.version }}.exe
-          file-digest: SHA256
-          timestamp-rfc3161: http://timestamp.acs.microsoft.com
-          timestamp-digest: SHA256
-          exclude-environment-credential: true
-          exclude-azure-cli-credential: false
-          cache-dependencies: false
-
-      - name: Verify the installer
+          artifact-ids: ${{ needs.installer.outputs.packs }}
+          merge-multiple: true
+          path: out
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          artifact-ids: ${{ needs.sign_app.outputs.artifact }}
+          merge-multiple: true
+          path: app
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          artifact-ids: ${{ needs.sign_setup.outputs.artifact }}
+          merge-multiple: true
+          path: setup
+      - name: Verify both signatures and draft the release
         env:
-          SIGNING_PUBLISHER: ${{ vars.AZURE_SIGNING_PUBLISHER }}
-        run: ./desktop/verify-signature.ps1 -Path "desktop/dist/WorkStation-Setup-${{ steps.version.outputs.version }}.exe" -ExpectedPublisher $env:SIGNING_PUBLISHER
-
-      - name: Pack for Update now
-        id: pack
+          GH_TOKEN: ${{ github.token }}
         run: |
-          $v = "${{ steps.version.outputs.version }}"
-          New-Item -ItemType Directory out, previous | Out-Null
-          # The last published release: a WorkStation on it downloads only files-from-<it>.zip.
-          $prev = gh release list --repo $env:GITHUB_REPOSITORY --exclude-drafts --exclude-pre-releases --limit 1 --json tagName --jq '.[0].tagName'
-          if ($LASTEXITCODE) { throw "Couldn't list the releases" }
-          $packArgs = @()
-          if ($prev) {
-            gh release download $prev --repo $env:GITHUB_REPOSITORY --pattern manifest.json --dir previous
-            if ($LASTEXITCODE) { throw "Couldn't download $prev's manifest.json" }
-            $packArgs = @("--previous", "previous/manifest.json")
-          }
-          python desktop/release.py pack desktop/dist/WorkStation out @packArgs | Set-Content packs.json
-          if ($LASTEXITCODE) { throw "Couldn't pack the release" }
-          Get-Content packs.json
-          $latestArgs = @()
-          if ("${{ steps.version.outputs.full }}" -eq "True") { $latestArgs += "--full" }
-          python desktop/release.py latest $v "desktop/dist/WorkStation-Setup-$v.exe" packs.json out/latest.json @latestArgs
-          if ($LASTEXITCODE) { throw "Couldn't write latest.json" }
-          $latest = Get-Content out/latest.json -Raw | ConvertFrom-Json
-          # The releases page gets the screenshots and video too (docs/releases/<version>.md), which the app's notes don't.
-          python desktop/release.py notes $v notes.md
-          if ($LASTEXITCODE) { throw "Couldn't write the release notes" }
-          "title=WorkStation $($latest.title)" >> $env:GITHUB_OUTPUT
-
-      - name: Draft the release
-        env:
-          TITLE: ${{ steps.pack.outputs.title }}
-        run: |
-          $v = "${{ steps.version.outputs.version }}"
-          $draft = gh release view $env:TAG --repo $env:GITHUB_REPOSITORY --json isDraft --jq .isDraft 2>$null
-          if ($draft -eq "true") { gh release delete $env:TAG --repo $env:GITHUB_REPOSITORY --yes }
-          elseif ($draft) { throw "$env:TAG is already published." }
-          $global:LASTEXITCODE = 0
-          $assets = @("desktop/dist/WorkStation-Setup-$v.exe", "desktop/dist/WorkStation-Changelog.pdf",
-                      "scripts/collect-diagnostics.ps1") + (Get-ChildItem out -File).FullName
-          gh release create $env:TAG --repo $env:GITHUB_REPOSITORY --draft --verify-tag `
-            --title $env:TITLE --notes-file notes.md @assets
-          if ($LASTEXITCODE) { throw "Couldn't create the release" }
+          ./desktop/verify-signature.ps1 -Path app/WorkStation.exe -ExpectedPublisher 'Strant Consulting Pty Ltd'
+          ./desktop/verify-signature.ps1 -Path "setup/WorkStation-Setup-$env:VERSION.exe" -ExpectedPublisher 'Strant Consulting Pty Ltd'
+          python -m desktop.windows_draft draft

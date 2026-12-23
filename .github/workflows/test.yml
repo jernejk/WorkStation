@@ -1,4 +1,4 @@
-# Runs the tests on every pull request on GitHub, and on each release commit publish-github.ps1 pushes to main.
+# Runs the tests on every pull request on GitHub, and on every push to main.
 # Pull requests from forks get a read-only token and no secrets (pull_request, never pull_request_target).
 name: Tests
 
