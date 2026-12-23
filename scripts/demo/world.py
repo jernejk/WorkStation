@@ -393,7 +393,7 @@ def fake_call_model(items, *args, **kwargs) -> dict:
                 question = c if isinstance(c, str) else json.dumps(c)
     low = question.lower()
     if not called:
-        args_ = {"name": PILOT} if "harbourside" in low else {"query": question[:60]}
+        args_ = {"name_or_id": PILOT} if "harbourside" in low else {"query": question[:60]}
         tool = "get_project" if "harbourside" in low else "search_conversations"
         return {"output": [{"type": "function_call", "name": tool, "arguments": json.dumps(args_), "call_id": "call_demo_1"}]}
     if "harbourside" in low:

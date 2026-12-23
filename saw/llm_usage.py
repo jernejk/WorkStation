@@ -12,6 +12,9 @@ the same model; if Flex is busy, slow or not offered for the model, the call is 
 Anything someone clicked (Ask, drafts, meeting prep, Start my day, Check what I've done, Find topics now, Learn now)
 stays on the default tier. ``SAW_LLM_FLEX=false`` (``settings.llm_flex``) turns Flex off.
 
+``patience`` is how many seconds a call may go on trying again when the model's busy, instead of the usual limits
+(``llm_call``). ``on_wait`` is told what to show while it waits, then None when it asks again.
+
 Tokens are counted per UTC day and task, in memory, and saved to sync_state ``llm.usage`` (14 days) after each run and
 when read: ``GET /api/llm/usage``, and collect-diagnostics.ps1. Counts only; no prompts or answers.
 """
@@ -20,6 +23,7 @@ from __future__ import annotations
 
 import contextvars
 import threading
+from collections.abc import Callable
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -37,6 +41,8 @@ FIELDS = ("calls", "input", "cached", "output", "flex", "fell_back", "failed")
 class Task:
     name: str = "other"
     background: bool = False
+    patience: float | None = None
+    on_wait: Callable[[str | None], None] | None = None
 
 
 _current: contextvars.ContextVar[Task] = contextvars.ContextVar("llm_task", default=Task())
@@ -45,9 +51,10 @@ _pending: dict[tuple[str, str], dict[str, int]] = {}
 
 
 @contextmanager
-def task(name: str, background: bool = False):
+def task(name: str, background: bool = False, patience: float | None = None,
+         on_wait: Callable[[str | None], None] | None = None):
     """Label the model calls made inside: which task they're for, and whether they can wait (Flex)."""
-    token = _current.set(Task(name, background))
+    token = _current.set(Task(name, background, patience, on_wait))
     try:
         yield
     finally:

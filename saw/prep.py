@@ -12,6 +12,7 @@ import re
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
+import httpx
 from sqlalchemy.orm import Session
 
 from .calendar_kind import is_background
@@ -85,6 +86,9 @@ def _people_profiles(s: Session, emails: list[str], client: McpClient | None) ->
                 known[e] = {**lookup(client, e), "fetched": iso_z(datetime.now(timezone.utc))}
             except McpError as err:
                 log.info("prep profile %s: %s", e, str(err)[:100])
+            except httpx.HTTPError as err:  # the connector can't be reached: carry on without the rest
+                log.info("prep profiles: %s: %s", err.__class__.__name__, str(err)[:100])
+                break
         if missing:
             set_state(s, "people.profiles", known)
     return known

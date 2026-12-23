@@ -62,6 +62,7 @@ export const HELP: HelpEntry[] = [
     how: ["Ask here for anything across all your work; WorkStation searches every client and topic.",
       "Ask in a topic (its Ask tab) when the question is about that one client or topic: answers stick to it and use its notes and links.",
       "Attach files to a question by button or drag and drop.", "Conversations are kept; open one to follow up.",
+      "You can type your next question, or open another conversation, while an answer is on its way. If a question gets no answer, Try again asks it again.",
       "WorkStation names each conversation from what it's about (after the first answer, and again after the third). Rename it with ✎ next to its name, or double-click it in the list; your name is kept."] },
   { path: "/copilot", title: "Copilot", what: "Your Microsoft 365 Copilot Chat conversations and Cowork tasks, matched to clients and topics, so you can find them again.",
     how: ["WorkStation picks them up through its Edge extension (1.5.0 or later) while Copilot Chat or Cowork is open in your work Edge profile. Only titles, times and Cowork's progress summaries; never your prompts or the answers.",

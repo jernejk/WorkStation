@@ -14,7 +14,13 @@ Key changes in each version, newest first. Shown on WorkStation's **About** page
 
   A change is never sent twice by itself.
 
+- **Ask carries on when something goes wrong**: your answer still arrives if the connection drops, and a question that gets no answer has **Try again**.
+
+  When the AI model is busy, it says so and when it will try again. You can type your next question, or open another conversation, while an answer is on its way.
+
 ### Fixes
+
+- **When the AI model is busy**: WorkStation waits as long as Azure asks before trying again, stops in good time, and says why there's no answer.
 
 - **Run now can be pressed again**: if it fails, the button in Settings no longer stays switched off until you reopen the page.
 
