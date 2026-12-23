@@ -2,8 +2,9 @@
 
 compose.py joins whole clips. These three each had their own title, numbering and ending, so this takes only the parts
 that show WorkStation, and draws one opening, a present for each feature, the Teams scene (which had no clip) and one
-ending around them. A caption in the snow under each scene says what to look at, since the video has no sound. The
-artwork is drawn here, as ASS shapes that ffmpeg animates: there are no image files.
+ending around them. A caption in the snow under each scene says what to look at, so the video works without its sound.
+The artwork is drawn here, as ASS shapes that ffmpeg animates: there are no image files. The music is the clips' own,
+re-arranged to fit, with small bells on top (sound_0_9_6.py).
 
     python3 scripts/demo/compose.py 0.9.6                  downloads the clips from their pinned addresses
     python3 scripts/demo/compose.py 0.9.6 --clips <dir>    uses topics.mp4, pages.mp4 and ask.mp4 in <dir>
@@ -13,10 +14,17 @@ apt install ffmpeg fonts-open-sans fonts-kaushanscript. Without the fonts it sti
 """
 from __future__ import annotations
 
+import hashlib
 import random
+import sys
 import urllib.request
 from pathlib import Path
 from typing import Callable
+
+if __package__:
+    from . import sound_0_9_6 as sound
+else:
+    import sound_0_9_6 as sound
 
 W, H, FPS = 1280, 800, 30
 FADE = 0.4  # seconds each part overlaps the next
@@ -27,6 +35,13 @@ CLIPS = {
     "pages": "https://github.com/user-attachments/assets/d05eb16f-d862-441d-943b-bc6ee2a4ce8e",
     "ask": "https://github.com/user-attachments/assets/836a4da8-10ea-49ea-b8a4-7b28989c6e03",
 }
+# The scenes are cut by time and the music by bar, so another version of a clip would come out wrong.
+SHA256 = {
+    "topics": "bff3ad1e8271c4f2be6a9eeb48a11a61fb157e83006bfe81bec843d840a9bed3",
+    "pages": "9e5257bb568837c9edc469d2c89099be161b0a741f592b2bd762bb421be3ffb9",
+    "ask": "4c4aaccc42b72a00a398f01889d741f42149e60274bd9afcaca7c8cb847e2e89",
+}
+APP_LIMIT = 4_000_000  # bytes, for the file that ships in the app
 
 WHITE, NAVY, SNOW, TEAL, AMBER, GOLD = "ffffff", "0f2347", "d2e3f4", "3de0d0", "ffb13b", "ffd479"
 RED, GREEN, BLUE = "d62839", "2f9e63", "3b82e0"
@@ -331,6 +346,8 @@ def build(ff: Callable[..., None], tmp: Path, out: Path, dist: Path, clips: Path
         if not clips:
             print(f"  downloading {name}")
             urllib.request.urlretrieve(url, src[name])
+        if hashlib.sha256(src[name].read_bytes()).hexdigest() != SHA256[name]:
+            sys.exit(f"{src[name]} isn't the clip this video was made from")
 
     parts: list[tuple[Path, float, str]] = []  # file, seconds, how it comes in
 
@@ -413,7 +430,14 @@ def build(ff: Callable[..., None], tmp: Path, out: Path, dist: Path, clips: Path
     vp9 = ["-an", "-c:v", "libvpx-vp9", "-b:v", f"{int(3_550_000 * 8 / length / 1000)}k", "-row-mt", "1", "-g", "240", "-deadline", "good", *colours]
     log = ["-passlogfile", str(tmp / "vp9")]
     ff("-i", str(master), *vp9, "-cpu-used", "4", "-pass", "1", *log, "-f", "null", "-")
-    ff("-i", str(master), *vp9, "-cpu-used", "2", "-auto-alt-ref", "1", "-lag-in-frames", "25", "-pass", "2", *log, str(webm))
+    silent_webm, silent_mp4 = tmp / "silent.webm", tmp / "silent.mp4"
+    ff("-i", str(master), *vp9, "-cpu-used", "2", "-auto-alt-ref", "1", "-lag-in-frames", "25", "-pass", "2", *log, str(silent_webm))
     ff("-i", str(master), "-an", "-c:v", "libx264", "-crf", "22", "-maxrate", "1500k", "-bufsize", "3000k", "-preset", "slow",
-       "-pix_fmt", "yuv420p", *colours, "-movflags", "+faststart", str(mp4))
+       "-pix_fmt", "yuv420p", *colours, str(silent_mp4))
+
+    mix = sound.make(ff, tmp, src)
+    sound.add(ff, silent_webm, mix, webm)
+    sound.add(ff, silent_mp4, mix, mp4)
+    if webm.stat().st_size >= APP_LIMIT:
+        sys.exit(f"{webm} is {webm.stat().st_size} bytes: it has to stay under {APP_LIMIT}")
     return webm, mp4
