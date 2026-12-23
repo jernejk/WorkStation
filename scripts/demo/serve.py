@@ -123,6 +123,8 @@ def _stand_ins(slow_ai: bool = False) -> None:
     import saw.ask
     import saw.azure_usage
     import saw.copilot_usage
+    import saw.chatgpt_auth
+    import saw.chatgpt_model
     import saw.crimes
     import saw.github_model
     import saw.llmconfig
@@ -134,6 +136,24 @@ def _stand_ins(slow_ai: bool = False) -> None:
     saw.github_model.models = lambda sub: [{"id": "gpt-5-mini", "name": "GPT-5 mini"},
                                           {"id": "gpt-6.1-sol", "name": "GPT-6.1 Sol"}]
     saw.github_model.complete = lambda *a, **kw: {"output_text": '{"ok":true}'}
+    demo_account = {"connected": False, "pending": False, "registered": False, "error": ""}
+    saw.chatgpt_auth.status = lambda: dict(demo_account)
+    saw.chatgpt_auth.start = lambda new=False: demo_account.update(connected=True, email=world.ME_EMAIL) or dict(demo_account)
+    def demo_disconnect():
+        from saw.db import SessionLocal
+
+        with SessionLocal() as s:
+            sub = saw.llmconfig.subscription(s)
+            if sub and sub.provider == "chatgpt":
+                saw.llmconfig.choose(s, saw.llmconfig.Subscription("chatgpt", "", ""))
+                s.commit()
+        demo_account.update(connected=False, email=None)
+        return dict(demo_account)
+
+    saw.chatgpt_auth.disconnect = demo_disconnect
+    saw.chatgpt_auth.candidate = lambda s, model: saw.llmconfig.Subscription("chatgpt", model, "demo")
+    saw.chatgpt_model.models = lambda sub: [{"id": "gpt-6.1-sol", "name": "GPT-6.1 Sol"}]
+    saw.chatgpt_model.complete = lambda *a, **kw: {"output_text": '{"ok":true}'}
     saw.llmconfig.test = lambda *a, **kw: {"ok": True, "message": "Demo model answered.", "seconds": 0.1}
     saw.analyse.complete_json = world.fake_complete_json
     if not slow_ai:

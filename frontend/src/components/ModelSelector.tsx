@@ -5,11 +5,11 @@ import CreateModel from "./CreateModel";
 import ManagedModelPanel from "./ManagedModel";
 
 const path = "/api/settings/model";
-export const names = { azure: "Azure AI Foundry", copilot: "GitHub Copilot" };
+export const names = { azure: "Azure AI Foundry", copilot: "GitHub Copilot", chatgpt: "ChatGPT" };
 type Choice = { id: string; name: string };
-type Props = { data: ModelConfig; onSaved: () => void; onSkip?: () => void };
+type Props = { data: ModelConfig; onSaved: () => void; onSkip?: () => void; onAccountChange?: () => void };
 
-export default function ModelSelector({ data, onSaved, onSkip }: Props) {
+export default function ModelSelector({ data, onSaved, onSkip, onAccountChange }: Props) {
   const [provider, setProvider] = useState(data.provider);
   const [saved, setSaved] = useState("");
   const [busy, setBusy] = useState(false);
@@ -39,7 +39,7 @@ export default function ModelSelector({ data, onSaved, onSkip }: Props) {
         {provider === "azure" ? (
           <AzureFields data={data} onSaved={onSaved} onSkip={onSkip} busy={busy} setBusy={setBusy} done={done} />
         ) : (
-          <SubscriptionFields key={provider} provider={provider} data={data} busy={busy} setBusy={setBusy} done={done} />
+          <SubscriptionFields onDisconnect={() => { setSaved(""); (onAccountChange ?? onSaved)(); }} key={provider} provider={provider} data={data} busy={busy} setBusy={setBusy} done={done} />
         )}
         {saved && <p role="status" className="text-teal-700 dark:text-teal-300">{saved}</p>}
         {onSkip && <button className="btn-secondary" onClick={onSkip}>{data.enabled ? "Keep the current model" : "Skip for now"}</button>}
@@ -50,13 +50,19 @@ export default function ModelSelector({ data, onSaved, onSkip }: Props) {
 
 type Actions = { busy: boolean; setBusy: (value: boolean) => void; done: (message: string) => void };
 
-function SubscriptionFields({ provider, data, busy, setBusy, done }: Actions & { provider: Exclude<ModelProvider, "azure">; data: ModelConfig }) {
+type Account = { connected: boolean; registered: boolean; pending: boolean; email?: string; error: string };
+
+function SubscriptionFields({ provider, data, busy, setBusy, done, onDisconnect }: Actions & { onDisconnect: () => void; provider: Exclude<ModelProvider, "azure">; data: ModelConfig }) {
   const current = data.provider === provider;
+  const chat = provider === "chatgpt";
+  const [account, setAccount] = useState<Account>();
+  const [disconnected, setDisconnected] = useState(false);
   const [token, setToken] = useState("");
   const [models, setModels] = useState<Choice[]>([]);
   const [model, setModel] = useState(current ? data.active_model : "");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const ready = !chat || (account?.connected && !account.pending);
 
   function clear() {
     setModels([]);
@@ -64,11 +70,39 @@ function SubscriptionFields({ provider, data, busy, setBusy, done }: Actions & {
     setError("");
   }
 
+  useEffect(() => {
+    if (!chat || (account && !account.pending)) return;
+    let mounted = true;
+    const timer = setTimeout(() => {
+      api.get<Account>(path + "/chatgpt")
+        .then((a) => { if (mounted) setAccount(a); })
+        .catch((e) => { if (mounted) setError(e.message); });
+    }, account ? 1500 : 0);
+    return () => { mounted = false; clearTimeout(timer); };
+  }, [chat, account]);
+
+  async function sign(action: "signin" | "new" | "cancel" | "signout") {
+    clear();
+    setBusy(true);
+    try {
+      const a = await api.post<Account>(path + "/chatgpt", { action });
+      setAccount(a);
+      if (action === "signout") {
+        setDisconnected(true);
+        onDisconnect();
+      }
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function act(list: boolean) {
     setBusy(true);
     setLoading(list);
     setError("");
-    const body = { provider, copilot_token: token.trim(), model };
+    const body = chat ? { provider, model } : { provider, copilot_token: token.trim(), model };
     try {
       if (list) {
         const choices = await api.post<Choice[]>(path + "/models", body);
@@ -78,6 +112,7 @@ function SubscriptionFields({ provider, data, busy, setBusy, done }: Actions & {
       } else {
         await api.put(path, body);
         setToken("");
+        setDisconnected(false);
         done(`Saved. WorkStation will use ${model} on ${names[provider]}.`);
       }
     } catch (e) {
@@ -94,6 +129,38 @@ function SubscriptionFields({ provider, data, busy, setBusy, done }: Actions & {
         After you save, WorkStation sends work content, including messages and attachments, to <strong>{names[provider]}</strong>.
         Automatic analysis can use many credits. Check your organisation allows this.
       </div>
+      {chat ? (
+        <div className="space-y-2">
+          {account?.pending ? (
+            <div role="status">
+              Finish signing in with your browser and allow WorkStation to use your ChatGPT plan.{" "}
+              <button className="underline" type="button" onClick={() => sign("cancel")}>Cancel</button>
+            </div>
+          ) : account?.connected ? (
+            <>
+              <p>Signed in{account.email ? ` as ${account.email}` : " with ChatGPT"}.{" "}
+                <a href="https://chatgpt.com/settings/usage" target="_blank" rel="noreferrer" className="underline">Manage usage</a>
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <button className="btn-secondary" type="button" onClick={() => sign("signin")}>Sign in again</button>
+                <button className="btn-secondary" type="button" onClick={() => sign("signout")}>Sign out</button>
+              </div>
+              {current && data.enabled && <p className="text-xs muted">Signing out stops AI requests until you test and save another model.</p>}
+            </>
+          ) : (
+            <>
+              <p>Allow WorkStation to use your ChatGPT plan in the browser. You need an eligible account.</p>
+              <p className="text-xs muted">{data.key_encrypted ? "Sign-in details are encrypted for your Windows account." : "Sign-in details are stored in the local database without encryption."}</p>
+              <div className="flex flex-wrap gap-2">
+                <button className="btn-primary" type="button" onClick={() => sign("signin")}>Continue with ChatGPT</button>
+                {account?.registered && <button className="btn-secondary" type="button" onClick={() => sign("new")}>Use another account</button>}
+              </div>
+              {disconnected && <p role="status">Signed out of ChatGPT.</p>}
+            </>
+          )}
+          {account?.error && <p role="alert" className="text-red-600 dark:text-red-400">{account.error}</p>}
+        </div>
+      ) : <>
       <p>
         <a className="text-brand-700 underline dark:text-brand-300" href="https://github.com/settings/personal-access-tokens/new?name=WorkStation+AI" target="_blank" rel="noreferrer">Create a fine-grained token</a>{" "}
         on the personal account with your Copilot seat. Under Account permissions, add <strong>Copilot Requests</strong>.
@@ -108,10 +175,12 @@ function SubscriptionFields({ provider, data, busy, setBusy, done }: Actions & {
           {data.key_encrypted ? "Encrypted for your Windows account." : "Stored in the local database without encryption."} GitHub’s runtime downloads on first use.
         </p>
       </div>
-      <button type="button" className="btn-secondary" disabled={busy || (!token.trim() && !current)} onClick={() => act(true)}>
+      </>}
+      {ready &&
+      <button type="button" className="btn-secondary" disabled={busy || (!chat && !token.trim() && !current)} onClick={() => act(true)}>
         {loading ? "Loading models…" : models.length ? "Refresh models" : "Load models"}
-      </button>
-      {(models.length > 0 || model) && <>
+      </button>}
+      {ready && (models.length > 0 || model) && <>
         <div>
           <label className="eyebrow mb-1 block" htmlFor="subscription-model">Model</label>
           <select id="subscription-model" className="input" value={model} onChange={(e) => { setModel(e.target.value); setError(""); }}>
@@ -198,8 +267,8 @@ function AzureFields({ data, onSaved, onSkip, busy, setBusy, done }: Props & Act
     data && <span className="ml-1 normal-case tracking-normal muted">({data.sources[k] === "saved" ? "changed here" : "from .env"})</span>;
   return (
     <>
-      {onSkip && !data.enabled && <CreateModel onDone={onSaved} />}
-      {onSkip && !data.enabled && <p className="font-semibold">Or use an existing Azure deployment</p>}
+      {onSkip && !data.enabled && data.provider === "azure" && <CreateModel onDone={onSaved} />}
+      {onSkip && !data.enabled && data.provider === "azure" && <p className="font-semibold">Or use an existing Azure deployment</p>}
       {!onSkip && data.provider === "azure" && <ManagedModelPanel onChanged={onSaved} />}
       <form
         className="mt-3 grid max-w-3xl gap-3 md:grid-cols-2"

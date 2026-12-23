@@ -12,7 +12,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Subscription:
     provider: str
     model: str
-    credential: str = field(repr=False)  # protected by saw.secret
+    credential: str = field(repr=False)  # protected token or a reference to a protected login
 
 
 class Settings(BaseSettings):

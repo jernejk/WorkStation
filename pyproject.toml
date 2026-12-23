@@ -14,6 +14,7 @@ dependencies = [
     "pyyaml>=6.0",
     "pypdf>=4.2",
     "msal>=1.28",
+    "PyJWT[crypto]>=2.10,<3",
     "microsoft-copilot-sdk==2.0.16",
     "tzlocal>=5.2",
     "tzdata>=2024.1",

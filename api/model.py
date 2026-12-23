@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from saw import github_model, llm_call, llmconfig, secret
+from saw import ask, chatgpt_auth, chatgpt_model, github_model, llm_call, llmconfig, secret
 from saw.config import Subscription, settings
 from saw.db import SessionLocal
 
@@ -24,7 +24,7 @@ def db():
 
 
 class ModelIn(BaseModel):
-    provider: Literal["azure", "copilot"] = "azure"
+    provider: Literal["azure", "copilot", "chatgpt"] = "azure"
     copilot_token: str | None = None
     base_url: str = ""
     model: str = ""
@@ -33,6 +33,8 @@ class ModelIn(BaseModel):
 
 
 def candidate(body: ModelIn, s: Session) -> Subscription:
+    if body.provider == "chatgpt":
+        return chatgpt_auth.candidate(s, body.model)
     if body.provider != "copilot":
         raise ValueError("Choose a subscription provider.")
     token = (body.copilot_token or "").strip()
@@ -50,7 +52,8 @@ def candidate(body: ModelIn, s: Session) -> Subscription:
 @router.post("/models")
 def available(body: ModelIn, s: Session = Depends(db)):
     try:
-        return github_model.models(candidate(body, s))
+        sub = candidate(body, s)
+        return chatgpt_model.models(sub) if sub.provider == "chatgpt" else github_model.models(sub)
     except ValueError as e:
         raise HTTPException(400, str(e)) from e
 
@@ -64,13 +67,40 @@ def check(sub: Subscription):
     started = time.monotonic()
     response = llm_call.subscribed(sub, body, timeout=60)
     try:
-        ok = json.loads(response.get("output_text") or "") == {"ok": True}
+        ok = json.loads(ask._text(response)) == {"ok": True}
     except ValueError:
         ok = False
     if not ok:
         raise ValueError("The model didn't return the expected JSON. Try another model.")
     seconds = round(time.monotonic() - started, 1)
     return {"ok": True, "message": f"{sub.model} answered in {seconds}s.", "seconds": seconds}
+
+
+@router.get("/chatgpt")
+def chatgpt_status():
+    try:
+        return chatgpt_auth.status()
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from e
+
+
+class AccountAction(BaseModel):
+    action: Literal["signin", "new", "cancel", "signout"]
+
+
+@router.post("/chatgpt")
+def chatgpt_account(body: AccountAction):
+    try:
+        if body.action == "signout":
+            return chatgpt_auth.disconnect()
+        if body.action == "cancel":
+            chatgpt_auth.cancel()
+            return chatgpt_auth.status()
+        return chatgpt_auth.start(new=body.action == "new")
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from e
+    except OSError:
+        raise HTTPException(400, "Couldn't open a local port for ChatGPT sign-in.") from None
 
 
 @router.get("")
