@@ -3,6 +3,7 @@
 import json
 import os
 from contextlib import asynccontextmanager
+from dataclasses import replace
 from types import SimpleNamespace
 
 import pytest
@@ -149,7 +150,8 @@ def test_claude_code_check_switch_worker_and_disconnect(client, monkeypatch):
     with SessionLocal() as s:
         llmconfig.refresh(s, every=0)
         assert settings.llm_enabled and settings.active_model == "haiku"
-        assert settings._subscription.credential == ""
+        # Copied to another PC, the choice alone isn't enough to start using the account signed in there.
+        assert not replace(settings._subscription, credential="").enabled
         assert model_keeper.refresh(s, force=True) == {}
         assert analyse._safe_complete("System", "Question") == ({"ok": True}, None)
     assert not client.delete(URL + "/claude-code").json()["enabled"]
@@ -183,6 +185,13 @@ def test_claude_code_ask_only_calls_lookups_and_sums_usage(client, monkeypatch):
     with SessionLocal() as s:
         totals = llm_usage.totals(llm_usage.save(s))["ask"]
         assert (totals["input"], totals["cached"], totals["output"]) == (30, 15, 12)
+    with monkeypatch.context() as m:  # disconnected during a lookup: Claude Code isn't asked again
+        m.setattr(claude_code, "_run", lambda *a: {"subtype": "success", "result": '{"tool":"get_calendar","arguments":{}}'})
+        m.setattr(ask, "run_tool", lambda *a: client.delete(URL + "/claude-code") and "[]")
+        with pytest.raises(RuntimeError, match="provider changed"):
+            ask.run_agent(None, "System", [], "Question")
+    monkeypatch.setattr(claude_code, "_run", lambda *a: {"subtype": "success", "result": '{"ok":true}'})
+    assert client.put(URL, json=CLAUDE).is_success
     with pytest.raises(ValueError, match="images"):
         ask.run_agent(None, "System", [], [{"type": "input_image", "image_url": "data:image/png;base64,AA=="}])
     for forbidden in ("remember", "Bash"):

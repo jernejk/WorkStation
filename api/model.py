@@ -34,7 +34,7 @@ class ModelIn(BaseModel):
 
 def candidate(body: ModelIn, s: Session) -> Subscription:
     if body.provider == "claude_code":
-        return Subscription(body.provider, claude_code.validate_model(body.model.strip()), "")
+        return Subscription(body.provider, claude_code.validate_model(body.model.strip()), claude_code.CHOSEN)
     if body.provider == "chatgpt":
         return chatgpt_auth.candidate(s, body.model)
     if body.provider != "copilot":

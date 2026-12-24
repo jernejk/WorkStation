@@ -16,6 +16,9 @@ from .config import Subscription
 _slots = threading.BoundedSemaphore(2)
 _signing = threading.Lock()
 _login: subprocess.Popen | None = None
+# Saved in place of a credential: chosen on this PC. Claude Code keeps the sign-in itself, so without this mark a
+# configuration copied from another PC could start using whichever account is signed in here.
+CHOSEN = "claude-code"
 LOGIN_SECONDS = 300  # how long the sign-in window stays open
 MISSING = "Claude Code isn't installed or couldn't be found. Install it, then choose Check again."
 SIGN_IN = "Claude Code isn't signed in. Sign in under Settings → AI model, then try again."

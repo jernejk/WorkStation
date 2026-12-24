@@ -12,11 +12,11 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Subscription:
     provider: str
     model: str
-    credential: str = field(repr=False)  # empty for Claude Code, which handles its own sign-in
+    credential: str = field(repr=False)  # protected token or a reference to a protected login
 
     @property
     def enabled(self) -> bool:
-        return bool(self.model and (self.provider == "claude_code" or self.credential))
+        return bool(self.model and self.credential)
 
 
 class Settings(BaseSettings):
