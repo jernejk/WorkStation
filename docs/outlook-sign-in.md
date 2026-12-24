@@ -125,6 +125,7 @@ In **Settings → Connection and accounts → Microsoft 365**:
 
 - **Switch to the Logic App** or **Switch to direct sign-in** at any time. What's been collected stays, and so does the
   other connection's setup. Switching to a way you haven't set up opens its setup, and nothing changes until you finish.
+  Use the same Microsoft 365 account for both: with a different one, WorkStation collects nothing and tells you.
 - **Disconnect** removes the saved Microsoft sign-in from your PC. If you have a Logic App set up, WorkStation uses it
   again; if not, it stops collecting until you connect again.
 
