@@ -313,7 +313,26 @@ def test_large_rows_and_incremental_edit(folder, monkeypatch):
     b.run()
     assert not b._config()["error"]
     assert len(set(archive.glob("*.blob")) - blocks) == 1
-    b.restore(folder, PHRASE, archive.name, b._indices(archive)[0])
+    key = b._unlock(archive, PHRASE)
+    b.restore(folder, PHRASE, archive.name, max(b._indices(archive), key=lambda n: b._index(archive, key, n)["at"]))
     with SessionLocal() as s:
         assert len(s.get(Item, "one").body) == b.LIMIT + 500
         assert s.get(Client, 30).name == "New name"
+
+
+def test_backing_up_again_today_keeps_the_earlier_copy_until_tomorrow(folder, monkeypatch):
+    # "Back up now first" before restoring must not remove the backup about to be restored.
+    archive, morning = _first(folder)
+    monkeypatch.setattr(b, "_now", lambda: NOW + timedelta(hours=2))
+    with SessionLocal.begin() as s:
+        s.get(Client, 30).name = "Changed by mistake"
+    b.run()
+    assert morning in b._indices(archive) and len(b._indices(archive)) == 2
+    b.restore(folder, PHRASE, archive.name, morning)
+    with SessionLocal() as s:
+        assert s.get(Client, 30).name == "Kestrel"
+    b._save({"path": folder, "id": archive.name, "start": NOW.isoformat(), "key": secret.protect(b._unlock(archive, PHRASE).hex())})
+    monkeypatch.setattr(b, "_now", lambda: NOW + timedelta(days=1))
+    b.run()
+    days = [b._index(archive, b._unlock(archive, PHRASE), n)["day"] for n in b._indices(archive)]
+    assert sorted(days) == sorted(set(days)) and len(days) == 2  # yesterday's thinned to its latest

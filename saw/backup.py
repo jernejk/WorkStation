@@ -232,7 +232,8 @@ def _prune(folder, key, now):
     for m, name in sorted(entries, key=lambda pair: pair[0]["at"], reverse=True):
         day = date.fromisoformat(m["day"])
         month = day.year * 12 + day.month
-        if (day not in days and len(days) < 30) or (month not in months and month > latest - 12):
+        # Today's are all kept: "Back up now" before a restore mustn't remove the one being restored.
+        if day >= now.date() or (day not in days and len(days) < 30) or (month not in months and month > latest - 12):
             days.add(day)
             months.add(month)
             keep.update(blob for t in m["tables"].values() for blob, size in t["blocks"])
