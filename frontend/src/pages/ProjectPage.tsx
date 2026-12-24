@@ -1,3 +1,4 @@
+import NotConnected from "../components/NotConnected";
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { usePrep } from "../components/MeetingPrep";
 import { Link, useParams, useSearchParams } from "react-router-dom";
@@ -253,6 +254,7 @@ export default function ProjectPage({ client = false }: { client?: boolean }) {
           {!client && data.id !== 0 && <PinButtons projectId={data.id} />}
         </div>
         {data.description && <p className="reading mt-1.5 text-sm text-slate-700 dark:text-slate-300">{data.description}</p>}
+        <NotConnected what="Teams chats, meeting recaps and SharePoint or OneDrive files" className="mt-1.5" />
         {data.topics && data.topics.length > 0 && (
           <p className="mt-1.5 flex flex-wrap items-center gap-1.5 text-sm">
             <span className="muted">Topics:</span>

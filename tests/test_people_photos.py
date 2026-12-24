@@ -23,7 +23,7 @@ class FakeClient:
 def test_photos_cached(monkeypatch):
     Base.metadata.drop_all(engine)
     Base.metadata.create_all(engine)
-    monkeypatch.setattr(main, "McpClient", FakeClient)
+    monkeypatch.setattr(main, "m365_client", FakeClient)
     monkeypatch.setattr(main.settings, "proxy_url", "http://proxy")
     c = TestClient(main.app)
     r = c.get("/api/people/photo?email=Anika@strantheavy.example")

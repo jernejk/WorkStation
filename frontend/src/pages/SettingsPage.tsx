@@ -3,6 +3,11 @@ import { createContext, useContext, useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { api } from "../api/client";
 import type { ClientConfig, DoneCheckLevel, ModelConfig, OrgConfig, ProjectConfig, RunInfo, ScheduleSettings, StatusInfo, TopicKind } from "../api/types";
+import BackupSettings from "../components/BackupSettings";
+import Microsoft365 from "../components/Microsoft365";
+import NotConnected from "../components/NotConnected";
+import { SignInStatus } from "../components/OutlookSignIn";
+import { connectionChanged, type Connection, useConnectionChanged, useDirectOutlook, useOutlookSignIn } from "../lib/outlook";
 import CollapsibleCard, { setAllSections } from "../components/CollapsibleCard";
 import HistoryBackfill from "../components/HistoryBackfill";
 import LoadProblem from "../components/LoadProblem";
@@ -25,7 +30,7 @@ const split = (s: string) =>
     .filter(Boolean);
 
 const TABS = [
-  { id: "station", title: "WorkStation", cards: ["collection", "appearance", "connection", "model", "done-check", "email-drafts", "teams-replies", "scheduling", "privacy"] },
+  { id: "station", title: "WorkStation", cards: ["collection", "appearance", "connection", "backup", "model", "done-check", "email-drafts", "teams-replies", "scheduling", "privacy"] },
   { id: "reads", title: "You and what WorkStation reads", cards: ["org", "hours", "personal", "engage"] },
   { id: "work", title: "Clients and topics", cards: ["clients", "topics"] },
   { id: "past", title: "History and runs", cards: ["history", "runs"] },
@@ -401,6 +406,7 @@ function EngageInterests() {
   const list = data?.interests ?? [];
   return (
     <CollapsibleCard id="engage" title="Viva Engage" summary={data ? `${list.length} interest${list.length === 1 ? "" : "s"}` : undefined}>
+      <NotConnected what="Viva Engage" className="mb-2" />
       <p className="text-sm leading-relaxed muted">
         Engage conversations are kept when I'm in them (I posted, replied or was mentioned), when they mention one of my clients,
         topics or themes, when they mention one of these interests, or when one of the people I work with most started them.
@@ -449,9 +455,7 @@ function EngageInterests() {
   );
 }
 
-type AppConfig = {
-  proxy_set: boolean;
-  proxy_host: string | null;
+type AppConfig = Connection & {
   github_token_set: boolean;
   github_token_hint: string | null;
   browser_profiles: string[];
@@ -499,6 +503,8 @@ function WorkingHours() {
 /** The proxy URL, GitHub token and Edge profiles: set by the first-run setup, changeable here. */
 function ConnectionSettings({ onSaved }: { onSaved: () => void }) {
   const { data, reload } = useApi<AppConfig>("/api/settings/app");
+  useConnectionChanged(reload);
+  useConnectionChanged(onSaved);
   const { data: edge } = useApi<{ profiles: { dir: string; name: string; user: string | null }[] }>("/api/setup/edge-profiles");
   const [proxy, setProxy] = useState("");
   const [picked, setPicked] = useState<string[] | null>(null);
@@ -526,7 +532,7 @@ function ConnectionSettings({ onSaved }: { onSaved: () => void }) {
     <CollapsibleCard
       id="connection"
       title="Connection and accounts"
-      summary={data && `${data.proxy_set ? `Proxy ${data.proxy_host ?? "set"}` : "Proxy not set"} · ${data.browser_profiles.length} Edge profile${data.browser_profiles.length === 1 ? "" : "s"}`}
+      summary={data && `${data.outlook.active ? "Direct sign-in" : data.proxy_set ? `Logic App ${data.proxy_host ?? "set"}` : "Microsoft 365 not set up"} · ${data.browser_profiles.length} Edge profile${data.browser_profiles.length === 1 ? "" : "s"}`}
       action={
         <a href="/setup?again=1" className="btn-secondary">
           Run setup again
@@ -534,16 +540,16 @@ function ConnectionSettings({ onSaved }: { onSaved: () => void }) {
       }
     >
       <div className="max-w-3xl space-y-5 text-sm">
+        {data && <Microsoft365 data={data} reload={reload} />}
         <div>
-          <div className="eyebrow mb-1">Logic App proxy</div>
+          <div className="eyebrow mb-1">Logic App address</div>
           {data && (
             <p>
-              {data.proxy_set ? <>✅ {data.proxy_host}</> : "❌ Not set: run setup"}
-              {from("proxy_url")}. {data.encrypted ? "Stored encrypted for your Windows account." : "Stored in WorkStation's database."}
+              {data.proxy_set ? <>✅ {data.proxy_host}{from("proxy_url")}. {data.encrypted ? "Stored encrypted for your Windows account." : "Stored in WorkStation's database."}</> : "Not set."}
             </p>
           )}
-          <form className="mt-2 flex gap-2" onSubmit={(e) => (e.preventDefault(), save({ proxy_url: proxy }, "Proxy URL saved."))}>
-            <input className="input" type="password" autoComplete="off" placeholder="Paste a new trigger URL (https://….logic.azure.com/…)" value={proxy} onChange={(e) => setProxy(e.target.value)} />
+          <form className="mt-2 flex gap-2" onSubmit={(e) => (e.preventDefault(), save({ proxy_url: proxy }, data?.outlook.active ? "Proxy URL saved. WorkStation still uses direct sign-in until you switch." : "Proxy URL saved."))}>
+            <input className="input" type="password" autoComplete="off" aria-label="New Logic App trigger URL" placeholder="Paste a new trigger URL (https://….logic.azure.com/…)" value={proxy} onChange={(e) => setProxy(e.target.value)} />
             <button className="btn-secondary" disabled={!proxy.trim()}>
               Save
             </button>
@@ -663,10 +669,16 @@ function DoneCheck() {
 
 /** Email drafts (#194): whether drafts WorkStation writes are saved in Outlook. Off by default. */
 function EmailDrafts() {
-  const { data, reload } = useApi<{ email_drafts: boolean }>("/api/settings/app");
+  const { data, reload } = useApi<{ email_drafts: boolean } & Connection>("/api/settings/app");
+  useConnectionChanged(reload);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const flow = useOutlookSignIn(reload);
+  const direct = !!data?.outlook.active;
   async function set(on: boolean) {
+    flow.clear();
+    // With direct sign-in, Microsoft has to allow the extra permission first.
+    if (on && direct) return flow.start({ enable: "email_drafts" });
     setBusy(true);
     setErr(null);
     try {
@@ -685,15 +697,24 @@ function EmailDrafts() {
         always copy it into Outlook yourself.
       </p>
       <label className="mt-3 flex items-start gap-2 text-sm">
-        <input type="checkbox" className="mt-1" checked={!!data?.email_drafts} disabled={busy || !data} onChange={(e) => set(e.target.checked)} />
+        <input type="checkbox" className="mt-1" checked={!!data?.email_drafts} disabled={busy || !data || flow.waiting} onChange={(e) => set(e.target.checked)} />
         <span>
           <span className="font-medium">Save drafts to my Outlook Drafts</span>
           <span className="block text-xs muted">
             Lets WorkStation put a draft in your Outlook Drafts folder, and only when you click Save. A reply goes into its conversation, ready to check and
             send from Outlook. WorkStation never sends an email.
           </span>
+          {direct && !data?.email_drafts && (
+            <span className="block text-xs muted">
+              Turning this on opens a Microsoft window to allow it. Microsoft's permission (Mail.ReadWrite) would let an app change mail; WorkStation only
+              creates drafts.
+            </span>
+          )}
         </span>
       </label>
+      <div className="mt-2 text-sm">
+        <SignInStatus flow={flow} onUseProxy={() => switchToLogicApp(data, setErr)} />
+      </div>
       {err && <p className="mt-2 text-sm text-red-600">{err}</p>}
     </CollapsibleCard>
   );
@@ -702,6 +723,8 @@ function EmailDrafts() {
 /** Teams replies: whether a reply WorkStation drafted can be posted in its chat, on your click. Off by default. */
 function TeamsReplies() {
   const { data, reload } = useApi<{ teams_post: boolean }>("/api/settings/app");
+  useConnectionChanged(reload);
+  const direct = useDirectOutlook();
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   async function set(on: boolean) {
@@ -717,13 +740,14 @@ function TeamsReplies() {
     }
   }
   return (
-    <CollapsibleCard id="teams-replies" title="Teams replies" summary={data ? (data.teams_post ? "Post from WorkStation" : "Copy only") : undefined}>
+    <CollapsibleCard id="teams-replies" title="Teams replies" summary={direct ? "Not connected with direct sign-in" : data ? (data.teams_post ? "Post from WorkStation" : "Copy only") : undefined}>
+      <NotConnected what="posting to Teams" className="mb-2" />
       <p className="text-sm leading-relaxed muted">
         ↩ Reply on a Teams chat (in Asked of me, Conversations or the chat itself) has your AI model write your next message for you to check and edit.
         You can always copy it into Teams yourself.
       </p>
       <label className="mt-3 flex items-start gap-2 text-sm">
-        <input type="checkbox" className="mt-1" checked={!!data?.teams_post} disabled={busy || !data} onChange={(e) => set(e.target.checked)} />
+        <input type="checkbox" className="mt-1" checked={!!data?.teams_post} disabled={direct || busy || !data} onChange={(e) => set(e.target.checked)} />
         <span>
           <span className="font-medium">Let me post replies from WorkStation</span>
           <span className="block text-xs muted">
@@ -749,6 +773,17 @@ type ScheduleField =
   | "block_minutes"
   | "block_horizon_days";
 
+/** "Use the Logic App instead" from a card's sign-in: switch if it's set up, otherwise go and set it up. */
+async function switchToLogicApp(data: Connection | null, failed: (message: string) => void) {
+  if (!data?.proxy_set) return window.location.assign("/setup?way=proxy");
+  try {
+    await api.post("/api/setup/outlook/proxy");
+    connectionChanged();
+  } catch (e) {
+    failed((e as Error).message);
+  }
+}
+
 /** One switch in the Scheduling card: a label, and a line on what it does. */
 function ScheduleSwitch({ on, disabled, label, hint, onChange }: { on: boolean; disabled: boolean; label: string; hint: React.ReactNode; onChange: (on: boolean) => void }) {
   return (
@@ -764,11 +799,19 @@ function ScheduleSwitch({ on, disabled, label, hint, onChange }: { on: boolean; 
 
 /** Scheduling (#11): suggested dates, time estimates, reminders, and booking blocks on my calendar (off by default). */
 function Scheduling() {
-  const { data, reload } = useApi<{ schedule: ScheduleSettings }>("/api/settings/app");
+  const { data, reload } = useApi<{ schedule: ScheduleSettings } & Connection>("/api/settings/app");
+  useConnectionChanged(reload);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const flow = useOutlookSignIn(reload);
+  const direct = !!data?.outlook.active;
   const sc = data?.schedule;
   async function set(field: ScheduleField, value: boolean | string | number) {
+    if (field === "calendar_blocks") {
+      flow.clear();
+      // With direct sign-in, Microsoft has to allow the extra permission first.
+      if (value && direct) return flow.start({ enable: "schedule_calendar_blocks" });
+    }
     setBusy(true);
     setErr(null);
     try {
@@ -780,7 +823,7 @@ function Scheduling() {
       setBusy(false);
     }
   }
-  const off = busy || !sc;
+  const off = busy || !sc || flow.waiting;
   const group = "space-y-2.5 border-t border-slate-100 pt-3 dark:border-slate-700/60";
   return (
     <CollapsibleCard id="scheduling" title="Scheduling" summary={sc ? (sc.calendar_blocks ? "Books blocks on your calendar" : "Reminders only") : undefined}>
@@ -836,6 +879,8 @@ function Scheduling() {
             label="Book blocks on my Outlook calendar"
             hint="Adds a Busy event to your Outlook calendar, only when you click Book on my calendar. No one is invited and nothing is sent. WorkStation never moves, changes or deletes your other events; you can delete a block from Scheduled on Today, or in Outlook. Every booking is listed in Done for you."
           />
+          {direct && !sc?.calendar_blocks && <p className="pl-6 text-xs muted">Turning this on opens a Microsoft window to allow it.</p>}
+          <SignInStatus flow={flow} onUseProxy={() => switchToLogicApp(data, setErr)} />
           <ScheduleSwitch
             on={!!sc?.other_availability}
             disabled={off}
@@ -1086,14 +1131,14 @@ export default function SettingsPage() {
       </div>
 
       <LoadProblem error={error} loadedAt={loadedAt} reload={reloadStatus} />
-      <Group id="station" title="WorkStation" description="Collecting, connections, the AI model, spotting finished items, email drafts, Teams replies, scheduling, privacy and how WorkStation looks." cards={["collection", "appearance", "connection", "model", "done-check", "email-drafts", "teams-replies", "scheduling", "privacy"]}>
+      <Group id="station" title="WorkStation" description="Collecting, connections, backup, the AI model, spotting finished items, email drafts, Teams replies, scheduling, privacy and how WorkStation looks." cards={["collection", "appearance", "connection", "backup", "model", "done-check", "email-drafts", "teams-replies", "scheduling", "privacy"]}>
         <CollapsibleCard
           id="collection"
           title="Collection"
           defaultOpen
           summary={
             status &&
-            `${status.proxy_configured ? "Connected" : "Proxy not configured"} as ${status.me?.email ?? "unknown"} · ${
+            `${status.direct_outlook || status.proxy_configured ? "Connected" : "Microsoft 365 not set up"} as ${status.me?.email ?? "unknown"} · ${
               status.active_run ? "running now" : status.last_run ? `last run ${ago(status.last_run.finished_at)}` : "no runs yet"
             }`
           }
@@ -1106,8 +1151,11 @@ export default function SettingsPage() {
           {status && (
             <div className="space-y-1 text-sm">
               <div>
-                Signed in to Microsoft 365 as <strong>{status.me?.email ?? "unknown (no run yet)"}</strong> via the Logic App proxy{" "}
-                {status.proxy_configured ? "✅" : "❌ not configured"}
+                Signed in to Microsoft 365 as <strong>{status.me?.email ?? "unknown (no run yet)"}</strong>
+                {status.direct_outlook ? " with direct sign-in ✅" : status.proxy_configured ? " via the Logic App proxy ✅" : ": ❌ not set up"}{" "}
+                <a href="#connection" className="text-brand-700 hover:underline dark:text-brand-300">
+                  Change
+                </a>
               </div>
               <div>
                 Analysis: {status.llm.enabled ? <>✅ {status.llm.model}</> : "heuristics only (no model configured)"}{" "}
@@ -1125,6 +1173,7 @@ export default function SettingsPage() {
         </CollapsibleCard>
         <Appearance />
         <ConnectionSettings onSaved={reloadStatus} />
+        <BackupSettings />
         <ModelSettings onSaved={reloadStatus} />
         <DoneCheck />
         <EmailDrafts />

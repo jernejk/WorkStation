@@ -20,9 +20,17 @@ Your laptop (the WorkStation app)                  Azure (pass-through only)
 └──────────────────────────────┘
 ```
 
-WorkStation runs on your own PC, as a Windows app. Microsoft 365 is reached through an Azure Logic App
-in your own subscription that relays to the Work IQ MCP connectors under your own sign-in, so no app registration,
-admin consent or IT involvement is needed. Analysis uses the provider selected in setup or Settings → AI model.
+WorkStation runs on your own PC, as a Windows app. Microsoft 365 is reached one of [two ways](outlook-sign-in.md),
+which you choose. The diagram shows the **Logic App**: an Azure Logic App in your own subscription that relays to the
+Work IQ MCP connectors under your own sign-in, so no app registration or admin consent is needed. Analysis uses the
+provider selected in setup or Settings → AI model.
+
+With **Sign in with Microsoft**, the collector calls Microsoft Graph from your PC with a delegated token
+(`saw/graph_auth.py`, `saw/graph.py`), through the same collectors. It reads Outlook mail, calendar and your profile
+only: the Teams, recap, file, task, OneNote, Viva Engage and directory features below need the Logic App. Email drafts
+and calendar blocks work either way, after an extra permission. Switching ways keeps what's been collected, without
+duplicating mail or events. The token is encrypted on your PC and only sent to `graph.microsoft.com` and Microsoft's
+sign-in service.
 
 ## What it collects and does
 
@@ -154,6 +162,16 @@ admin consent or IT involvement is needed. Analysis uses the provider selected i
   and the account’s own model list. A one-time loopback listener handles the browser callback. The API and collector
   share the protected login and serialise token refresh. Requests go to the public Responses API with streaming on
   and storage off. WorkStation accepts only completed responses, including Ask’s tool calls.
+- **Claude Code** runs the person's own, unmodified `claude` in print mode for each request: an empty temporary
+  folder, built-in tools off, safe mode and strict MCP settings (so hooks, plugins and MCP servers stay out), and no
+  session saved. The prompt goes in on standard input. For Ask, the model names one of WorkStation's read-only lookups
+  at a time in a JSON reply, and WorkStation runs it. Two requests run at once at most, and one that takes too long is
+  stopped with everything it started. WorkStation keeps no Claude sign-in; it only reads `claude auth status`.
+- **Claude API** uses Anthropic's Python SDK with only the saved key and Anthropic's own address: `ANTHROPIC_*`
+  variables and Anthropic sign-in files on the PC are ignored. Models come from the key's own list. Ask gives Claude
+  WorkStation's lookups as tools, sends images as they are, and returns Claude's replies unchanged between lookups. The
+  tools and instructions are cached between lookups. A busy service is waited for and tried again as for Azure
+  (`saw/claude_api.py`).
 - **Azure AI model costs:** work nobody is waiting for (reading conversations, the follow-up check, learning about you and
   topic suggestions, during a collection run) is sent on Azure's **Flex** tier, which costs half as much for the same
   model and answers a little later when Azure is busy. If Flex is busy, takes over 10 minutes, or isn't offered for the
@@ -168,7 +186,7 @@ admin consent or IT involvement is needed. Analysis uses the provider selected i
 ## Does it run all the time?
 
 No service is installed. WorkStation is an ordinary app in the tray: while it runs, it collects at your saved interval (15 minutes by default)
-(it calls your Logic App, which relays to Microsoft 365). Closing its window leaves it running; **Quit** in the
+(it calls your Logic App, which relays to Microsoft 365, or Microsoft Graph if you signed in directly). Closing its window leaves it running; **Quit** in the
 tray stops it. **Start when I sign in** (in the tray menu, or ticked in the installer) starts it quietly at
 sign-in. When it isn't running, nothing is collected and the Logic App does nothing; it has no schedule of its own.
 
@@ -185,6 +203,25 @@ failures with nothing working for an hour).
 If a page is open when WorkStation stops or restarts, the page says so, keeps what it had loaded, and catches up by itself
 once WorkStation is back. A change that gets no answer is never sent twice: the page says it may not have gone through,
 and shows the list again as it really is.
+
+## Backup and restore
+
+Off until turned on (`saw/backup.py`, `api/backup.py`). The worker makes one backup a day, catching up after the PC was
+off; a failed one is tried again after three hours. A backup and a collection don't run at the same time.
+
+- **Where:** `WorkStation backups\<random id>\` in the folder you choose. Turning backup on makes a new subfolder,
+  so PCs sharing a folder don't remove each other's backups.
+- **What:** every table, read in one consistent snapshot, except people's photos and organisation icons. From
+  WorkStation's own settings only a named list of portable ones is taken, and anything it had encrypted is dropped,
+  so sign-ins and keys stay behind.
+- **Files:** each backup is an index plus blocks of up to 4 MB named by a keyed hash. A block that's already there
+  isn't written again, and the index is written last, so an interrupted run leaves earlier backups whole. Everything is
+  encrypted with AES-256-GCM; the key file holds the data key, wrapped by your passphrase (scrypt).
+- **Kept:** all of today's, the latest from each of the last 30 days backed up, and one a month for a year. Only the
+  subfolder in use is tidied.
+- **Restore:** every block is read and checked first, then the data is replaced in one transaction, so a failure leaves
+  things as they were. The restored PC has backup off until you turn it on. A backup from an older version works; one
+  from a newer version is refused.
 
 ## Upgrade, uninstall, where things are
 
@@ -260,7 +297,7 @@ in Settings within a minute.
   Reporting off deletes pending counts and reports, sends nothing, and retains this ID locally; reporting back on reuses
   it without backfilling partly-off days. A new database gets a new ID; copying or restoring a database copies its ID.
   Summaries are retained by the receiver for 400 days; this change adds no permanent installation register.
-- The proxy URL grants mailbox access: the app keeps it encrypted. `.env` and
+- The proxy URL and the Microsoft sign-in token both grant mailbox access: the app keeps them encrypted. `.env` and
   `config/*.yaml` are gitignored. Never commit them.
 
 ## Known limits

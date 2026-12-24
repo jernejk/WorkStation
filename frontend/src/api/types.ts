@@ -454,6 +454,7 @@ export interface StatusInfo {
   version: string;
   me: { name: string; email: string; title: string; given: string } | null;
   proxy_configured: boolean;
+  direct_outlook: boolean;
   llm: { enabled: boolean; model: string | null };
   interval_minutes: number;
   last_run: RunInfo | null;
@@ -466,10 +467,13 @@ export interface StatusInfo {
   ai_check?: { reason: "signin"; note: string | null } | null;
   /** Only when collection has stopped working (GH#27): signed out of Microsoft 365, or failing another way. */
   collection?: CollectionHealth | null;
+  /** Daily backup is on and there's been no good one for a few days. */
+  backup_overdue?: boolean;
 }
 
 export interface CollectionHealth {
   kind: "signin" | "failing";
+  direct?: boolean; // the direct Outlook sign-in stopped working
   failed_runs: number;
   since: string | null;
   last_success: string | null;
@@ -855,7 +859,7 @@ export interface Plate {
 }
 
 /** Settings → AI model (GET/PUT /api/settings/model). The API key itself is never returned. */
-export type ModelProvider = "azure" | "copilot" | "chatgpt";
+export type ModelProvider = "azure" | "copilot" | "chatgpt" | "claude_code" | "claude_api";
 
 export interface ModelConfig {
   provider: ModelProvider;

@@ -283,7 +283,10 @@ export default function AboutPage() {
         <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-200">How data is handled</h3>
         <ul className="list-disc space-y-1 pl-5">
           <li>Everything is stored in a Postgres database on this machine. The portal only listens on localhost.</li>
-          <li>Microsoft 365 is read through Work IQ, with the signed-in account's own permissions. Nothing is stored in Azure.</li>
+          <li>
+            Microsoft 365 is read with the signed-in account's own permissions, the way you chose: Outlook straight from Microsoft with direct sign-in, or
+            Work IQ through your own Logic App. Nothing is stored in Azure.
+          </li>
           <li>WorkStation sends conversations, questions and attachments to the provider you choose in Settings → AI model.</li>
           <li>
             WorkStation changes nothing in Microsoft 365, apart from saving email drafts and posting Teams replies: both are off until you turn them on

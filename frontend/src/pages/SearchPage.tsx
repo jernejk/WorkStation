@@ -1,3 +1,4 @@
+import NotConnected from "../components/NotConnected";
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import type { SearchConversation, SearchResults } from "../api/types";
@@ -126,6 +127,7 @@ export default function SearchPage() {
           Find anything in my email, chats, Viva Engage, meeting recaps, meetings, files (including documents I've opened),
           OneNote pages and my Copilot sessions. Not sure what to search for? Use Ask instead.
         </p>
+          <NotConnected what="Teams chats, meeting recaps, Viva Engage, SharePoint and OneDrive files, and OneNote" />
       </div>
 
       <div className="card space-y-3 p-4">

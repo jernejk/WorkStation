@@ -6,13 +6,14 @@ import logging
 import re
 import time
 from pathlib import Path
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, StrictInt
 from sqlalchemy.orm import Session
 
-from saw import appconfig, model_keeper, setup_model
+from saw import appconfig, graph_auth, model_keeper, setup_model
 from saw import setup_azure as az
 from saw.config import settings
 from saw.db import SessionLocal
@@ -59,12 +60,43 @@ def edge_profiles(root: Path) -> list[dict]:
 @router.get("/api/setup")
 def setup_status(s: Session = Depends(db)):
     return {
-        "needed": not settings.proxy_url,
+        "needed": not settings.m365_connected,
         "model_enabled": settings.llm_enabled,
         "azure": az.public_state(),
         "target": get_state(s, TARGET),
         "app": appconfig.view(s),
     }
+
+
+class OutlookIn(BaseModel):
+    client_id: str = ""
+    tenant: str = ""
+    enable: Literal["email_drafts", "schedule_calendar_blocks"] | None = None
+
+
+@router.post("/api/setup/outlook/signin")
+def outlook_signin(body: OutlookIn):
+    return graph_auth.signin(body.client_id, body.tenant, body.enable)
+
+
+@router.post("/api/setup/outlook/cancel")
+def outlook_cancel():
+    graph_auth.cancel()
+    return {"ok": True}
+
+
+@router.post("/api/setup/outlook/{action}")
+def outlook_connection(action: Literal["direct", "proxy", "disconnect"], s: Session = Depends(db)):
+    try:
+        if action == "disconnect":
+            graph_auth.disconnect(s)
+        else:
+            graph_auth.select(s, action == "direct")
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from e
+    s.commit()
+    appconfig.load(s)
+    return appconfig.view(s)
 
 
 @router.post("/api/setup/azure/signin")
@@ -208,9 +240,11 @@ def setup_finish(s: Session = Depends(db)):
     """Saves the proxy's URL (encrypted) once its connections are signed in."""
     t = _target(s)
     url = _azure(az.callback_url, t["subscription"], t["resource_group"])
-    out = appconfig.save(s, proxy_url=url)
+    appconfig.save(s, proxy_url=url)
+    graph_auth.select(s, False)
     s.commit()
-    return out
+    appconfig.load(s)
+    return appconfig.view(s)
 
 
 @router.get("/api/setup/edge-profiles")

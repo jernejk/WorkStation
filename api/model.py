@@ -4,11 +4,11 @@ import json
 import time
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from saw import ask, chatgpt_auth, chatgpt_model, github_model, llm_call, llmconfig, secret
+from saw import ask, chatgpt_auth, chatgpt_model, claude_api, claude_code, github_model, llm_call, llmconfig, secret
 from saw.config import Subscription, settings
 from saw.db import SessionLocal
 
@@ -24,7 +24,7 @@ def db():
 
 
 class ModelIn(BaseModel):
-    provider: Literal["azure", "copilot", "chatgpt"] = "azure"
+    provider: Literal["azure", "copilot", "chatgpt", "claude_code", "claude_api"] = "azure"
     copilot_token: str | None = None
     base_url: str = ""
     model: str = ""
@@ -33,16 +33,23 @@ class ModelIn(BaseModel):
 
 
 def candidate(body: ModelIn, s: Session) -> Subscription:
+    if body.provider == "claude_code":
+        return Subscription(body.provider, claude_code.validate_model(body.model.strip()), claude_code.CHOSEN)
     if body.provider == "chatgpt":
         return chatgpt_auth.candidate(s, body.model)
-    if body.provider != "copilot":
+    if body.provider not in ("copilot", "claude_api"):
         raise ValueError("Choose a subscription provider.")
-    token = (body.copilot_token or "").strip()
+    token = ((body.copilot_token if body.provider == "copilot" else body.api_key) or "").strip()
+    # A header can't hold these, and the HTTP library's complaint would quote the key.
+    if body.provider == "claude_api" and not (token.isascii() and token.isprintable() and " " not in token):
+        raise ValueError("That doesn't look like an API key. Copy it again from the Claude Console.")
     current = llmconfig.subscription(s)
     if token:
         credential = secret.protect(token)
-    elif current and current.provider == body.provider:
+    elif current and current.provider == body.provider and current.credential:
         credential = current.credential
+    elif body.provider == "claude_api":
+        raise ValueError("Enter an Anthropic API key.")
     else:
         raise ValueError("Enter a GitHub token with Copilot Requests permission.")
     _, model, _ = llmconfig.validate("", body.model, "")
@@ -52,8 +59,11 @@ def candidate(body: ModelIn, s: Session) -> Subscription:
 @router.post("/models")
 def available(body: ModelIn, s: Session = Depends(db)):
     try:
+        if body.provider == "claude_code":
+            raise ValueError("Choose a Claude Code model and test it to check availability.")
         sub = candidate(body, s)
-        return chatgpt_model.models(sub) if sub.provider == "chatgpt" else github_model.models(sub)
+        source = {"chatgpt": chatgpt_model, "copilot": github_model, "claude_api": claude_api}[sub.provider]
+        return source.models(sub)
     except ValueError as e:
         raise HTTPException(400, str(e)) from e
 
@@ -64,6 +74,8 @@ def check(sub: Subscription):
     body = {"input": [{"role": "system", "content": "Reply with JSON only."},
                       {"role": "user", "content": 'Reply with {"ok":true}.'}],
             "text": {"format": {"type": "json_object"}}}
+    if sub.provider in ("claude_code", "claude_api") and settings.llm_reasoning_effort:
+        body["reasoning"] = {"effort": settings.llm_reasoning_effort}
     started = time.monotonic()
     response = llm_call.subscribed(sub, body, timeout=60)
     try:
@@ -74,6 +86,51 @@ def check(sub: Subscription):
         raise ValueError("The model didn't return the expected JSON. Try another model.")
     seconds = round(time.monotonic() - started, 1)
     return {"ok": True, "message": f"{sub.model} answered in {seconds}s.", "seconds": seconds}
+
+
+@router.get("/claude-code")
+def claude_status():
+    try:
+        return claude_code.status()
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from e
+
+
+@router.post("/claude-code/signin")
+def claude_sign_in(request: Request):
+    # Another website can't send this content type without permission, so it can't open a sign-in window.
+    if request.headers.get("content-type") != "application/json":
+        raise HTTPException(415, "Sign in from WorkStation.")
+    try:
+        claude_code.sign_in()
+        return claude_code.status()
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from e
+
+
+@router.delete("/claude-code/signin")
+def claude_cancel_sign_in():
+    claude_code.cancel_sign_in()
+    return claude_status()
+
+
+def _stop_using(s: Session, provider: str):
+    sub = llmconfig.subscription(s)
+    if sub and sub.provider == provider:
+        # Keep Azure settings dormant. Only Test and save should send work to a provider again.
+        llmconfig.choose(s, Subscription(sub.provider, "", ""))
+        s.commit()
+    return llmconfig.view(s)
+
+
+@router.delete("/claude-code")
+def disconnect_claude(s: Session = Depends(db)):
+    return _stop_using(s, "claude_code")
+
+
+@router.delete("/claude-api")
+def remove_claude_key(s: Session = Depends(db)):
+    return _stop_using(s, "claude_api")
 
 
 @router.get("/chatgpt")

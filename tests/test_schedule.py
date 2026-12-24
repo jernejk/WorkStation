@@ -428,7 +428,7 @@ def test_the_api_books_and_undoes(s, monkeypatch):
     monkeypatch.setattr(settings, "schedule_calendar_blocks", True)
     monkeypatch.setattr(settings, "proxy_url", "https://example.logic.azure.com/x")
     cal = FakeCalendar()
-    monkeypatch.setattr("api.schedule.McpClient", lambda url, timeout=60: cal)
+    monkeypatch.setattr("api.schedule.m365_client", lambda timeout=60: cal)
     monkeypatch.setattr("api.schedule._now", lambda: NOW)
     c = TestClient(app)
     out = c.post("/api/schedule/block", json={"thread": "mail:plan", "start": bne(10, 8).isoformat(),

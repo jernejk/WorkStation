@@ -384,7 +384,8 @@ def setup_wizard(page: Page, server: Server) -> None:
         x.settle(900)
 
     x.go("/setup")
-    at("Sign in to Azure", "Step 1 of")
+    page.get_by_role("button", name="Continue", exact=True).click()  # Start: set up, not restore
+    at("Sign in to Azure", "Step 2 of")
     x.snap(SETUP, "1-sign-in", full_page=True)
 
     w.setup["azure"].update(signin="done", account={"username": ME, "name": "Alex Morgan"})
@@ -420,6 +421,7 @@ def setup_wizard(page: Page, server: Server) -> None:
     x.snap(SETUP, "8-make-it-yours", full_page=True)
 
     page.get_by_role("button", name="Save and continue").click()
+    page.get_by_role("button", name="Not now").click()  # Backup
     at("All set", "How far back should it go?")
     x.snap(SETUP, "9-done", full_page=True)
 

@@ -1,3 +1,4 @@
+import { useDirectOutlook } from "../lib/outlook";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../api/client";
@@ -195,6 +196,7 @@ export function OrganisationCheck() {
  */
 export function ManagerPicker() {
   const { data, error, reload } = useApi<ManagerView>("/api/settings/manager");
+  const direct = useDirectOutlook();
   const [q, setQ] = useState("");
   const [hits, setHits] = useState<ManagerPerson[]>([]);
   const [busy, setBusy] = useState(false);
@@ -245,7 +247,10 @@ export function ManagerPicker() {
             <span className="muted"> · {data.source === "settings" ? "you chose them" : "from your directory profile"}</span>
           </>
         ) : (
-          <span className="muted">Your directory profile doesn't name a manager. Choose one if you'd like WorkStation to know.</span>
+          <span className="muted">
+            {direct ? "Not connected with direct sign-in: your directory manager." : "Your directory profile doesn't name a manager."} Choose one if you'd like
+            WorkStation to know.
+          </span>
         )}
       </p>
       {data.source === "settings" && (
@@ -286,7 +291,7 @@ export function ManagerPicker() {
                   className="block w-full px-3 py-2 text-left text-sm hover:bg-slate-100 dark:hover:bg-slate-700"
                   onClick={() => pick({ name: q.trim(), email: q.trim().toLowerCase(), title: null })}
                 >
-                  Use <strong>{q.trim()}</strong> <span className="muted">(looked up in your directory)</span>
+                  Use <strong>{q.trim()}</strong> {!direct && <span className="muted">(looked up in your directory)</span>}
                 </button>
               </li>
             )}

@@ -15,6 +15,7 @@ import ThreadRow from "../components/ThreadRow";
 import { TopicOptions, useTopics } from "../lib/topics";
 import { useApi } from "../lib/useApi";
 import { LOCALE, weekStart } from "../lib/locale";
+import NotConnected from "../components/NotConnected";
 
 const DAY = 86400000;
 /** Most conversations the list asks for; 90 days is usually well under this. */
@@ -123,6 +124,7 @@ export default function ConversationsPage() {
             Email, Teams, Viva Engage and meeting recaps{data ? ` · ${data.length} shown` : ""}
             {data && data.length >= LIMIT ? ` (the latest ${LIMIT}; use Search for older ones)` : ""}
           </p>
+          <NotConnected what="Teams chats and channels, meeting recaps and Viva Engage" />
         </div>
         <div className="flex items-center gap-2">
           <span className="inline-flex overflow-hidden rounded-lg border border-slate-200 text-xs dark:border-slate-600" role="group" aria-label="Layout">

@@ -36,7 +36,13 @@ SLOW = (httpx.ReadTimeout, httpx.WriteTimeout, httpx.PoolTimeout)
 
 
 def subscribed(sub: Subscription, body: dict, timeout: float = TIMEOUT, lookup=None) -> dict:
-    from . import chatgpt_model, github_model
+    from . import chatgpt_model, claude_api, claude_code, github_model
+
+    if sub.provider == "claude_api":
+        return claude_api.complete(sub, body, timeout, lookup)
+
+    if sub.provider == "claude_code":
+        return claude_code.complete(sub, body, timeout, lookup)
 
     if sub.provider == "chatgpt":
         return chatgpt_model.complete(sub, body, timeout)
@@ -53,7 +59,6 @@ def post(body: dict, timeout: float = TIMEOUT, retry: frozenset[int] = BUSY) -> 
     if sub:
         return subscribed(sub, body, timeout)
     job = llm_usage.current()
-    patience = job.patience if job.patience is not None else BACKGROUND if job.background else WAITING
     url = settings.llm_base_url.rstrip("/") + "/responses"
     headers = {"api-key": settings.llm_api_key, "Content-Type": "application/json"}
     started, tries = time.monotonic(), 0
@@ -76,18 +81,29 @@ def post(body: dict, timeout: float = TIMEOUT, retry: frozenset[int] = BUSY) -> 
                 again = r.status_code in retry
                 detail = f"HTTP {r.status_code}: {_message(r) or ' '.join(r.text[:200].split())}"
                 failed = httpx.HTTPStatusError(_reason(r, asked), request=r.request, response=r)
-            wait = asked or WAITS[min(tries, len(WAITS) - 1)]
-            again = again and tries < len(WAITS) and time.monotonic() - started + wait <= patience
-            log.info("AI model: no answer for %s%s (%s)%s", job.name, " on Flex" if "service_tier" in body else "", detail,
-                     f"; trying again in {_length(wait)}" if again else "")
-            if not again:
+            flex = " on Flex" if "service_tier" in body else ""
+            if not try_again(job, tries, started, asked, again, what, detail, flex):
                 raise failed
             tries += 1
-            if job.on_wait:
-                job.on_wait(f"{what}. Trying again in {_length(wait)}…")
-            time.sleep(wait)
-            if job.on_wait:
-                job.on_wait(None)
+
+
+def try_again(job: llm_usage.Task, tries: int, started: float, asked: float | None, busy: bool,
+              what: str, detail: str, note: str = "") -> bool:
+    """Waits before another try and says so. False when this failure isn't worth another, or there's no time or tries
+    left. ``asked``: the seconds the provider asked WorkStation to wait."""
+    patience = job.patience if job.patience is not None else BACKGROUND if job.background else WAITING
+    wait = asked or WAITS[min(tries, len(WAITS) - 1)]
+    again = busy and tries < len(WAITS) and time.monotonic() - started + wait <= patience
+    log.info("AI model: no answer for %s%s (%s)%s", job.name, note, detail,
+             f"; trying again in {_length(wait)}" if again else "")
+    if not again:
+        return False
+    if job.on_wait:
+        job.on_wait(f"{what}. Trying again in {_length(wait)}…")
+    time.sleep(wait)
+    if job.on_wait:
+        job.on_wait(None)
+    return True
 
 
 def _asked(r: httpx.Response) -> float | None:

@@ -2,6 +2,43 @@
 
 Key changes in each version, newest first. Shown on WorkStation's **About** page and shared as a PDF beside the installer.
 
+## Next version
+
+### Choosing your AI
+
+- **Use Claude through Claude Code**: run WorkStation's AI on your own Claude plan; no images in Ask.
+
+  Choose Claude Code in setup or Settings → AI model. WorkStation runs the Claude Code you installed, and signing in
+  happens with Anthropic. Use counts towards your plan's limits, or is billed to your API key if Claude Code uses one.
+  Ask can't save memories with it.
+
+- **Use Claude with an API key**: run WorkStation's AI on your own Anthropic API key, with images in Ask.
+
+  Choose Claude API key in setup or Settings → AI model, paste the key, load its models, then test and save. Anthropic
+  bills what you use, separately from any Claude plan. **Remove the key** forgets it.
+
+### Connecting Microsoft 365
+
+- **Sign in with Microsoft**: read Outlook mail and calendar without an Azure subscription, or keep using the Logic App.
+
+  Your organisation may ask an administrator to approve it. You need an application ID from an app registration.
+
+- **Switch either way**: change how WorkStation connects in Settings → Connection and accounts, keeping what's been collected.
+
+- **See what isn't connected**: with direct sign-in, pages that would look empty say Teams, files or tasks aren't included.
+
+### Backup and restore
+
+- **Daily encrypted backup**: save your work in a folder OneDrive or Google Drive syncs, or any folder you choose.
+
+  Turn it on in setup or **Settings → Backup**. Only your recovery passphrase opens it, so keep that somewhere safe.
+  Sign-ins and keys aren't included. It keeps 30 daily backups and up to a year of monthly ones.
+
+- **Restore from a backup**: move to a new PC, or start again after a problem, without fetching everything again.
+
+  Setup now starts by asking whether to restore, then lists what to reconnect. Restoring replaces what's on the PC,
+  and asks you first.
+
 ## 0.9.6 – 23 December 2026
 
 ### Everyday use

@@ -30,9 +30,13 @@ export default function CollectionWarning({ h, onChecked }: { h: CollectionHealt
       <div className="mx-auto flex w-full max-w-[1600px] flex-wrap items-start gap-x-6 gap-y-2">
         <div className="min-w-0 flex-1">
           <div className="font-semibold">
-            {h.kind === "signin" ? "Microsoft 365 needs signing in again" : "WorkStation isn't collecting"}
+            {h.direct ? "Outlook needs you to sign in again" : h.kind === "signin" ? "Microsoft 365 needs signing in again" : "WorkStation isn't collecting"}
           </div>
-          {h.kind === "signin" ? (
+          {h.direct ? (
+            <p className="mt-0.5">
+              Nothing new has been collected {since}. That usually follows a password change, or your organisation asking you to sign in again.
+            </p>
+          ) : h.kind === "signin" ? (
             <>
               <p className="mt-0.5">
                 Nothing new has been collected {since}: your Logic App's connections to Microsoft 365 have lost their sign-in.
@@ -59,7 +63,12 @@ export default function CollectionWarning({ h, onChecked }: { h: CollectionHealt
           {note && <p className="mt-1 text-xs">{note}</p>}
         </div>
         <div className="flex shrink-0 items-center gap-3">
-          <button className="btn-primary px-3 py-1.5" onClick={check} disabled={busy}>
+          {h.direct && (
+            <NavLink to="/settings#connection" className="btn-primary px-3 py-1.5">
+              Sign in again
+            </NavLink>
+          )}
+          <button className={`${h.direct ? "btn-secondary" : "btn-primary"} px-3 py-1.5`} onClick={check} disabled={busy}>
             {busy ? "Starting…" : "Check again"}
           </button>
           <NavLink to="/settings?tab=past#runs" className="underline">

@@ -27,7 +27,7 @@ from .db import SessionLocal
 from .filetags import collect_file_tags
 from .followup_check import run as run_followup_check
 from .followup_rules import run as run_followup_rules
-from .mcp import McpClient
+from .mcp import m365_client
 from .models import KINDS, Client, File, Item, Project, Run, Thread, TopicItem
 from .state import get_state, set_state
 from .rules import load_exclusions_for, load_seed_clients, load_seed_projects
@@ -131,11 +131,15 @@ def run_once(run_id: int) -> None:
     stats: dict = {}
     t0 = time.monotonic()
     try:
-        client = McpClient(settings.proxy_url)
+        client = m365_client()
         me = load_identity(s, client)
         s.commit()
         ctx = Ctx(s=s, client=client, me=me, excl=load_exclusions_for(s))
         for name, fn in STEPS:
+            if getattr(client, "direct", False) and name not in (
+                "mail", "calendar", "scheduled blocks", "shared files", "browser history"
+            ):
+                continue
             t = time.monotonic()
             try:
                 fn(ctx)
@@ -189,7 +193,7 @@ def run_once(run_id: int) -> None:
 
         stats.update(ctx.stats)
         stats["threads_touched"] = len(ctx.touched)
-        stats["proxy_calls"] = client.calls
+        stats["graph_calls" if getattr(client, "direct", False) else "proxy_calls"] = client.calls
         run.status = "partial" if errors else "ok"
     except Exception as e:
         s.rollback()

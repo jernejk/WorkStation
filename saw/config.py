@@ -14,6 +14,10 @@ class Subscription:
     model: str
     credential: str = field(repr=False)  # protected token or a reference to a protected login
 
+    @property
+    def enabled(self) -> bool:
+        return bool(self.model and self.credential)
+
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="SAW_", env_file=".env", extra="ignore")
@@ -23,6 +27,16 @@ class Settings(BaseSettings):
     # Callback URL of the Logic App proxy in front of the Work IQ MCP connectors.
     # It carries a SAS signature, so it lives in .env only.
     proxy_url: str = ""
+    graph_client_id: str = ""
+    _graph_id: str = PrivateAttr(default="")
+
+    @property
+    def direct_outlook(self) -> bool:
+        return bool(self._graph_id)
+
+    @property
+    def m365_connected(self) -> bool:
+        return self.direct_outlook or bool(self.proxy_url)
 
     collect_interval_minutes: int = 15
     backfill_days: int = 14
@@ -171,7 +185,7 @@ class Settings(BaseSettings):
     @property
     def llm_enabled(self) -> bool:
         if self._subscription:
-            return bool(self._subscription.model and self._subscription.credential)
+            return self._subscription.enabled
         return bool(self.llm_base_url and self.llm_api_key and self.llm_model)
 
     @field_validator("timezone")

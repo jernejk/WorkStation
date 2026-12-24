@@ -4,9 +4,12 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy.orm import Session
 
 from ..config import settings
-from ..mcp import McpClient
+from ..mcp import McpClient, McpError
 from ..rules import Exclusions
 from ..state import get_state, set_state
+
+OTHER_ACCOUNT = ("This is a different Microsoft 365 account from the one whose work is already in WorkStation, so nothing "
+                 "was collected. Connect the original account in Settings → Connection and accounts.")
 
 
 @dataclass
@@ -61,5 +64,8 @@ def load_identity(s: Session, client: McpClient) -> Me:
         given=p.get("givenName", ""),
         title=p.get("jobTitle", "") or "",
     )
+    # Without "fetched" the connection is new (a restore, or a change in how to connect): never mix two people's work.
+    if cached and cached.get("id") and not cached.get("fetched") and me.id.lower() != cached["id"].lower():
+        raise McpError(OTHER_ACCOUNT)
     set_state(s, "me", {**me.__dict__, "fetched": datetime.now(timezone.utc).isoformat()})
     return me

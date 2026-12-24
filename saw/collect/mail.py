@@ -55,6 +55,9 @@ def _server_filter(ctx: Ctx) -> str:
 
 
 def _page(ctx: Ctx, args: dict) -> dict:
+    if getattr(ctx.client, "direct", False):
+        # Graph has no connector size cap. Keep its opaque continuation URL byte for byte.
+        return ctx.client.call("mail", "SearchMessagesQueryParameters", args)
     for top in (PAGE, 5, 2, 1):
         try:
             return ctx.client.call("mail", "SearchMessagesQueryParameters", _rewrite(args, SELECT, top))

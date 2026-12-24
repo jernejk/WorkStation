@@ -7,6 +7,10 @@ where everything is.
 WorkStation gathers what's happened across your Microsoft 365 work every 15 minutes by default, sorts it by client and topic, and
 works out what needs you, what you're waiting on and what you promised. Everything it collects stays on your PC.
 
+> **Signed in with Microsoft?** WorkStation reads your Outlook mail and calendar. Teams, meeting recaps, files, tasks,
+> OneNote, Viva Engage and people's directory details aren't connected, so what this page says about them applies to the
+> [Logic App](outlook-sign-in.md#1-what-each-way-gives-you).
+
 > **Help is built in.** The first time you open each page, it explains itself, and after an update a page that's
 > changed says what's new. The **?** next to every page's title brings it back, and **Manage → Help** has all of it in
 > one place.
@@ -19,7 +23,8 @@ works out what needs you, what you're waiting on and what you promised. Everythi
 4. [Teach WorkStation about your work](#4-teach-workstation-about-your-work)
 5. [Asking questions](#5-asking-questions)
 6. [Make it yours](#6-make-it-yours)
-7. [Good to know](#7-good-to-know)
+7. [Back up your work](#7-back-up-your-work)
+8. [Good to know](#8-good-to-know)
 
 ## 1. Your first day
 
@@ -75,7 +80,7 @@ The menu on the left is in four groups:
 | **Name crimes** | Who writes Microsoft product names wrong, and how, from text WorkStation already has. |
 | **Token burn** | How fast your Copilot Cowork and GitHub Copilot allowances are going, and what Azure is costing this month. |
 | **Done for you** | Everything done to the items in Asked of me, newest first, so you can see it, undo it or say why. |
-| **Settings** | Collection, connections, the AI model, appearance, your organisation, your week and language, personal contacts, Viva Engage, clients and topics, and history. |
+| **Settings** | Collection, connections, backup, the AI model, appearance, your organisation, your week and language, personal contacts, Viva Engage, clients and topics, and history. |
 | **Help** | All the page help in one place. |
 | **About** | Your version and whether there's a newer one, how your data is handled, the changelog and what's coming. |
 
@@ -178,7 +183,7 @@ conversations are deleted and never collected again. You can manage the list in 
 
 ## 5. Asking questions
 
-Ask questions in plain English across everything WorkStation has, plus Microsoft 365 Copilot search. For example:
+Ask questions in plain English across everything WorkStation has, plus Microsoft 365 Copilot search (with the Logic App). For example:
 
 - *What did we agree with the client about the pilot?*
 - *What's outstanding for me on the bid, and who's waiting on it?*
@@ -222,13 +227,25 @@ On any list of conversations (Today, Conversations, a topic), click a row once a
 | **/** or **Ctrl+K** | Search, from anywhere |
 | **Esc** | Close a drawer or pop-up |
 
-## 7. Good to know
+## 7. Back up your work
+
+If you didn't turn it on in setup, go to **Settings → WorkStation → Backup**. Choose a folder that OneDrive or Google
+Drive for desktop syncs (or any other folder), set a recovery passphrase and choose **Turn on daily backup**. The card
+shows the last good backup, and has **Back up now**, **Change passphrase**, **Turn off** and **Restore…**. WorkStation
+saves to the folder; check your sync app to see that the files have uploaded.
+
+To move to a new PC, install WorkStation there and choose **Restore from a backup** on setup's first page. Keep your
+passphrase somewhere other than the old PC.
+
+## 8. Good to know
 
 ### Your data
 
 - Everything is stored in a database on your PC. WorkStation's window only listens on your own machine.
-- Microsoft 365 is read through your own Logic App, with your own permissions; nothing is stored in Azure.
-- WorkStation sends conversation text to the provider you choose in **Settings → AI model** for analysis.
+- Microsoft 365 is read with your own permissions, through your own Logic App (nothing is stored in Azure) or straight
+  from Microsoft if you signed in directly.
+- WorkStation sends conversation text to the provider you choose in **Settings → AI model** (Azure AI Foundry, GitHub
+  Copilot, ChatGPT, Claude Code or a Claude API key) for analysis.
 - Security-classified mail, personal mail and automated mail bodies are left out before anything is stored, and
   obvious secrets are redacted.
 - Once a day WorkStation sends usage counts and a random installation ID, never names or content. The ID links reports

@@ -45,7 +45,7 @@ def effective(s: Session) -> tuple[dict, dict]:
             continue
         if f == "api_key":
             try:
-                values[f], sources[f] = secret.unprotect(saved[f]), "saved"
+                values[f], sources[f] = secret.unprotect(saved[f]) if saved[f] else "", "saved"
             except ValueError as e:
                 log.warning("the saved model API key can't be used (%s); using .env's", e)
         else:
@@ -90,7 +90,7 @@ def view(s: Session) -> dict:
         "api_key_set": bool(key),
         "api_key_hint": f"…{key[-4:]}" if len(key) >= 12 else None,
         "sources": sources,
-        "enabled": bool(sub.model and sub.credential) if sub else bool(values["base_url"] and key and values["model"]),
+        "enabled": sub.enabled if sub else bool(values["base_url"] and key and values["model"]),
         "key_encrypted": secret.encrypted(),
         "efforts": list(EFFORTS),
     }

@@ -1,3 +1,4 @@
+import NotConnected from "../components/NotConnected";
 import { useEffect, useState } from "react";
 import { api } from "../api/client";
 import type { ClientConfig, FileEntry, FileKind, FileOrigin, FilesResult, FileTagReason, ProjectConfig } from "../api/types";
@@ -401,6 +402,7 @@ export default function FilesPage() {
           Every document in one place, newest activity first: ones I've opened, filed in my client folders, shared in my email and
           Teams, or found for a topic, plus my OneNote pages.
         </p>
+          <NotConnected what="SharePoint and OneDrive files and OneNote pages; only the names of email attachments are listed" />
       </div>
 
       <div className="card space-y-3 p-4">

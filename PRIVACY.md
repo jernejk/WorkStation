@@ -6,9 +6,11 @@ goes, and the one thing it sends to its author. It applies to WorkStation as rel
 
 ## In short
 
-- Everything WorkStation collects is stored **on your PC**, in a database only your PC can reach.
-- It reads your Microsoft 365 work **as you**, through a Logic App in **your own** Azure subscription, and analyses it
-  with the AI provider you choose. Check your organisation allows that provider to process work content.
+- Everything WorkStation collects is stored **on your PC**, in a database only your PC can reach. If you turn on
+  daily backup, an **encrypted** copy is also saved in a folder you choose.
+- It reads your Microsoft 365 work **as you**, the way you choose: through a Logic App in **your own** Azure
+  subscription, or by signing in with Microsoft. It analyses it with the AI provider you choose. Check your
+  organisation allows that provider to process work content.
 - It can't change anything in Microsoft 365, apart from three things you turn on yourself and use by clicking: saving
   an email draft, posting a Teams reply you've read, and booking a block of time on your own calendar with no one
   invited (and taking it off again).
@@ -17,14 +19,15 @@ goes, and the one thing it sends to its author. It applies to WorkStation as rel
 
 ## What WorkStation reads, and where it's kept
 
-WorkStation collects your mail, Teams chats, calendar, Copilot meeting recaps, files, Planner and To Do tasks,
-OneNote pages, Viva Engage threads and directory details for the people you work with. Your work Edge profile's
-history, your Copilot sessions and your Cowork and GitHub Copilot credits are optional, and only read if you set them
+With the Logic App, WorkStation collects your mail, Teams chats, calendar, Copilot meeting recaps, files, Planner and
+To Do tasks, OneNote pages, Viva Engage threads and directory details for the people you work with. With direct
+sign-in, it collects only your Outlook mail (including the names of attachments), calendar and profile. Either way, your
+work Edge profile's history, your Copilot sessions and your Cowork and GitHub Copilot credits are optional, and only read if you set them
 up.
 
 All of it is stored in a Postgres database in `%LOCALAPPDATA%\WorkStation\app` on your PC. The database and
-WorkStation's window only listen on `127.0.0.1`, so nothing else on your network can reach them. Keys and
-connection details are encrypted for your Windows account (DPAPI).
+WorkStation's window only listen on `127.0.0.1`, so nothing else on your network can reach them. Keys,
+connection details and the Microsoft sign-in token are encrypted for your Windows account (DPAPI).
 
 Before anything is stored, WorkStation leaves out:
 
@@ -36,10 +39,41 @@ Before anything is stored, WorkStation leaves out:
 It also redacts obvious secrets. Personal calendar entries are kept only as "Private appointment". Uninstalling leaves
 the data folder in place: delete it to remove everything.
 
+## Backup and restore
+
+Daily backup is **off** until you turn it on, in setup or **Settings → Backup**.
+
+- **What goes in:** what WorkStation has collected and what you've added. That includes mail, Teams chats, Viva Engage
+  threads, meetings and recaps, the files list, tasks, browsing history from your work Edge profiles, Copilot session
+  titles, Ask conversations and their attachments, notes, your Profile, clients and topics, your settings, and your
+  name, job title and work email address. Each backup also records the PC's name, the time and WorkStation's version.
+- **What's left out:** every sign-in and key (the Logic App address, AI keys and tokens, Azure, ChatGPT and GitHub
+  sign-ins), your Edge profile choice, people's photos and organisations' icons (they're fetched again), and the usage
+  summary's installation ID.
+- **Encryption:** it's encrypted on your PC before it's written to the folder (AES-256-GCM, with a key protected by
+  your recovery passphrase through scrypt). File names don't say what's in them. Someone who can see the folder can
+  still see how many files there are, how big they are and when they changed. WorkStation doesn't store your
+  passphrase, and nobody can recover it for you. To make the daily backup it keeps the data key on your PC, encrypted
+  for your Windows account.
+- **Where it goes:** a folder named **WorkStation backups** inside the folder you choose. If OneDrive or Google Drive
+  for desktop syncs that folder, that app uploads the files to your account there. WorkStation doesn't sign in to
+  either, and can't confirm the upload. On a work PC, check your organisation allows a copy of work data in that
+  place, especially a personal cloud drive.
+- **How long it's kept:** the last 30 daily backups, and one a month for up to a year. Older ones are removed. If you
+  turn backup off and on again, or restore and turn it on, a new set starts and the earlier set is left as it is.
+- **Deleting it:** turn daily backup off, then delete the **WorkStation backups** folder. OneDrive and Google Drive keep
+  deleted files in their recycle bin or trash for a while, so empty that too if you want them gone now. Turning backup
+  off, or uninstalling WorkStation, doesn't delete them.
+
 ## Where your data goes
 
-- **Your Logic App** (your Azure subscription) relays requests for your Microsoft 365 data, and the answers, under
-  your own sign-in. It stores no content; its run history inputs and outputs are secured.
+- **Your Logic App** (your Azure subscription), if you use one, relays requests for your Microsoft 365 data, and the
+  answers, under your own sign-in. It stores no content; its run history inputs and outputs are secured.
+- **Microsoft, with direct sign-in:** your PC talks straight to Microsoft's sign-in service
+  (`login.microsoftonline.com`) and Microsoft Graph (`graph.microsoft.com`), and the token goes nowhere else. Signing in
+  asks only to read your mail, calendar and profile. Turning on email drafts also asks for `Mail.ReadWrite`, which
+  would technically let an app change mail; WorkStation only creates drafts with it. Turning on calendar blocks asks
+  for `Calendars.ReadWrite`; WorkStation only adds and removes its own blocks. It never asks to send mail.
 - **Your AI provider** receives conversation and file content, questions, attachments and relevant context from your
   Profile and searches, including during automatic analysis. Azure AI Foundry is the default. If you choose
   **GitHub Copilot**, GitHub processes those prompts under your Copilot plan and model policies. Its SDK downloads
@@ -52,6 +86,22 @@ the data folder in place: delete it to remove everything.
   encrypts these for your Windows account. Changing providers leaves the sign-in available. Choose **ChatGPT →
   Sign out** to remove tokens and request revocation. A local registration identifier and account reference remain
   so you can sign in again. WorkStation has no access to your ChatGPT conversations.
+- **Claude Code**, if selected, is the copy you installed. It sends the same work content to Anthropic, or to the
+  cloud provider you've set Claude Code up with, under your own account or API key. You sign in with Anthropic:
+  WorkStation keeps no Claude sign-in details and reads none. It asks Claude Code whether you're signed in, and shows
+  the account and plan it reports without storing them. Each request runs in an empty temporary folder with built-in
+  tools and your customisations off, and no session saved; the instructions are passed in a temporary file that's
+  deleted afterwards. Claude Code's own telemetry settings still apply. What Anthropic does with the content depends on
+  your kind of account: see Anthropic's [data usage](https://code.claude.com/docs/en/data-usage) and
+  [legal and compliance](https://code.claude.com/docs/en/legal-and-compliance) pages. **Disconnect** stops
+  WorkStation using Claude Code; you stay signed in to it.
+- **Claude API key**, if selected, sends the same work content, including images you attach in Ask, to Anthropic's API
+  (api.anthropic.com) under your own key, and Anthropic bills the key. The key is encrypted for your Windows account
+  and never shown again. WorkStation ignores any Anthropic key or sign-in set elsewhere on your PC. With Opus 5.5,
+  Sonnet 5.5 or Fable, Anthropic may pass a request the model declines to another Claude model. The terms for API keys
+  aren't the ones for Claude plans: see Anthropic's [commercial terms](https://www.anthropic.com/legal/commercial-terms)
+  and [API data retention](https://platform.claude.com/docs/en/manage-claude/api-and-data-retention). **Remove the
+  key**, or saving another provider, deletes it from WorkStation. You can also delete it in the Claude Console.
 - **Microsoft 365** only receives what you ask for: an email draft saved to Outlook Drafts, a Teams reply you
   posted (and its Undo), or a block of time booked on your own calendar with no one invited (and its Undo or
   deletion). Each is off until you turn it on in Settings, and only happens when you click. WorkStation never sends
@@ -90,6 +140,7 @@ The summary also carries a **random installation ID**, stored in WorkStation's d
 reused across days, restarts and ordinary app updates, so the author can recognise reports from the same saved
 installation. It is not derived from your name, account or hardware. A new database gets a new ID; copying or
 restoring a database also copies or restores the ID, so this counts saved installations, not verified people or PCs.
+A WorkStation backup (above) doesn't include the ID, so restoring one doesn't carry it over.
 Each summary still has a separate new random **daily report ID**, reused only for retries so the day is not counted twice.
 
 The summary never holds your name, email address, organisation, clients, topics, people, file names or message content.
@@ -109,10 +160,14 @@ change does not add a separate permanent installation register.
 ## Your choices
 
 - Exclusions, personal contacts and Viva Engage interests are in **Settings**.
+- **Settings → Connection and accounts** changes how WorkStation connects to Microsoft 365. **Disconnect** removes the
+  saved Microsoft sign-in from your PC; [remove the permission at Microsoft](docs/outlook-sign-in.md#5-change-ways-disconnect-and-remove-access)
+  too.
 - **Settings → History** controls how far back WorkStation reads.
 - Each optional source (browser history, Edge extension, GitHub token) can be left out or removed.
-- To remove WorkStation completely, uninstall it, delete `%LOCALAPPDATA%\WorkStation`, and delete its resource groups
-  in Azure.
+- To remove WorkStation completely, uninstall it and delete `%LOCALAPPDATA%\WorkStation`. Then delete its resource
+  groups in Azure, remove its permission at Microsoft if you signed in directly, and delete any
+  **WorkStation backups** folder.
 
 ## Changes and contact
 

@@ -556,3 +556,19 @@ def callback_url(sub: str, rg: str) -> str:
     if not r.get("value"):
         raise SetupError("Azure didn't return the proxy's URL.")
     return r["value"]
+
+
+def busy() -> bool:
+    return state["signin"] == "pending" or state["deploy"] == "running" or _subs["status"] == "running"
+
+
+def clear_local_signin() -> None:
+    """Restoring replaced the token cache. Forget the accounts still held by MSAL too."""
+    global _app, _cache
+    with _lock, _cache_lock, _subs_lock:
+        _app = _cache = None
+        _tenant_apps.clear()
+        _sub_tenant.clear()
+        _subs.update(status="idle", checked=0, total=0, skipped=[], subscriptions=None, error=None, at=0.0)
+        state.clear()
+        state.update(signin="none", account=None, error=None, deploy="none", deploy_error=None)

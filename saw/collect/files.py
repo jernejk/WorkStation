@@ -274,7 +274,10 @@ def collect_shared_files(ctx: Ctx) -> None:
     s = ctx.s
     budget = settings.shared_files_per_run
     since = ctx.now - timedelta(days=settings.shared_files_window_days)
-    wm = parse_dt(get_state(s, "files.shared_until"))
+    # Outlook grants access to mail attachment metadata only. Leave the proxy cursor and URL cache alone.
+    direct = getattr(ctx.client, "direct", False)
+    cursor = "mail.attachments_until" if direct else "files.shared_until"
+    wm = parse_dt(get_state(s, cursor))
     q = s.query(Item).filter(Item.ts >= since, Item.automated.is_(False), Item.source.in_(("mail", "chat")))
     if wm:
         q = q.filter(Item.created_at >= wm - timedelta(seconds=1))
@@ -283,8 +286,8 @@ def collect_shared_files(ctx: Ctx) -> None:
     newest = wm
     for it in q.order_by(Item.created_at).limit(2000):
         attachments = it.source == "mail" and (it.meta or {}).get("hasAttachments")
-        links = links_in(it.body)
-        teams = [f for f in (it.meta or {}).get("files") or [] if isinstance(f, dict) and f.get("url")]
+        links = [] if direct else links_in(it.body)
+        teams = [] if direct else [f for f in (it.meta or {}).get("files") or [] if isinstance(f, dict) and f.get("url")]
         cost = (1 if attachments else 0) + sum(1 for u in links + [f["url"] for f in teams] if _sha(u) not in url_cache)
         if cost and budget - cost < 0 and budget < settings.shared_files_per_run:
             break  # out of lookups for this run; carry on next time from here
@@ -298,8 +301,9 @@ def collect_shared_files(ctx: Ctx) -> None:
                 budget -= _share_link(ctx, it, f["url"], "teams", f.get("name"), url_cache)
         newest = max(filter(None, [newest, aware(it.created_at)]))
     if newest:
-        set_state(s, "files.shared_until", iso_z(newest))
-    set_state(s, "files.url_cache", dict(list(url_cache.items())[-3000:]))
+        set_state(s, cursor, iso_z(newest))
+    if not direct:
+        set_state(s, "files.url_cache", dict(list(url_cache.items())[-3000:]))
     s.flush()
 
 

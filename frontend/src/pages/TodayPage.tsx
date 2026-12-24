@@ -1,3 +1,4 @@
+import NotConnected from "../components/NotConnected";
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import type { CalEvent, ProjectSummary, StatusInfo, Thread, Today } from "../api/types";
@@ -652,6 +653,7 @@ export default function TodayPage() {
             {day(new Date().toISOString())} · {c.meetings_left ? `${c.meetings_left} meeting${c.meetings_left === 1 ? "" : "s"} left` : "no more meetings"} · {c.needs_me} need
             {c.needs_me === 1 ? "s" : ""} you
           </p>
+            <NotConnected what="Teams chats, meeting recaps, files and tasks" />
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <DayButtons onOpen={setSummary} />
@@ -665,6 +667,14 @@ export default function TodayPage() {
       <LoadProblem error={error} loadedAt={loadedAt} reload={reload} />
       {customising && <Customise layout={layout} onClose={() => setCustomising(false)} />}
       <OrganisationCheck />
+      {status?.backup_overdue && (
+        <p role="status" className="card border-l-4 border-l-amber-500 px-4 py-3 text-sm">
+          There's been no good backup for a few days.{" "}
+          <Link to="/settings#backup" className="font-semibold text-brand-700 underline dark:text-brand-300">
+            Check Backup in Settings
+          </Link>
+        </p>
+      )}
       {summary && <DaySummary key={summary} kind={summary} agenda={data.agenda} onClose={() => setSummary(null)} />}
       {/* Reminders whose time has come go above everything else, until they're dealt with. */}
       {lists && lists.due.length > 0 && <DueNow lists={lists} />}
