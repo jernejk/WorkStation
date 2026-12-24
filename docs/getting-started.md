@@ -19,7 +19,8 @@ works out what needs you, what you're waiting on and what you promised. Everythi
 4. [Teach WorkStation about your work](#4-teach-workstation-about-your-work)
 5. [Asking questions](#5-asking-questions)
 6. [Make it yours](#6-make-it-yours)
-7. [Good to know](#7-good-to-know)
+7. [Back up your work](#7-back-up-your-work)
+8. [Good to know](#8-good-to-know)
 
 ## 1. Your first day
 
@@ -75,7 +76,7 @@ The menu on the left is in four groups:
 | **Name crimes** | Who writes Microsoft product names wrong, and how, from text WorkStation already has. |
 | **Token burn** | How fast your Copilot Cowork and GitHub Copilot allowances are going, and what Azure is costing this month. |
 | **Done for you** | Everything done to the items in Asked of me, newest first, so you can see it, undo it or say why. |
-| **Settings** | Collection, connections, the AI model, appearance, your organisation, your week and language, personal contacts, Viva Engage, clients and topics, and history. |
+| **Settings** | Collection, connections, backup, the AI model, appearance, your organisation, your week and language, personal contacts, Viva Engage, clients and topics, and history. |
 | **Help** | All the page help in one place. |
 | **About** | Your version and whether there's a newer one, how your data is handled, the changelog and what's coming. |
 
@@ -222,7 +223,17 @@ On any list of conversations (Today, Conversations, a topic), click a row once a
 | **/** or **Ctrl+K** | Search, from anywhere |
 | **Esc** | Close a drawer or pop-up |
 
-## 7. Good to know
+## 7. Back up your work
+
+If you didn't turn it on in setup, go to **Settings → WorkStation → Backup**. Choose a folder that OneDrive or Google
+Drive for desktop syncs (or any other folder), set a recovery passphrase and choose **Turn on daily backup**. The card
+shows the last good backup, and has **Back up now**, **Change passphrase**, **Turn off** and **Restore…**. WorkStation
+saves to the folder; check your sync app to see that the files have uploaded.
+
+To move to a new PC, install WorkStation there and choose **Restore from a backup** on setup's first page. Keep your
+passphrase somewhere other than the old PC.
+
+## 8. Good to know
 
 ### Your data
 

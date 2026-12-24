@@ -6,7 +6,8 @@ goes, and the one thing it sends to its author. It applies to WorkStation as rel
 
 ## In short
 
-- Everything WorkStation collects is stored **on your PC**, in a database only your PC can reach.
+- Everything WorkStation collects is stored **on your PC**, in a database only your PC can reach. If you turn on
+  daily backup, an **encrypted** copy is also saved in a folder you choose.
 - It reads your Microsoft 365 work **as you**, through a Logic App in **your own** Azure subscription, and analyses it
   with the AI provider you choose. Check your organisation allows that provider to process work content.
 - It can't change anything in Microsoft 365, apart from three things you turn on yourself and use by clicking: saving
@@ -35,6 +36,32 @@ Before anything is stored, WorkStation leaves out:
 
 It also redacts obvious secrets. Personal calendar entries are kept only as "Private appointment". Uninstalling leaves
 the data folder in place: delete it to remove everything.
+
+## Backup and restore
+
+Daily backup is **off** until you turn it on, in setup or **Settings → Backup**.
+
+- **What goes in:** what WorkStation has collected and what you've added. That includes mail, Teams chats, Viva Engage
+  threads, meetings and recaps, the files list, tasks, browsing history from your work Edge profiles, Copilot session
+  titles, Ask conversations and their attachments, notes, your Profile, clients and topics, and your settings. Each
+  backup also records the PC's name, the time and WorkStation's version.
+- **What's left out:** every sign-in and key (the Logic App address, AI keys and tokens, Azure, ChatGPT and GitHub
+  sign-ins), your Edge profile choice, people's photos and organisations' icons (they're fetched again), and the usage
+  summary's installation ID.
+- **Encryption:** it's encrypted on your PC before it's written to the folder (AES-256-GCM, with a key protected by
+  your recovery passphrase through scrypt). File names don't say what's in them. Someone who can see the folder can
+  still see how many files there are, how big they are and when they changed. WorkStation doesn't store your
+  passphrase, and nobody can recover it for you. To make the daily backup it keeps the data key on your PC, encrypted
+  for your Windows account.
+- **Where it goes:** a folder named **WorkStation backups** inside the folder you choose. If OneDrive or Google Drive
+  for desktop syncs that folder, that app uploads the files to your account there. WorkStation doesn't sign in to
+  either, and can't confirm the upload. On a work PC, check your organisation allows a copy of work data in that
+  place, especially a personal cloud drive.
+- **How long it's kept:** the last 30 daily backups, and one a month for up to a year. Older ones are removed. If you
+  turn backup off and on again, or restore and turn it on, a new set starts and the earlier set is left as it is.
+- **Deleting it:** turn daily backup off, then delete the **WorkStation backups** folder. OneDrive and Google Drive keep
+  deleted files in their recycle bin or trash for a while, so empty that too if you want them gone now. Turning backup
+  off, or uninstalling WorkStation, doesn't delete them.
 
 ## Where your data goes
 
@@ -90,6 +117,7 @@ The summary also carries a **random installation ID**, stored in WorkStation's d
 reused across days, restarts and ordinary app updates, so the author can recognise reports from the same saved
 installation. It is not derived from your name, account or hardware. A new database gets a new ID; copying or
 restoring a database also copies or restores the ID, so this counts saved installations, not verified people or PCs.
+A WorkStation backup (above) doesn't include the ID, so restoring one doesn't carry it over.
 Each summary still has a separate new random **daily report ID**, reused only for retries so the day is not counted twice.
 
 The summary never holds your name, email address, organisation, clients, topics, people, file names or message content.
@@ -111,8 +139,8 @@ change does not add a separate permanent installation register.
 - Exclusions, personal contacts and Viva Engage interests are in **Settings**.
 - **Settings → History** controls how far back WorkStation reads.
 - Each optional source (browser history, Edge extension, GitHub token) can be left out or removed.
-- To remove WorkStation completely, uninstall it, delete `%LOCALAPPDATA%\WorkStation`, and delete its resource groups
-  in Azure.
+- To remove WorkStation completely, uninstall it, delete `%LOCALAPPDATA%\WorkStation`, delete its resource groups
+  in Azure, and delete any **WorkStation backups** folder.
 
 ## Changes and contact
 

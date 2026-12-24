@@ -186,6 +186,25 @@ If a page is open when WorkStation stops or restarts, the page says so, keeps wh
 once WorkStation is back. A change that gets no answer is never sent twice: the page says it may not have gone through,
 and shows the list again as it really is.
 
+## Backup and restore
+
+Off until turned on (`saw/backup.py`, `api/backup.py`). The worker makes one backup a day, catching up after the PC was
+off; a failed one is tried again after three hours. A backup and a collection don't run at the same time.
+
+- **Where:** `WorkStation backups\<random id>\` in the folder you choose. Turning backup on makes a new subfolder,
+  so PCs sharing a folder don't remove each other's backups.
+- **What:** every table, read in one consistent snapshot, except people's photos and organisation icons. From
+  WorkStation's own settings only a named list of portable ones is taken, and anything it had encrypted is dropped,
+  so sign-ins and keys stay behind.
+- **Files:** each backup is an index plus blocks of up to 4 MB named by a keyed hash. A block that's already there
+  isn't written again, and the index is written last, so an interrupted run leaves earlier backups whole. Everything is
+  encrypted with AES-256-GCM; the key file holds the data key, wrapped by your passphrase (scrypt).
+- **Kept:** all of today's, the latest from each of the last 30 days backed up, and one a month for a year. Only the
+  subfolder in use is tidied.
+- **Restore:** every block is read and checked first, then the data is replaced in one transaction, so a failure leaves
+  things as they were. The restored PC has backup off until you turn it on. A backup from an older version works; one
+  from a newer version is refused.
+
 ## Upgrade, uninstall, where things are
 
 - **Upgrade**: when the menu says a version is ready, choose **Update now** (or run the newer `Setup.exe`, which always works). Either way WorkStation quits first; your data, settings, keys and connections are kept, so there's no setup to redo ([Installing WorkStation](install.md#5-updating) covers the rare update that needs more).

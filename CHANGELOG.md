@@ -2,6 +2,20 @@
 
 Key changes in each version, newest first. Shown on WorkStation's **About** page and shared as a PDF beside the installer.
 
+## Next version
+
+### Backup and restore
+
+- **Daily encrypted backup**: save your work in a folder OneDrive or Google Drive syncs, or any folder you choose.
+
+  Turn it on in setup or **Settings → Backup**. Only your recovery passphrase opens it, so keep that somewhere safe.
+  Sign-ins and keys aren't included. It keeps 30 daily backups and up to a year of monthly ones.
+
+- **Restore from a backup**: move to a new PC, or start again after a problem, without fetching everything again.
+
+  Setup now starts by asking whether to restore, then lists what to reconnect. Restoring replaces what's on the PC,
+  and asks you first.
+
 ## 0.9.6 – 23 December 2026
 
 ### Everyday use

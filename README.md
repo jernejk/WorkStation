@@ -297,6 +297,17 @@ new. It keeps managed Azure models up to date, too.
 <img src="docs/images/features/about-updates.png" alt="About: version and updates" width="900">
 </details>
 
+<details>
+<summary><b>Backup and restore: move to a new PC without starting again</b></summary>
+
+Turn on daily backup and WorkStation saves an encrypted copy of your work in a folder OneDrive or Google Drive for
+desktop already syncs, or any folder you choose. On a new PC, setup starts by asking whether to restore: choose the
+folder, enter your recovery passphrase, pick a backup, then reconnect what needs signing in. Sign-ins and keys are
+never in the backup. It keeps 30 daily backups and up to a year of monthly ones.
+
+*The problem it solves:* a lost or replaced PC shouldn't take your history, notes and settings with it.
+</details>
+
 ## Get it
 
 You need:
@@ -305,6 +316,8 @@ You need:
 - **An Azure subscription** you can create resources in. WorkStation's Logic App and AI model typically cost a few
   dollars a month.
 - **Your work Microsoft 365 account.**
+
+For backup (optional), OneDrive or Google Drive for desktop, or any other folder such as a USB disk.
 
 Download `WorkStation-Setup-<version>.exe` from the
 [latest release](https://github.com/loryanstrant/WorkStation/releases/latest), run it, and follow
@@ -325,7 +338,8 @@ The release workflow signs and timestamps new Windows builds through Azure Artif
 
 WorkStation reads Microsoft 365; it can't change it, apart from saving an email draft or posting a Teams reply, each
 off until you turn it on and only when you click. Once a day it sends usage counts and a random installation ID, which
-links reports across days and survives updates. You can turn reporting off in Settings → Privacy.
+links reports across days and survives updates. You can turn reporting off in Settings → Privacy. Daily backup, off
+until you turn it on, saves an encrypted copy of your data in a folder you choose.
 [PRIVACY.md](PRIVACY.md) has the detail, and [How WorkStation works](docs/how-it-works.md) has the rest.
 
 ## Documentation

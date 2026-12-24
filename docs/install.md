@@ -75,25 +75,42 @@ in the nearest region that does and says so.
 
 ## 3. Set up WorkStation
 
-Setup has nine short steps. You can stop and come back; it remembers where you got to.
+Setup has eleven short steps. You can stop and come back; it remembers where you got to.
 
-### Step 1: Sign in to Azure
+### Step 1: Start
+
+Choose **Set up WorkStation**, or **Restore from a backup** if you're moving to a new PC or starting again after a
+problem.
+
+**Restoring:**
+
+1. Choose the folder that holds **WorkStation backups**. OneDrive and Google Drive folders found on this PC are offered
+   by name. On a new PC, sign in to the sync app first and let it finish syncing, or make the folder available offline.
+2. Enter your recovery passphrase, then pick a backup by its PC name, date and time.
+3. Choose **Restore this backup**. WorkStation checks all of it before changing anything. If this PC already has data,
+   you're asked to confirm that the backup replaces it.
+4. **Restored** lists what to reconnect. Sign-ins and keys are never in a backup, so setup takes you through only those
+   steps, starting with Microsoft 365.
+
+A backup made by a newer WorkStation needs you to update first.
+
+### Step 2: Sign in to Azure
 
 Choose **Sign in to Azure**. Your browser opens. Sign in with the account that has your Azure subscription, then come
 back to WorkStation.
 
-<img src="images/setup/1-sign-in.png" alt="Setup step 1: sign in to Azure" width="720">
+<img src="images/setup/1-sign-in.png" alt="Setup step 2: sign in to Azure" width="720">
 
-### Step 2: Create your proxy
+### Step 3: Create your proxy
 
 Pick your subscription, keep the suggested resource group name (**WorkStation**) and choose the region closest to you,
 then **Create the proxy**. The regions are the ones your subscription can use for the proxy, grouped by area, with the
 one nearest you (from your time zone) already chosen. WorkStation creates the Logic App and its connections in a minute
 or two. There's nothing to build by hand.
 
-<img src="images/setup/2-proxy.png" alt="Setup step 2: subscription, resource group and region" width="720">
+<img src="images/setup/2-proxy.png" alt="Setup step 3: subscription, resource group and region" width="720">
 
-### Step 3: Connect your Microsoft 365 data
+### Step 4: Connect your Microsoft 365 data
 
 Choose **Connect** on each item and sign in as yourself, with your **work** account. Each one opens a sign-in tab that
 closes itself when it's done, and the item gets a tick.
@@ -102,9 +119,9 @@ closes itself when it's done, and the item gets a tick.
   then **Authorize**, sign in, and **Save**.
 - You don't have to connect everything. Anything not connected is skipped, and you can come back to it later.
 
-<img src="images/setup/3-connections.png" alt="Setup step 3: connect each Microsoft 365 connection" width="720">
+<img src="images/setup/3-connections.png" alt="Setup step 4: connect each Microsoft 365 connection" width="720">
 
-### Step 4: AI model
+### Step 5: AI model
 
 Choose a provider here or later in **Settings → WorkStation → AI model**. Check your organisation allows the provider
 to receive your work content, including automatic analysis. This choice only changes the model. Your Microsoft 365
@@ -115,7 +132,7 @@ connection still uses Azure.
 1. Choose **GitHub Copilot**. On the personal account with your Copilot seat, [create a fine-grained token](https://github.com/settings/personal-access-tokens/new).
    Under **Account permissions**, add **Copilot Requests**. No private repository access is needed.
 2. Paste the token and choose **Load models**. The first time, the Copilot SDK downloads its runtime from GitHub.
-   Your organisation must allow Copilot CLI. The read-only token for the credits display in step 6 is separate.
+   Your organisation must allow Copilot CLI. The read-only token for the credits display in step 7 is separate.
 3. Choose a model and select **Test and save**. The test uses a short sample question. If it fails, check access,
    the token expiry and remaining credits. WorkStation keeps the old provider until the test succeeds.
 4. To switch back, choose **Azure AI Foundry** and save your Azure settings. A previous deployment and key are
@@ -145,9 +162,9 @@ Windows account on this PC can read it.
 - Using your own model? Paste its endpoint, deployment name and key under **Or use an existing Azure deployment**, then **Test and
   save** (see [section 7](#7-using-your-own-ai-model)).
 
-<img src="images/setup/4-model.png" alt="Setup step 4: the AI model" width="720">
+<img src="images/setup/4-model.png" alt="Setup step 5: the AI model" width="720">
 
-### Step 5: Your work browser
+### Step 6: Your work browser
 
 Tick your **work** Edge profile. WorkStation uses its history to show the documents and pages you use for each client.
 Leave personal profiles unticked; they're never read.
@@ -161,9 +178,9 @@ Edge's Extensions page in your work profile and copies the extension's folder:
 
 Setup shows a tick as soon as the extension is loaded.
 
-<img src="images/setup/5-browser.png" alt="Setup step 5: tick your work Edge profile" width="720">
+<img src="images/setup/5-browser.png" alt="Setup step 6: tick your work Edge profile" width="720">
 
-### Step 6: GitHub Copilot credits (optional)
+### Step 7: GitHub Copilot credits (optional)
 
 Only if you use **GitHub Copilot**. WorkStation can show the premium requests you've used, what's left, and whether
 your pace will last until they reset:
@@ -176,30 +193,39 @@ your pace will last until they reset:
 
 No GitHub Copilot? Choose **Skip: I don't use GitHub Copilot**.
 
-<img src="images/setup/6-github.png" alt="Setup step 6: GitHub Copilot credits" width="720">
+<img src="images/setup/6-github.png" alt="Setup step 7: GitHub Copilot credits" width="720">
 
-### Step 7: Your organisation
+### Step 8: Your organisation
 
 WorkStation fills in your organisation's name from your sign-in, so it can tell colleagues from clients and partners.
 Add any other email domains your colleagues use, and any partners you work alongside (a vendor or subcontractor, say),
 then **Save and continue**. You can change these later in **Settings**.
 
-<img src="images/setup/7-organisation.png" alt="Setup step 7: your organisation and partners" width="720">
+<img src="images/setup/7-organisation.png" alt="Setup step 8: your organisation and partners" width="720">
 
-### Step 8: Make it yours
+### Step 9: Make it yours
 
 Choose the theme and text size, your working hours and days, the day weeks start on, and the English WorkStation's AI
 writes in, then **Save and continue**. All of them can be changed later in **Settings**.
 
-<img src="images/setup/8-make-it-yours.png" alt="Setup step 8: theme, working hours and language" width="720">
+<img src="images/setup/8-make-it-yours.png" alt="Setup step 9: theme, working hours and language" width="720">
 
-### Step 9: All set
+### Step 10: Backup (optional)
+
+WorkStation can save an encrypted copy of your work once a day. Choose the folder, type a recovery passphrase of at
+least 12 characters twice, and choose **Turn on daily backup**. The first backup starts straight away. **Keep the
+passphrase somewhere safe**, such as a password manager: you need it to restore, and nobody can recover it.
+
+Or choose **Not now**. You can turn it on later in **Settings → WorkStation → Backup**. What's in a backup, and what
+isn't, is in [PRIVACY.md](../PRIVACY.md#backup-and-restore).
+
+### Step 11: All set
 
 Choose how far back WorkStation should go: **the last two weeks**, **90 days** (the default) or **a year**. Then
 choose **Start collecting**. The first collection reads the last two weeks, so give it a few minutes. Anything older
 comes in the background between collections, and you can fetch more at any time in **Settings → History**.
 
-<img src="images/setup/9-done.png" alt="Setup step 9: choose how far back, and start collecting" width="720">
+<img src="images/setup/9-done.png" alt="Setup step 11: choose how far back, and start collecting" width="720">
 
 Next: [Getting started](getting-started.md) covers your first day and a daily routine.
 
@@ -213,7 +239,7 @@ Next: [Getting started](getting-started.md) covers your first day and a daily ro
 - **The Logic App does nothing on its own.** It has no schedule; it only runs when WorkStation calls it.
 - **Tray menu**: Open WorkStation, Collect now, Set up the Edge extension, Start when I sign in, Open app folder, Quit.
 - **Changing things later**: **Settings → Connection and accounts** holds your proxy, GitHub token and Edge profiles,
-  and **Run setup again** starts setup over. **Settings → AI model** shows the model WorkStation keeps up to date.
+  and **Run setup again** starts setup over. **Settings → Backup** turns daily backup on or off. **Settings → AI model** shows the model WorkStation keeps up to date.
 
 ### Optional: Copilot sessions and Cowork credits
 
@@ -259,6 +285,8 @@ Occasionally a version asks for one more step, and says so in what's new:
 2. Your data stays in `%LOCALAPPDATA%\WorkStation\app`. Delete that folder to remove it too.
 3. In the Azure portal, delete the **WorkStation** resource group (the Logic App, its connections and the AI model),
    so nothing keeps costing.
+4. If you turned on backup, the backups stay where you saved them. Delete the **WorkStation backups** folder if you no
+   longer want them.
 
 ## 7. Using your own AI model
 
@@ -285,7 +313,7 @@ To create one:
 4. Copy the **endpoint**, the **API key** and the **deployment name**.
 
 The endpoint WorkStation needs ends in `/openai/v1`, like `https://<your-resource>.services.ai.azure.com/openai/v1`.
-If the portal shows one without it, add it. Paste all three into setup step 4, or **Settings → AI model**;
+If the portal shows one without it, add it. Paste all three into setup step 5, or **Settings → AI model**;
 WorkStation tests them before saving.
 
 If the deployment says there's **not enough quota**, lower the capacity (50K still works, just more slowly at first),
@@ -307,4 +335,7 @@ the Foundry portal under **Quota**.
 | The AI model test fails | **401**: wrong key. **404**: wrong endpoint or deployment name (the endpoint must end in `/openai/v1`). **429**: not enough quota; raise the deployment's capacity. |
 | Nothing new appears | Check WorkStation is running (the tray icon), then **Collect now**. Connections can need signing in again after a password change; **Run setup again** shows which. |
 | A red **Microsoft 365 needs signing in again** banner | The Logic App's connections have lost their sign-in, so nothing is being collected. Follow the banner's link to your WorkStation resources in the Azure portal; for each API connection showing **Error**, choose **Edit API connection → Authorize → Save**. Then **Check again**. The tray says so too, once. |
+| A backup didn't finish | **Settings → Backup** says why. Check the folder is there, the drive is connected, there's free space and the sync app is running, then **Back up now**. Today shows a notice after a few days without a good backup. |
+| "The backup is damaged or incomplete" | Wait for the sync app to finish, or make **WorkStation backups** available offline, then try again or pick an earlier backup. Nothing on the PC is changed. |
+| "That recovery passphrase doesn't match" | Check the folder and the passphrase. There's no way to recover a forgotten passphrase: turn backup off and on again to start new backups with a new one. |
 | Anything else | See [SUPPORT.md](../SUPPORT.md). The release's `collect-diagnostics.ps1` gathers what's useful, and tray → **Open app folder** → `logs` has WorkStation's log. |
