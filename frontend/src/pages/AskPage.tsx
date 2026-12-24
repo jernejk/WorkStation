@@ -1,3 +1,5 @@
+import { useDirectOutlook } from "../lib/outlook";
+import NotConnected from "../components/NotConnected";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { useSearchParams } from "react-router-dom";
 import { api, NoAnswer, NOT_ANSWERING } from "../api/client";
@@ -145,6 +147,7 @@ function RenameBox({ value, onSave, onCancel, className }: { value: string; onSa
 /** The Ask page, or (with projectId or clientId) a topic's or client's Ask tab: its own conversations, answered about it. */
 export default function AskPage({ projectId, clientId }: { projectId?: number; clientId?: number } = {}) {
   const scoped = !!(projectId || clientId);
+  const direct = useDirectOutlook();
   const [params, setParams0] = useSearchParams();
   // Only touch "session", so a topic page keeps its tab.
   const setParams = (next: { session?: string }) =>
@@ -354,6 +357,7 @@ export default function AskPage({ projectId, clientId }: { projectId?: number; c
           Ask questions in plain English across everything WorkStation has: mail, Teams, meetings, files, Engage, tasks and notes, plus Microsoft 365
           Copilot search. Conversations are kept so you can follow up. To ask about one client or topic only, use the Ask tab on its page.
         </p>
+          <NotConnected what="Teams, files, tasks, Viva Engage, OneNote and Microsoft 365 Copilot search" />
       </div>
     )}
     <div className={`flex ${scoped ? "h-[72vh]" : "h-[calc(100vh-10rem)]"} min-h-[480px] gap-6`}>
@@ -449,7 +453,7 @@ export default function AskPage({ projectId, clientId }: { projectId?: number; c
             <div className="mx-auto max-w-xl py-10 text-center">
               <p className="text-base font-semibold text-slate-800 dark:text-slate-100">What do you want to know?</p>
               <p className="muted mt-1 text-sm">
-                I check your conversations, clients, topics and calendar first, then Microsoft 365 if I need to. I can't send or change anything.
+                I check your conversations, clients, topics and calendar first, then {direct ? "Outlook" : "Microsoft 365"} if I need to. I can't send or change anything.
               </p>
               <div className="mt-5 grid gap-2 sm:grid-cols-2">
                 {STARTERS.map((q) => (

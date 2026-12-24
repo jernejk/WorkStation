@@ -5,6 +5,8 @@ import { ago } from "../lib/format";
 import { useApi } from "../lib/useApi";
 import CollapsibleCard from "./CollapsibleCard";
 import { LOCALE } from "../lib/locale";
+import { useDirectOutlook } from "../lib/outlook";
+import NotConnected from "./NotConnected";
 
 const longDate = (iso: string) =>
   new Date(iso).toLocaleDateString(LOCALE, { day: "numeric", month: "short", year: "numeric" });
@@ -52,6 +54,7 @@ export default function HistoryBackfill({
   const { data: h, loadedAt, reload } = useApi<HistoryState | null>("/api/history", polling ? 10000 : 0);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const direct = useDirectOutlook();
   const running = h?.status === "running";
   const lastUpdate = useRef<string | null>(null);
 
@@ -119,16 +122,17 @@ export default function HistoryBackfill({
         : h?.status === "error"
           ? "Stopped after errors"
           : loadedAt
-            ? "Recent mail and chats only"
+            ? direct ? "Recent mail only" : "Recent mail and chats only"
             : undefined;
   return (
     <CollapsibleCard id="history" title="History" summary={summary}>
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0 flex-1 space-y-1 text-sm">
           <p className="muted">
-            Regular runs only collect recent email and chats. Fetch older history once, in the background between runs.
-            Teams search only finds chats as far back as your chat retention allows.
+            Regular runs only collect recent email{direct ? "" : " and chats"}. Fetch older history once, in the background between runs.
+            {!direct && " Teams search only finds chats as far back as your chat retention allows."}
           </p>
+          <NotConnected what="older Teams chats" />
           {h && running && (
             <div className="space-y-2 pt-2">
               <div className="flex items-center justify-between gap-3">

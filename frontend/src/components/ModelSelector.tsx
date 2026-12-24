@@ -7,9 +7,10 @@ import ManagedModelPanel from "./ManagedModel";
 const path = "/api/settings/model";
 export const names = { azure: "Azure AI Foundry", copilot: "GitHub Copilot", chatgpt: "ChatGPT" };
 type Choice = { id: string; name: string };
-type Props = { data: ModelConfig; onSaved: () => void; onSkip?: () => void; onAccountChange?: () => void };
+/** `canCreate`: setup can offer to create an Azure model (it needs the resource group the Logic App went into). */
+type Props = { data: ModelConfig; onSaved: () => void; onSkip?: () => void; onAccountChange?: () => void; canCreate?: boolean };
 
-export default function ModelSelector({ data, onSaved, onSkip, onAccountChange }: Props) {
+export default function ModelSelector({ data, onSaved, onSkip, onAccountChange, canCreate = true }: Props) {
   const [provider, setProvider] = useState(data.provider);
   const [saved, setSaved] = useState("");
   const [busy, setBusy] = useState(false);
@@ -37,7 +38,7 @@ export default function ModelSelector({ data, onSaved, onSkip, onAccountChange }
           </select>
         </div>
         {provider === "azure" ? (
-          <AzureFields data={data} onSaved={onSaved} onSkip={onSkip} busy={busy} setBusy={setBusy} done={done} />
+          <AzureFields data={data} onSaved={onSaved} onSkip={onSkip} canCreate={canCreate} busy={busy} setBusy={setBusy} done={done} />
         ) : (
           <SubscriptionFields onDisconnect={() => { setSaved(""); (onAccountChange ?? onSaved)(); }} key={provider} provider={provider} data={data} busy={busy} setBusy={setBusy} done={done} />
         )}
@@ -210,7 +211,7 @@ function Field({ id, label, children, className = "" }: { id: string; label: str
   );
 }
 
-function AzureFields({ data, onSaved, onSkip, busy, setBusy, done }: Props & Actions) {
+function AzureFields({ data, onSaved, onSkip, canCreate, busy, setBusy, done }: Props & Actions) {
   const blank = { base_url: "", model: "", reasoning_effort: "", api_key: "" };
   const [form, setForm] = useState(blank);
   const [action, setAction] = useState<"test" | "save" | "reset" | null>(null);
@@ -267,8 +268,8 @@ function AzureFields({ data, onSaved, onSkip, busy, setBusy, done }: Props & Act
     data && <span className="ml-1 normal-case tracking-normal muted">({data.sources[k] === "saved" ? "changed here" : "from .env"})</span>;
   return (
     <>
-      {onSkip && !data.enabled && data.provider === "azure" && <CreateModel onDone={onSaved} />}
-      {onSkip && !data.enabled && data.provider === "azure" && <p className="font-semibold">Or use an existing Azure deployment</p>}
+      {onSkip && canCreate && !data.enabled && data.provider === "azure" && <CreateModel onDone={onSaved} />}
+      {onSkip && !data.enabled && data.provider === "azure" && <p className="font-semibold">{canCreate ? "Or use" : "Use"} an existing Azure deployment</p>}
       {!onSkip && data.provider === "azure" && <ManagedModelPanel onChanged={onSaved} />}
       <form
         className="mt-3 grid max-w-3xl gap-3 md:grid-cols-2"

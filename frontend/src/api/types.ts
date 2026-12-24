@@ -454,6 +454,7 @@ export interface StatusInfo {
   version: string;
   me: { name: string; email: string; title: string; given: string } | null;
   proxy_configured: boolean;
+  direct_outlook: boolean;
   llm: { enabled: boolean; model: string | null };
   interval_minutes: number;
   last_run: RunInfo | null;
@@ -470,6 +471,7 @@ export interface StatusInfo {
 
 export interface CollectionHealth {
   kind: "signin" | "failing";
+  direct?: boolean; // the direct Outlook sign-in stopped working
   failed_runs: number;
   since: string | null;
   last_success: string | null;

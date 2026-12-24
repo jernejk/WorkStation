@@ -1,3 +1,4 @@
+import NotConnected from "../components/NotConnected";
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import type { CalEvent, ProjectSummary, StatusInfo, Thread, Today } from "../api/types";
@@ -652,6 +653,7 @@ export default function TodayPage() {
             {day(new Date().toISOString())} · {c.meetings_left ? `${c.meetings_left} meeting${c.meetings_left === 1 ? "" : "s"} left` : "no more meetings"} · {c.needs_me} need
             {c.needs_me === 1 ? "s" : ""} you
           </p>
+            <NotConnected what="Teams chats, meeting recaps, files and tasks" />
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <DayButtons onOpen={setSummary} />

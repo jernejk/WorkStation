@@ -22,6 +22,8 @@ import ReviewProposals, { PROPOSAL_TAG, SUGGESTED, bucket as reviewBucket } from
 import { ReplyChip, TeamsReply } from "../components/TeamsReply";
 import Schedule, { type ScheduleMode } from "../components/Schedule";
 import { minutesLabel } from "../lib/schedule";
+import NotConnected from "../components/NotConnected";
+import { useDirectOutlook } from "../lib/outlook";
 
 type Kind = "asks" | "mine" | "theirs";
 type Selection = ReturnType<typeof useSelection>;
@@ -504,6 +506,7 @@ export default function AsksPage() {
   const taskPath = `/api/tasks${client ? `?client_id=${client}` : project !== "" ? `?project_id=${project}` : ""}`;
   const taskList = useApi<TaskItem[]>(taskPath);
   const tasks = taskList.data;
+  const direct = useDirectOutlook();
   const { data: app } = useApi<{ schedule?: ScheduleSettings }>("/api/settings/app");
   const estimates = !!app?.schedule?.time_estimates;
   const sel = useSelection(data ? [...new Set(SECTIONS.flatMap((s) => data[s.kind].map((a) => a.thread)))] : []);
@@ -696,12 +699,14 @@ export default function AsksPage() {
           </button>
         </div>
       )}
+      {view !== "tasks" && <NotConnected what="Teams chats and meeting recaps, so only email is read for requests and promises" />}
       {view !== "tasks" && <LoadProblem error={error} loadedAt={loadedAt} reload={reload} />}
       {view === "tasks" ? (
         <section className="card p-4" aria-label="Tasks">
           <p className="mb-1 text-sm muted">Planner tasks assigned to me and my To Do tasks, soonest due first.</p>
+          <NotConnected what="Planner and To Do tasks" className="mb-2" />
           <LoadProblem className="my-2" error={taskList.error} loadedAt={taskList.loadedAt} reload={taskList.reload} />
-          {tasks?.length ? <TaskList tasks={tasks} showWhere={!project && !client} /> : tasks && <EmptyState>No open tasks.</EmptyState>}
+          {tasks?.length ? <TaskList tasks={tasks} showWhere={!project && !client} /> : tasks && !direct && <EmptyState>No open tasks.</EmptyState>}
         </section>
       ) : !data ? (
         loading && <p className="muted text-sm">Loading…</p>

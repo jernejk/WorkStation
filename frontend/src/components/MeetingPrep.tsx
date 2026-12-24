@@ -1,3 +1,4 @@
+import NotConnected from "./NotConnected";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { api } from "../api/client";
 import type { CalEvent, Prep, PrepSource } from "../api/types";
@@ -229,6 +230,7 @@ export function PrepProvider({ children }: { children: ReactNode }) {
               </div>
             </div>
             <div className="flex-1 overflow-y-auto px-6 py-5">
+              <NotConnected what="meeting recaps, Teams chats and SharePoint or OneDrive files, so the brief can't draw on new ones" className="mb-3" onLeave={close} />
               {err ? (
                 <p className="text-sm text-red-600 dark:text-red-400">{err}</p>
               ) : busy && !prep ? (

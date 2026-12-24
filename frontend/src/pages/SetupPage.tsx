@@ -1,4 +1,6 @@
 import EdgeExtensionSetup from "../components/EdgeExtensionSetup";
+import OutlookSignIn, { type Entry } from "../components/OutlookSignIn";
+import { connectionChanged, type Connection, useDirectOutlook, type Way } from "../lib/outlook";
 import ModelSelector from "../components/ModelSelector";
 import { useApi } from "../lib/useApi";
 import Waiting from "../components/Waiting";
@@ -7,7 +9,7 @@ import { AppearanceFields, PersonaliseFields } from "../components/Personalise";
 import { GitHubTokenForm } from "../components/GitHubToken";
 import { OrganisationFields } from "../components/Organisation";
 import { LOCALE } from "../lib/locale";
-import { useEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { api } from "../api/client";
 import type { CopilotUsage, ModelConfig } from "../api/types";
 import { loadSubscriptions, SubscriptionsProgress, type Subscription, type SubscriptionsStatus } from "../lib/azure";
@@ -24,6 +26,7 @@ type Setup = {
   model_enabled: boolean;
   azure: Azure;
   target: { subscription: string; resource_group: string; location: string } | null;
+  app: Connection;
 };
 type Conn = { name: string; label: string; status: string; connected: boolean; portal: string };
 type Profile = { dir: string; name: string; user: string | null };
@@ -105,11 +108,13 @@ const BACK = [
 ];
 
 /** The pages in order, and the conductor's pose on each (frontend/public/setup/<pose>.png; the usual mascot until a page
- *  has its own). A new page is one more line here. */
+ *  has its own). A new page is one more line here. `way`: only for that way of connecting Microsoft 365. */
 const STEPS = [
-  { id: "azure", label: "Azure", pose: "ticket" },
-  { id: "proxy", label: "Proxy", pose: "tracks" },
-  { id: "connections", label: "Connections", pose: "thumbs" },
+  { id: "microsoft365", label: "Microsoft 365", pose: "tracks" },
+  { id: "azure", label: "Azure", pose: "ticket", way: "proxy" },
+  { id: "proxy", label: "Proxy", pose: "tracks", way: "proxy" },
+  { id: "connections", label: "Connections", pose: "thumbs", way: "proxy" },
+  { id: "outlook", label: "Outlook", pose: "thumbs", way: "direct" },
   { id: "model", label: "AI model", pose: "chatting" },
   { id: "browser", label: "Browser", pose: "files" },
   { id: "github", label: "GitHub", pose: "credits" },
@@ -118,20 +123,38 @@ const STEPS = [
   { id: "done", label: "Done", pose: "flag" },
 ] as const;
 type StepId = (typeof STEPS)[number]["id"];
+/** The pages shown for the way chosen (neither's until one is). */
+const stepsFor = (way: Way | null) => STEPS.filter((s) => !("way" in s) || s.way === way);
+const Steps = createContext<ReturnType<typeof stepsFor>>(stepsFor(null));
 /** Anything that takes longer than this gets something to read while it waits. */
 const SLOW = 2500;
 
+/** The two ways to connect Microsoft 365, side by side. Neither is chosen for anyone. */
+const WAYS: { id: Way; label: string; note: string }[] = [
+  {
+    id: "direct",
+    label: "Sign in with Microsoft",
+    note: "Outlook mail and calendar, straight from Microsoft. No Azure subscription needed. Your organisation may need to approve it once. Teams, files and tasks aren't included yet.",
+  },
+  {
+    id: "proxy",
+    label: "Logic App in your Azure subscription",
+    note: "Outlook, Teams, files and tasks. Works where direct sign-in isn't allowed. Needs an Azure subscription; costs very little to run.",
+  },
+];
+
 function Step({ id, title, busy = false, children }: { id: StepId; title: string; busy?: boolean; children: React.ReactNode }) {
-  const i = STEPS.findIndex((s) => s.id === id);
+  const steps = useContext(Steps);
+  const i = steps.findIndex((s) => s.id === id);
   return (
     <section className="card p-6">
       <div className="eyebrow">
-        Step {i + 1} of {STEPS.length}
+        Step {i + 1} of {steps.length}
       </div>
       <h2 className="mt-1 text-lg font-semibold">{title}</h2>
       <div className="mt-3 space-y-3 text-sm">{children}</div>
       <div className="mt-5">
-        <SetupFact index={i} pose={STEPS[i].pose} busy={busy} />
+        <SetupFact index={i} pose={steps[i].pose} busy={busy} />
       </div>
     </section>
   );
@@ -143,10 +166,14 @@ function Err({ e }: { e: string | null | undefined }) {
 
 export default function SetupPage() {
   const [setup, setSetup] = useState<Setup | null>(null);
-  const [step, setStep] = useState<StepId>("azure");
-  const at = STEPS.findIndex((s) => s.id === step);
-  const next = () => setStep(STEPS[Math.min(at + 1, STEPS.length - 1)].id);
-  const [back, setBack] = useState(90);
+  const [step, setStep] = useState<StepId>("microsoft365");
+  const [way, setWay] = useState<Way | null>(null);
+  const [entry, setEntry] = useState<Entry>({}); // kept while looking at the other way
+  const direct = useDirectOutlook();
+  const steps = stepsFor(way);
+  const at = steps.findIndex((s) => s.id === step);
+  const next = () => setStep(steps[Math.min(at + 1, steps.length - 1)].id);
+  const [days, setDays] = useState(90);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [subs, setSubs] = useState<Subscription[] | null>(null);
@@ -168,13 +195,61 @@ export default function SetupPage() {
     setSetup(s);
     return s;
   };
+  /** Where to carry on: after a refresh, or from Settings (?again=1 starts over, ?way= goes to that way's pages). */
+  function resume(s: Setup) {
+    const query = new URLSearchParams(window.location.search);
+    const asked = WAYS.find((w) => w.id === query.get("way"))?.id;
+    const again = query.has("again");
+    const inUse: Way | null = s.app.outlook.active ? "direct" : s.app.proxy_set ? "proxy" : null;
+    const first = (w: Way): StepId => (w === "direct" ? "outlook" : s.target ? "proxy" : "azure");
+    if (asked) {
+      setWay(asked);
+      setStep(!again && asked === inUse ? "model" : first(asked)); // already connected: go on to the model
+    } else if (again) {
+      setWay(inUse);
+    } else if (inUse) {
+      setWay(inUse);
+      setStep("model");
+    } else if (s.target || s.azure.signin !== "none") {
+      setWay("proxy"); // part-way through the Logic App's pages
+      setStep(first("proxy"));
+    }
+  }
   useEffect(() => {
-    load().then((s) => {
-      const again = new URLSearchParams(window.location.search).has("again"); // from Settings: start over
-      if (!s.needed && !again) setStep("model"); // already connected: go on to the model
-      else if (s.target) setStep("proxy");
-    });
+    load()
+      .then(resume)
+      .catch((e) => setErr((e as Error).message));
   }, []);
+
+  /** Show this way's pages, and remember it in the address so a refresh comes back to it. */
+  function follow(w: Way, to: StepId) {
+    const url = new URL(window.location.href);
+    url.searchParams.set("way", w);
+    window.history.replaceState(null, "", url);
+    setWay(w);
+    setErr(null);
+    setStep(to);
+  }
+  const app = setup?.app;
+  const switching = way === "proxy" && !!app?.outlook.active && !!app.proxy_set;
+  async function useProxySetUp() {
+    await act(async () => {
+      await api.post("/api/setup/outlook/proxy");
+      connectionChanged();
+      await load();
+      follow("proxy", "model");
+    });
+  }
+  /** From direct sign-in: on to the Logic App, whether it's already there or still to set up. */
+  async function useLogicApp() {
+    if (app?.outlook.active && app.proxy_set) await useProxySetUp();
+    else follow("proxy", app?.proxy_set ? "model" : setup?.target ? "proxy" : "azure");
+  }
+  const back = (
+    <button type="button" className="btn-secondary" onClick={() => (setErr(null), setStep("microsoft365"))}>
+      Back
+    </button>
+  );
 
   // Poll while Azure is doing something in the background.
   const waiting = setup?.azure.signin === "pending" || setup?.azure.deploy === "running";
@@ -316,6 +391,7 @@ export default function SetupPage() {
   const allConnected = !!conns?.length && conns.every((c) => c.connected);
 
   return (
+    <Steps.Provider value={steps}>
     <div className="min-h-full bg-slate-50 py-10 dark:bg-slate-900">
       <div className="mx-auto max-w-2xl space-y-5 px-4">
         <div className="flex items-center gap-3">
@@ -325,11 +401,12 @@ export default function SetupPage() {
             <p className="text-sm muted">About 10 minutes. Choose where your work is analysed in the AI model step.</p>
           </div>
         </div>
-        <ol className="flex flex-wrap gap-2 text-xs">
-          {STEPS.map((s, i) => (
+        <ol className="flex flex-wrap gap-2 text-xs" aria-label="Setup steps">
+          {steps.map((s, i) => (
             <li
               key={s.id}
               aria-label={i < at ? `${s.label} (done)` : undefined}
+              aria-current={i === at ? "step" : undefined}
               className={`rounded-full px-2.5 py-1 ${i === at ? "bg-brand-600 text-white" : i < at ? "bg-brand-100 text-brand-800 dark:bg-brand-900/50 dark:text-brand-200" : "bg-slate-200 text-slate-600 dark:bg-slate-700 dark:text-slate-300"}`}
             >
               {s.label}
@@ -337,7 +414,59 @@ export default function SetupPage() {
           ))}
         </ol>
 
-        {step === "azure" && (
+        {!setup && !err && <p className="muted">Loading…</p>}
+
+        {setup && step === "microsoft365" && (
+          <Step id="microsoft365" title="Connect Microsoft 365" busy={busy}>
+            <p>
+              Choose how WorkStation reads your Microsoft 365. Which one works can depend on your organisation. You can switch at any time in{" "}
+              <strong>Settings</strong>.
+            </p>
+            <fieldset className="grid gap-3 sm:grid-cols-2">
+              <legend className="sr-only">How to connect Microsoft 365</legend>
+              {WAYS.map((w) => (
+                <label
+                  key={w.id}
+                  className={`flex cursor-pointer items-start gap-3 rounded-lg border p-4 ${way === w.id ? "border-brand-600 ring-2 ring-brand-600 dark:border-brand-400 dark:ring-brand-400" : "border-slate-200 dark:border-slate-600"}`}
+                >
+                  <input type="radio" name="way" className="mt-1" checked={way === w.id} onChange={() => setWay(w.id)} aria-labelledby={`way-${w.id}`} aria-describedby={`way-${w.id}-note`} />
+                  <span>
+                    <span id={`way-${w.id}`} className="block font-semibold">
+                      {w.label}
+                    </span>
+                    <span id={`way-${w.id}-note`} className="mt-1 block">
+                      {w.note}
+                    </span>
+                    {w.id === "direct" && !setup.app.outlook.published && (
+                      <span className="mt-1 block muted">Needs an application (client) ID, from your IT team or one you register.</span>
+                    )}
+                  </span>
+                </label>
+              ))}
+            </fieldset>
+            {switching && (
+              <p>
+                Your Logic App is already set up. Continue switches WorkStation to it. Your Microsoft sign-in is kept, and so is what's been collected.
+              </p>
+            )}
+            <button className="btn-primary" disabled={!way || busy} onClick={() => way && (switching ? useProxySetUp() : follow(way, way === "direct" ? "outlook" : "azure"))}>
+              Continue
+            </button>
+          </Step>
+        )}
+
+        {setup && step === "outlook" && (
+          <Step id="outlook" title="Sign in with Microsoft">
+            <p>
+              WorkStation reads your Outlook mail, calendar and profile as you, straight from Microsoft. Signing in only lets it read. Saving drafts and
+              booking calendar blocks ask for more, only if you turn them on in <strong>Settings</strong>.
+            </p>
+            <OutlookSignIn outlook={setup.app.outlook} entry={entry} setEntry={setEntry} onSettled={load} onUseProxy={useLogicApp} onContinue={next} />
+            {back}
+          </Step>
+        )}
+
+        {setup && step === "azure" && (
           <Step id="azure" title="Sign in to Azure" busy={az?.signin === "pending"}>
             <p>
               WorkStation reads your mail, calendar and Teams through a small Logic App in <strong>your own</strong> Azure subscription. It only
@@ -345,7 +474,8 @@ export default function SetupPage() {
             </p>
             <button className="btn-primary" disabled={busy || az?.signin === "pending"} onClick={() => act(async () => setSetup({ ...setup!, azure: await api.post<Azure>("/api/setup/azure/signin") }))}>
               {az?.signin === "pending" ? "Waiting for you to sign in in the browser…" : "Sign in to Azure"}
-            </button>
+            </button>{" "}
+            {back}
             {az?.signin === "pending" && (
               <Waiting extras={false} delay={SLOW} steps={["Waiting for you to sign in, in the browser tab WorkStation opened…"]} />
             )}
@@ -361,7 +491,8 @@ export default function SetupPage() {
                 <p>WorkStation was restarted since you signed in. Sign in again to carry on.</p>
                 <button className="btn-primary" onClick={() => act(async () => setSetup({ ...setup!, azure: await api.post<Azure>("/api/setup/azure/signin") }))}>
                   {az?.signin === "pending" ? "Waiting for you to sign in…" : "Sign in to Azure"}
-                </button>
+                </button>{" "}
+                {back}
               </>
             ) : (
               <>
@@ -428,6 +559,7 @@ export default function SetupPage() {
                       Already created: go to connections
                     </button>
                   )}
+                  {az?.deploy !== "running" && back}
                 </div>
                 <Err e={az?.deploy === "error" ? az.deploy_error : null} />
                 {az?.deploy === "running" && (
@@ -489,6 +621,7 @@ export default function SetupPage() {
               <button className="btn-primary" disabled={busy || !conns} onClick={() => act(async () => { await api.post("/api/setup/finish"); await load(); setStep("model"); })}>
                 {allConnected ? "Continue" : "Continue with what's connected"}
               </button>
+              {back}
             </div>
             {conns && !allConnected && <p className="text-xs muted">Anything not connected is skipped when WorkStation collects; you can come back to it from Settings.</p>}
           </Step>
@@ -496,7 +629,13 @@ export default function SetupPage() {
 
         {step === "model" && (
           <Step id="model" title="AI model" busy={busy}>
-            {model.data && <ModelSelector data={model.data} onAccountChange={model.reload} onSaved={next} onSkip={next} />}
+            {way === "direct" && !setup?.target && model.data && !model.data.enabled && (
+              <p className="muted">
+                WorkStation can create an Azure AI model for you only as part of setting up the Logic App. Choose another provider, enter an Azure
+                deployment you already have, or skip for now.
+              </p>
+            )}
+            {model.data && <ModelSelector data={model.data} onAccountChange={model.reload} onSaved={next} onSkip={next} canCreate={way !== "direct" || !!setup?.target} />}
             {model.loading && <p>Loading model settings…</p>}
             {model.error && <><Err e={model.error} /><button className="btn-secondary" onClick={model.reload}>Try again</button></>}
           </Step>
@@ -573,6 +712,7 @@ export default function SetupPage() {
               Who you work for, so WorkStation can tell colleagues from partners and clients. It's worked out from your sign-in; check it, add any other
               domains your colleagues use, and any partners you work alongside. You can change it later in <strong>Settings</strong>.
             </p>
+            {direct && <p className="muted">With direct sign-in, WorkStation can't read your organisation's name from the directory, so type it here.</p>}
             <div className="rounded-lg border border-slate-200 p-4 dark:border-slate-700">
               <OrganisationFields probe saveLabel="Save and continue" onSaved={next} />
             </div>
@@ -583,7 +723,7 @@ export default function SetupPage() {
           <Step id="you" title="Make it yours">
             <p>
               A few things about you, so WorkStation fits how you work. You can change any of them later in <strong>Settings</strong>, along with
-              people to keep out of WorkStation and what to keep from Viva Engage.
+              people to keep out of WorkStation{direct ? "." : " and what to keep from Viva Engage."}
             </p>
             <div className="space-y-5 rounded-lg border border-slate-200 p-4 dark:border-slate-700">
               <AppearanceFields />
@@ -602,14 +742,14 @@ export default function SetupPage() {
               <legend className="px-1 text-sm font-semibold">How far back should it go?</legend>
               {BACK.map((o) => (
                 <label key={o.days} className="flex cursor-pointer items-start gap-2 text-sm">
-                  <input type="radio" name="back" className="mt-1" checked={back === o.days} onChange={() => setBack(o.days)} />
+                  <input type="radio" name="back" className="mt-1" checked={days === o.days} onChange={() => setDays(o.days)} />
                   <span>
                     <strong>{o.label}</strong> <span className="muted">{o.note}</span>
                   </span>
                 </label>
               ))}
               <p className="text-xs muted">
-                Older email and chats are fetched in the background between collections, so you can use WorkStation straight away. You can fetch more any
+                Older email{direct ? " is" : " and chats are"} fetched in the background between collections, so you can use WorkStation straight away. You can fetch more any
                 time in <strong>Settings → History</strong>.
               </p>
             </fieldset>
@@ -622,7 +762,7 @@ export default function SetupPage() {
                 Skipped the Edge extension? Tray menu → <strong>Set up the Edge extension</strong> any time.
               </li>
             </ul>
-            <button className="btn-primary" disabled={busy} onClick={() => act(async () => { if (back > 14) await api.post("/api/history", { days: back }); await api.post("/api/run"); window.location.assign("/"); })}>
+            <button className="btn-primary" disabled={busy} onClick={() => act(async () => { if (days > 14) await api.post("/api/history", { days }); await api.post("/api/run"); window.location.assign("/"); })}>
               Start collecting
             </button>
           </Step>
@@ -636,5 +776,6 @@ export default function SetupPage() {
         <Err e={err} />
       </div>
     </div>
+    </Steps.Provider>
   );
 }

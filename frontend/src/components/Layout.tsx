@@ -11,6 +11,7 @@ import { useUsage } from "../lib/usage";
 import WhatsNew from "./WhatsNew";
 import { UpdateNote } from "./UpdateNow";
 import CollectionWarning from "./CollectionWarning";
+import { useConnectionChanged } from "../lib/outlook";
 
 function navClass({ isActive }: { isActive: boolean }): string {
   return [
@@ -95,6 +96,7 @@ function Section({ children }: { children: ReactNode }) {
 
 export default function Layout({ children }: { children: ReactNode }) {
   const { data: status, reload: reloadStatus } = useApi<StatusInfo>("/api/status", 30000);
+  useConnectionChanged(reloadStatus); // a new sign-in or a switch clears the other's warning at once
   const { data: pinned } = usePinned(120000);
   const run = status?.active_run;
   const last = status?.last_run;

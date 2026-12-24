@@ -1,3 +1,4 @@
+import NotConnected from "../components/NotConnected";
 import { useMemo, useState } from "react";
 import type { PersonRow, StatusInfo } from "../api/types";
 import EmptyState from "../components/EmptyState";
@@ -288,6 +289,7 @@ export default function PeoplePage() {
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
             Who you deal with, last 30 days{data ? ` · ${data.length} people, ${partners ? `${partners} from partners, ` : ""}${ext} external` : ""}. Hover anyone for their card.
           </p>
+            <NotConnected what="Teams and Viva Engage messages, people photos and directory details" />
         </div>
         <span className="inline-flex overflow-hidden rounded-lg border border-slate-200 text-xs dark:border-slate-600" role="group" aria-label="View">
           <button type="button" className={seg(view === "orbit")} aria-pressed={view === "orbit"} onClick={() => setView("orbit")}>

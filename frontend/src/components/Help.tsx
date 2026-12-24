@@ -1,3 +1,4 @@
+import { useDirectOutlook } from "../lib/outlook";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link, useLocation } from "react-router-dom";
@@ -162,6 +163,7 @@ export function PageHelp() {
 /** Manage → Help: how WorkStation works, then every page's help. */
 export default function HelpPage() {
   const [reset, setReset] = useState(false);
+  const direct = useDirectOutlook();
   return (
     <div className="space-y-6">
       <div>
@@ -181,9 +183,12 @@ export default function HelpPage() {
       <section className="card space-y-2 p-5 text-sm">
         <h2 className="text-lg font-semibold">How it works</h2>
         <p>
-          WorkStation runs on your laptop and lives in the tray. Every 15 minutes, while it's running, it reads what's new in your Microsoft 365 (mail,
-          Teams, calendar, files, Engage, tasks, notes) through your own Logic App, stores it here, sorts it by client and topic, and uses your AI model
-          to work out what needs you. It only reads; it never sends or changes anything. Closing the window leaves it running; Quit in the tray stops it.
+          WorkStation runs on your laptop and lives in the tray. Every 15 minutes, while it's running, it reads what's new in{" "}
+          {direct
+            ? "your Outlook mail and calendar, straight from Microsoft with your sign-in"
+            : "your Microsoft 365 (mail, Teams, calendar, files, Engage, tasks, notes) through your own Logic App"}
+          , stores it here, sorts it by client and topic, and uses your AI model to work out what needs you. It only reads; it never sends or changes
+          anything. Closing the window leaves it running; Quit in the tray stops it.
         </p>
         <p>
           <strong>Ask vs Ask in a topic:</strong> the Ask page searches everything across all your work. A topic's Ask tab answers about that client or

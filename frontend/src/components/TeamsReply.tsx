@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
 import { api } from "../api/client";
 import type { EmailDraft, TeamsPosted } from "../api/types";
+import { useDirectOutlook } from "../lib/outlook";
 
 /** "↩ Reply" chip on a list row, next to ✨ Copilot. */
 export function ReplyChip({ onClick, title = "Reply: WorkStation drafts it, you check it" }: { onClick: () => void; title?: string }) {
@@ -38,6 +39,7 @@ export function TeamsReply({ thread, title, about, webUrl, onClose }: { thread: 
   const [posted, setPosted] = useState<TeamsPosted | null>(null);
   const [undone, setUndone] = useState(false);
   const [copied, setCopied] = useState(false);
+  const direct = useDirectOutlook();
 
   useEffect(() => {
     let live = true;
@@ -144,7 +146,7 @@ export function TeamsReply({ thread, title, about, webUrl, onClose }: { thread: 
             {draft && (
               <>
                 <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400" htmlFor="teams-reply-body">
-                  Your reply (edit it before you post)
+                  Your reply (edit it before you {direct ? "copy it" : "post"})
                 </label>
                 <textarea id="teams-reply-body" className="input min-h-[8rem] w-full leading-relaxed" value={body} onChange={(e) => setBody(e.target.value)} />
                 <div className="flex items-center gap-2">
@@ -161,7 +163,7 @@ export function TeamsReply({ thread, title, about, webUrl, onClose }: { thread: 
                   </button>
                 </div>
                 <div className="flex flex-wrap items-center gap-2 pt-1">
-                  {draft.can_post && (
+                  {draft.can_post && !direct && (
                     <button type="button" className="btn-primary" onClick={post} disabled={!!busy || !body.trim()}>
                       {busy === "posting" ? "Posting…" : "Post"}
                     </button>
@@ -176,7 +178,9 @@ export function TeamsReply({ thread, title, about, webUrl, onClose }: { thread: 
                   )}
                 </div>
                 <p className="text-xs muted">
-                  {draft.can_post ? (
+                  {direct ? (
+                    "Posting to Teams is not connected with direct sign-in. Copy it into the chat."
+                  ) : draft.can_post ? (
                     "Post sends exactly what's in the box to this chat, as you. You can take it back for a few minutes."
                   ) : (
                     <>
