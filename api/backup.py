@@ -9,6 +9,8 @@ from sqlalchemy.exc import SQLAlchemyError
 from saw import appconfig, backup, chatgpt_auth, llmconfig, org, setup_azure, setup_model
 from saw.db import SessionLocal
 
+from .ask import paused
+
 
 def local(request: Request, response: Response):
     host = request.headers.get("host", "")
@@ -127,7 +129,8 @@ def restore(body: Restore):
     with backup.exclusive(wait=True):
         if setup_azure.busy() or chatgpt_auth.status()["pending"] or setup_model.job["status"] == "running":
             raise backup.BackupError("Finish signing in or setting up your model before restoring.")
-        reconnect = backup.restore(body.path, body.phrase.get_secret_value(), body.id, body.index)
+        with paused():
+            reconnect = backup.restore(body.path, body.phrase.get_secret_value(), body.id, body.index)
         setup_azure.clear_local_signin()
         setup_model.job.update(status="idle", step=None, error=None, result=None)
         with SessionLocal() as s:

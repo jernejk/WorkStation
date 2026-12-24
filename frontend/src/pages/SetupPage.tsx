@@ -229,7 +229,7 @@ function Start({ hasData, reconnect, running, onContinue }: {
       )}
       {/* Stays on the page when hidden, so changing your mind loses nothing. */}
       <div hidden={choice !== "restore"}>
-        <RestoreFlow hasData={hasData} />
+        <RestoreFlow />
       </div>
     </Step>
   );

@@ -137,7 +137,7 @@ export default function BackupSettings() {
             </button>
             {/* Stays on the page when closed, so what was entered is kept. */}
             <div className="mt-3" hidden={open !== "restore"}>
-              <RestoreFlow hasData backupOn={data.enabled} />
+              <RestoreFlow backupOn={data.enabled} />
             </div>
           </div>
         )}

@@ -4,6 +4,7 @@ import json
 import logging
 import queue
 import threading
+from contextlib import contextmanager
 from datetime import datetime, timezone
 
 import httpx
@@ -14,6 +15,7 @@ from sqlalchemy.orm import Session
 
 from saw.attachments import question_content
 from saw import ask
+from saw.backup import BackupError
 from saw.db import SessionLocal
 from saw.knowledge import profile_text
 from saw.state import get_state
@@ -23,6 +25,26 @@ router = APIRouter(prefix="/api/ask")
 
 _lock = threading.Lock()
 _answering: set[int] = set()  # the questions (AskMessage ids) being answered now
+_restoring = False
+
+
+@contextmanager
+def paused():
+    """While a restore replaces the database: an answer to an earlier question must not land in a restored conversation."""
+    global _restoring
+    with _lock:
+        if _answering:
+            raise BackupError("Ask is still answering a question. Try again when it has finished.")
+        _restoring = True
+    try:
+        yield
+    finally:
+        _restoring = False
+
+
+def _not_restoring():
+    if _restoring:
+        raise HTTPException(409, "WorkStation is restoring a backup. Ask again when it has finished.")
 
 
 def db():
@@ -194,6 +216,7 @@ def _unanswered(s: Session, sid: int, question: str, files: list) -> ask.AskMess
 
 @router.post("/sessions/{sid}/messages")
 def post_message(sid: int, body: MessageIn, s: Session = Depends(db)):
+    _not_restoring()
     a = _get(s, sid)
     question = body.content.strip()
     if not question:
@@ -215,6 +238,7 @@ def post_message(sid: int, body: MessageIn, s: Session = Depends(db)):
     s.commit()
     session_payload, user_payload = ask.session_out(a), ask.message_out(user_msg)
     with _lock:
+        _not_restoring()
         if user_msg.id in _answering:
             raise HTTPException(409, "WorkStation is still working on that question. The answer shows here when it's ready.")
         _answering.add(user_msg.id)

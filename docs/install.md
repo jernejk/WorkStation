@@ -87,10 +87,11 @@ problem.
 1. Choose the folder that holds **WorkStation backups**. OneDrive and Google Drive folders found on this PC are offered
    by name. On a new PC, sign in to the sync app first and let it finish syncing, or make the folder available offline.
 2. Enter your recovery passphrase, then pick a backup by its PC name, date and time.
-3. Choose **Restore this backup**. WorkStation checks all of it before changing anything. If this PC already has data,
-   you're asked to confirm that the backup replaces it.
+3. Choose **Restore this backup**. First tick that it replaces everything WorkStation has on this PC. WorkStation
+   checks the whole backup before changing anything.
 4. **Restored** lists what to reconnect. Sign-ins and keys are never in a backup, so setup takes you through only those
-   steps, starting with Microsoft 365.
+   steps, starting with Microsoft 365. Connect the same Microsoft 365 account: with a different one, nothing is
+   collected.
 
 A backup made by a newer WorkStation needs you to update first.
 

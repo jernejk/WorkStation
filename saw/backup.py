@@ -51,7 +51,7 @@ CACHES = {"person_photo", "org_icon"}
 # Opt in to portable state. New sign-ins, installation ids, jobs, cursors and caches stay here.
 PORTABLE = {
     appconfig.KEY, llmconfig.KEY, org.KEY, "me.manager", "manager.migrated", "followups_since",
-    "exclusions.personal_addresses", "engage.interests", "topics.rejected", "files.rejected",
+    "me", "exclusions.personal_addresses", "engage.interests", "topics.rejected", "files.rejected",
     "azure.usage.settings", "copilot.usage.history", "cowork.usage.history", "cowork.me.totals",
     "cowork.me.daily", "llm.usage", "seed.examples_removed",
 }
@@ -87,6 +87,8 @@ def _portable(key, value):
         if sub:
             saved["subscription"] = {k: sub[k] for k in ("provider", "model")}
         return saved
+    if key == "me" and value:
+        return {**value, "fetched": None}  # whose work this is: the next connection has to be the same account
     if key == "azure.usage.settings":
         return {"credit": value.get("credit")} if value else {}
     return value
@@ -115,17 +117,15 @@ def _lines(conn, table):
             values = []
             for col, value in zip(columns, row):
                 if isinstance(col.type, JSON):
-                    if table.name == "sync_state":
-                        value = _portable(row.key, value)
-                    value = None if next(nulls) else [_clean(value)]
+                    if table.name == "sync_state":  # the only table that holds sign-ins and keys
+                        value = _clean(_portable(row.key, value))
+                    value = None if next(nulls) else [value]
                 elif isinstance(value, datetime):
                     value = _utc(value).isoformat()
                 elif isinstance(value, date):
                     value = value.isoformat()
                 elif isinstance(value, bytes):
                     value = base64.b64encode(value).decode()
-                elif isinstance(value, str) and value.startswith(secret.DPAPI):
-                    value = ""  # not PLAIN here: a message may well start with "plain:"
                 values.append(value)
             yield _json(values) + b"\n", [values[i] for i in pk]
 
@@ -252,7 +252,7 @@ def _reconnect(conn):
     app = rows.get(appconfig.KEY) or {}
     model = rows.get(llmconfig.KEY) or {}
     provider = (model.get("subscription") or {}).get("provider")
-    steps = [("microsoft365", "Connect Microsoft 365 again.")]
+    steps = [("microsoft365", "Connect Microsoft 365 again, with the same account.")]
     if provider == "copilot":
         steps.append(("model", "Add your GitHub Copilot token for the AI model."))
     elif provider == "chatgpt":
@@ -331,9 +331,12 @@ def _row(table, columns, line):
         if row["key"] not in PORTABLE:
             raise BackupError(DAMAGED)
         row["value"] = _clean(_portable(row["key"], row["value"]))
-        if row["key"] == llmconfig.KEY and row["value"].get("subscription"):
-            # Remember the provider/model, but leave it disconnected.
-            row["value"]["subscription"]["credential"] = ""
+        if row["key"] == llmconfig.KEY:
+            # Remember the model, but leave it disconnected. A key in this PC's .env belongs to another endpoint.
+            if "base_url" in row["value"]:
+                row["value"]["api_key"] = ""
+            if row["value"].get("subscription"):
+                row["value"]["subscription"]["credential"] = ""
     return row
 
 

@@ -43,8 +43,8 @@ Daily backup is **off** until you turn it on, in setup or **Settings → Backup*
 
 - **What goes in:** what WorkStation has collected and what you've added. That includes mail, Teams chats, Viva Engage
   threads, meetings and recaps, the files list, tasks, browsing history from your work Edge profiles, Copilot session
-  titles, Ask conversations and their attachments, notes, your Profile, clients and topics, and your settings. Each
-  backup also records the PC's name, the time and WorkStation's version.
+  titles, Ask conversations and their attachments, notes, your Profile, clients and topics, your settings, and your
+  name, job title and work email address. Each backup also records the PC's name, the time and WorkStation's version.
 - **What's left out:** every sign-in and key (the Logic App address, AI keys and tokens, Azure, ChatGPT and GitHub
   sign-ins), your Edge profile choice, people's photos and organisations' icons (they're fetched again), and the usage
   summary's installation ID.

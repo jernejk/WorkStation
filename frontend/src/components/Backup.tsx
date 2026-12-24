@@ -320,10 +320,10 @@ export function ChangePassphrase({ onDone }: { onDone: () => void }) {
 }
 
 /**
- * Choose the folder, unlock it, pick a backup and restore it. `hasData`: there's something on this PC it would replace, so
- * that has to be confirmed. Each step keeps what was entered, so going back loses nothing.
+ * Choose the folder, unlock it, pick a backup, confirm that it replaces what's here, and restore it. Each step keeps what
+ * was entered, so going back loses nothing.
  */
-export function RestoreFlow({ hasData, backupOn = false }: { hasData: boolean; backupOn?: boolean }) {
+export function RestoreFlow({ backupOn = false }: { backupOn?: boolean }) {
   const [stage, setStage] = useState<"folder" | "phrase" | "pick">("folder");
   const [folder, setFolder] = useState(NOTHING_CHOSEN);
   const [phrase, setPhrase] = useState("");
@@ -427,44 +427,42 @@ export function RestoreFlow({ hasData, backupOn = false }: { hasData: boolean; b
         </div>
       </fieldset>
       {list.warnings.length > 0 && <Note>Some backups here couldn't be read, so they aren't listed. {list.warnings.join(" ")}</Note>}
-      {hasData && (
-        <Note>
-          <label className="flex items-start gap-2">
-            <input type="checkbox" className="mt-1" checked={sure} disabled={!!busy} onChange={(e) => setSure(e.target.checked)} />
-            <span>
-              <strong>Replace everything</strong> WorkStation has on this PC (collected data, notes and settings) with this backup; this can't be
-              undone.
-            </span>
-          </label>
-          {backupOn && (
-            <div className="mt-2 flex flex-wrap items-center gap-3 pl-6">
-              <button
-                type="button"
-                className="btn-secondary bg-white dark:bg-slate-800"
-                disabled={!!busy}
-                onClick={() =>
-                  run("backing-up", async () => {
-                    setSaved(false);
-                    const r = await api.post<BackupStatus>("/api/backup/now", {});
-                    if (r.error) throw new Error(r.error);
-                    setSaved(true);
-                  })
-                }
-              >
-                Back up now first
-              </button>
-              {saved && <span role="status">Backed up.</span>}
-            </div>
-          )}
-        </Note>
-      )}
+      <Note>
+        <label className="flex items-start gap-2">
+          <input type="checkbox" className="mt-1" checked={sure} disabled={!!busy} onChange={(e) => setSure(e.target.checked)} />
+          <span>
+            <strong>Replace everything</strong> WorkStation has on this PC (collected data, notes and settings) with this backup; this can't be
+            undone.
+          </span>
+        </label>
+        {backupOn && (
+          <div className="mt-2 flex flex-wrap items-center gap-3 pl-6">
+            <button
+              type="button"
+              className="btn-secondary bg-white dark:bg-slate-800"
+              disabled={!!busy}
+              onClick={() =>
+                run("backing-up", async () => {
+                  setSaved(false);
+                  const r = await api.post<BackupStatus>("/api/backup/now", {});
+                  if (r.error) throw new Error(r.error);
+                  setSaved(true);
+                })
+              }
+            >
+              Back up now first
+            </button>
+            {saved && <span role="status">Backed up.</span>}
+          </div>
+        )}
+      </Note>
       <Problem>{err}</Problem>
       {busy && <Progress progress={backup?.progress} otherwise={busy === "restoring" ? PROGRESS.checking : PROGRESS.backing_up} />}
       <div className="flex flex-wrap gap-2">
         <button
           type="button"
           className="btn-primary"
-          disabled={!!busy || !copy || (hasData && !sure)}
+          disabled={!!busy || !copy || !sure}
           onClick={() =>
             run("restoring", async () => {
               const r = await api.post<{ reconnect: Reconnect[] }>("/api/backup/restore", { path, phrase, id: copy!.id, index: copy!.index, replace: true });

@@ -13,6 +13,7 @@ from sqlalchemy import JSON, null, select
 
 os.environ.setdefault("SAW_DATABASE_URL", "sqlite:///./backup-test.db")
 
+from api import ask as ask_api  # noqa: E402
 from api.main import app  # noqa: E402
 from saw import appconfig, backup as b, llmconfig, org, secret, setup_azure  # noqa: E402
 from saw.actions import ActionLog  # noqa: E402
@@ -60,7 +61,7 @@ def _raw(archive, name):
                                  for table, spec in m["tables"].items() for blob, _ in spec["blocks"])
 
 
-def test_round_trip_excludes_secrets_even_inside_another_table(folder):
+def test_round_trip_excludes_secrets(folder):
     marker = "private canary"
     with SessionLocal.begin() as s:
         for key in ("azure.token_cache", "chatgpt.account", "setup.target", "ai.managed", "ai.keeper",
@@ -70,11 +71,10 @@ def test_round_trip_excludes_secrets_even_inside_another_table(folder):
                                       "browser_profiles": [marker], "future_secret": marker})
         set_state(s, llmconfig.KEY, {"api_key": marker, "model": "example",
                                       "subscription": {"provider": "copilot", "model": "example", "credential": marker}})
-        set_state(s, org.KEY, {"name": "Kestrel", "other": [{"anything": secret.protect(marker)}]})
+        set_state(s, org.KEY, {"name": "Kestrel", "other": [{"anything": secret.protect(marker), "access_token": marker}]})
+        set_state(s, "me", {"id": "A1", "name": "Alex Morgan", "fetched": NOW.isoformat()})
         s.add(OrgIcon(domain="kestrel.example", data=marker.encode()))
-        s.add(Item(id="one", thread_key="two", source="mail", ts=NOW, body="Résumé 🐦",
-                   meta={"future": [secret.protect(marker), "dpapi:" + marker, "plain:" + marker, None],
-                         "nested": {"access_token": marker}}))
+        s.add(Item(id="one", thread_key="two", source="mail", ts=NOW, body="Résumé 🐦", meta={"list": ["a", None], "nested": {}}))
     archive, name = _first(folder)
     data = _raw(archive, name)
     assert marker.encode() not in data and b"dpapi:" not in data and b"plain:" not in data
@@ -93,7 +93,8 @@ def test_round_trip_excludes_secrets_even_inside_another_table(folder):
         assert s.get(ActionLog, 1).about_id == 2
         assert s.get(OrgIcon, "kestrel.example") is None
         assert s.get(Item, "one").body == "Résumé 🐦"
-        assert s.get(Item, "one").meta == {"future": [None], "nested": {}}
+        assert s.get(Item, "one").meta == {"list": ["a", None], "nested": {}}
+        assert get_state(s, "me") == {"id": "A1", "name": "Alex Morgan", "fetched": None}  # to compare with the next sign-in
         assert b._utc(s.get(Item, "one").ts) == NOW
         assert s.scalars(select(Project.suggestion.is_(None)).order_by(Project.id)).all() == [True, False]
         assert get_state(s, appconfig.KEY) == {"english": "Australian English"}
@@ -295,11 +296,44 @@ def test_a_damaged_file_is_written_again_and_an_unreadable_old_index_stops_nothi
 
 def test_a_message_that_looks_like_a_marker_is_kept(folder):
     with SessionLocal.begin() as s:
-        s.add(Item(id="one", thread_key="two", source="mail", ts=NOW, body="plain: a note from Kestrel"))
+        for ident, marker in (("one", "plain:"), ("two", "dpapi:")):
+            s.add(Item(id=ident, thread_key="two", source="mail", ts=NOW, body=marker + " a note from Kestrel",
+                       meta={"token": marker + " a word"}))
     archive, name = _first(folder)
     b.restore(folder, PHRASE, archive.name, name)
     with SessionLocal() as s:
-        assert s.get(Item, "one").body == "plain: a note from Kestrel"
+        for ident, marker in (("one", "plain:"), ("two", "dpapi:")):
+            assert s.get(Item, ident).body == marker + " a note from Kestrel"
+            assert s.get(Item, ident).meta == {"token": marker + " a word"}
+
+
+def test_a_restored_model_waits_for_its_own_key(folder, monkeypatch):
+    monkeypatch.setitem(settings.__pydantic_private__, "_subscription", None)
+    for f in llmconfig.FIELDS:
+        monkeypatch.setattr(settings, "llm_" + f, getattr(settings, "llm_" + f))
+    with SessionLocal.begin() as s:
+        llmconfig.save(s, "https://kestrel.example/openai/v1", "example", "", "kestrel-key")
+    archive, name = _first(folder)
+    b.restore(folder, PHRASE, archive.name, name)
+    monkeypatch.setitem(llmconfig.ENV, "api_key", "key-for-another-endpoint")
+    with SessionLocal.begin() as s:
+        llmconfig.load(s)
+        assert settings.llm_base_url == "https://kestrel.example/openai/v1" and not settings.llm_api_key
+        assert not settings.llm_enabled and not llmconfig.view(s)["api_key_set"]
+        assert llmconfig.save(s, "https://kestrel.example/openai/v1", "example", "", "kestrel-key")["enabled"]
+
+
+def test_ask_and_restore_never_overlap():
+    c = TestClient(app, base_url="http://127.0.0.1")
+    ask_api._answering.add(1)
+    try:
+        with pytest.raises(b.BackupError, match="still answering"), ask_api.paused():
+            pass
+    finally:
+        ask_api._answering.discard(1)
+    with ask_api.paused():
+        assert c.post("/api/ask/sessions/1/messages", json={"content": "Hello"}).status_code == 409
+    assert not ask_api._restoring
 
 
 def test_large_rows_and_incremental_edit(folder, monkeypatch):
