@@ -104,22 +104,34 @@ const BACK = [
   { days: 365, label: "The last year", note: "The fullest picture, for long-running clients. Takes the longest to fetch." },
 ];
 
-const STEPS = ["Azure", "Proxy", "Connections", "AI model", "Browser", "GitHub", "Organisation", "You", "Done"];
-/** The conductor's pose on each page (frontend/public/setup/<pose>.png; the usual mascot until a page has its own). */
-const POSES = ["ticket", "tracks", "thumbs", "chatting", "files", "credits", "organisation", "dog", "flag"];
+/** The pages in order, and the conductor's pose on each (frontend/public/setup/<pose>.png; the usual mascot until a page
+ *  has its own). A new page is one more line here. */
+const STEPS = [
+  { id: "azure", label: "Azure", pose: "ticket" },
+  { id: "proxy", label: "Proxy", pose: "tracks" },
+  { id: "connections", label: "Connections", pose: "thumbs" },
+  { id: "model", label: "AI model", pose: "chatting" },
+  { id: "browser", label: "Browser", pose: "files" },
+  { id: "github", label: "GitHub", pose: "credits" },
+  { id: "organisation", label: "Organisation", pose: "organisation" },
+  { id: "you", label: "You", pose: "dog" },
+  { id: "done", label: "Done", pose: "flag" },
+] as const;
+type StepId = (typeof STEPS)[number]["id"];
 /** Anything that takes longer than this gets something to read while it waits. */
 const SLOW = 2500;
 
-function Step({ n, title, busy = false, children }: { n: number; title: string; busy?: boolean; children: React.ReactNode }) {
+function Step({ id, title, busy = false, children }: { id: StepId; title: string; busy?: boolean; children: React.ReactNode }) {
+  const i = STEPS.findIndex((s) => s.id === id);
   return (
     <section className="card p-6">
       <div className="eyebrow">
-        Step {n} of {STEPS.length}
+        Step {i + 1} of {STEPS.length}
       </div>
       <h2 className="mt-1 text-lg font-semibold">{title}</h2>
       <div className="mt-3 space-y-3 text-sm">{children}</div>
       <div className="mt-5">
-        <SetupFact index={n - 1} pose={POSES[n - 1]} busy={busy} />
+        <SetupFact index={i} pose={STEPS[i].pose} busy={busy} />
       </div>
     </section>
   );
@@ -131,7 +143,9 @@ function Err({ e }: { e: string | null | undefined }) {
 
 export default function SetupPage() {
   const [setup, setSetup] = useState<Setup | null>(null);
-  const [step, setStep] = useState(0);
+  const [step, setStep] = useState<StepId>("azure");
+  const at = STEPS.findIndex((s) => s.id === step);
+  const next = () => setStep(STEPS[Math.min(at + 1, STEPS.length - 1)].id);
   const [back, setBack] = useState(90);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -143,7 +157,7 @@ export default function SetupPage() {
   const [regionsNote, setRegionsNote] = useState<string | null>(null);
   const regionChosen = useRef(false); // picked by hand: kept when the subscription changes, if it has it
   const [conns, setConns] = useState<Conn[] | null>(null);
-  const model = useApi<ModelConfig>(step === 3 ? "/api/settings/model" : null);
+  const model = useApi<ModelConfig>(step === "model" ? "/api/settings/model" : null);
   const [profiles, setProfiles] = useState<Profile[] | null>(null);
   const [picked, setPicked] = useState<string[]>([]);
   const [gh, setGh] = useState<CopilotUsage | null>(null);
@@ -157,8 +171,8 @@ export default function SetupPage() {
   useEffect(() => {
     load().then((s) => {
       const again = new URLSearchParams(window.location.search).has("again"); // from Settings: start over
-      if (!s.needed && !again) setStep(3); // already connected: go on to the model
-      else if (s.target) setStep(1);
+      if (!s.needed && !again) setStep("model"); // already connected: go on to the model
+      else if (s.target) setStep("proxy");
     });
   }, []);
 
@@ -179,7 +193,7 @@ export default function SetupPage() {
       setConnErr(null);
     });
   useEffect(() => {
-    if (step !== 2) return;
+    if (step !== "connections") return;
     let live = true;
     let timer: number | undefined;
     const tick = async () => {
@@ -220,12 +234,12 @@ export default function SetupPage() {
   }
 
   useEffect(() => {
-    if (setup?.azure.signin === "done" && step === 0) setStep(1);
-    if (setup?.azure.deploy === "done" && step === 1) setStep(2);
+    if (setup?.azure.signin === "done" && step === "azure") setStep("proxy");
+    if (setup?.azure.deploy === "done" && step === "proxy") setStep("connections");
   }, [setup, step]);
 
   useEffect(() => {
-    if (step === 1 && setup?.azure.signin === "done" && !subs && !listing.current) {
+    if (step === "proxy" && setup?.azure.signin === "done" && !subs && !listing.current) {
       listing.current = true;
       loadSubscriptions(setSubsStatus)
         .then((r) => {
@@ -236,7 +250,7 @@ export default function SetupPage() {
         .catch((e) => setErr((e as Error).message))
         .finally(() => (listing.current = false));
     }
-    if (step === 4 && !profiles)
+    if (step === "browser" && !profiles)
       api
         .get<{ profiles: Profile[]; selected: string[] }>("/api/setup/edge-profiles")
         .then((r) => {
@@ -247,7 +261,7 @@ export default function SetupPage() {
           setErr(`Couldn't list your Edge profiles: ${(e as Error).message}. You can choose them later in Settings.`);
           setProfiles([]);
         });
-    if (step === 5 && !gh)
+    if (step === "github" && !gh)
       api
         .get<CopilotUsage>("/api/copilot-usage")
         .then(setGh)
@@ -256,7 +270,7 @@ export default function SetupPage() {
 
   // The regions this subscription can put the proxy in, from Azure, with the one nearest this computer chosen.
   useEffect(() => {
-    if (step !== 1 || !target.subscription) return;
+    if (step !== "proxy" || !target.subscription) return;
     let live = true;
     setRegions(null);
     const q = new URLSearchParams({ subscription: target.subscription, near: nearestRegion() });
@@ -314,17 +328,17 @@ export default function SetupPage() {
         <ol className="flex flex-wrap gap-2 text-xs">
           {STEPS.map((s, i) => (
             <li
-              key={s}
-              aria-label={i < step ? `${s} (done)` : undefined}
-              className={`rounded-full px-2.5 py-1 ${i === step ? "bg-brand-600 text-white" : i < step ? "bg-brand-100 text-brand-800 dark:bg-brand-900/50 dark:text-brand-200" : "bg-slate-200 text-slate-600 dark:bg-slate-700 dark:text-slate-300"}`}
+              key={s.id}
+              aria-label={i < at ? `${s.label} (done)` : undefined}
+              className={`rounded-full px-2.5 py-1 ${i === at ? "bg-brand-600 text-white" : i < at ? "bg-brand-100 text-brand-800 dark:bg-brand-900/50 dark:text-brand-200" : "bg-slate-200 text-slate-600 dark:bg-slate-700 dark:text-slate-300"}`}
             >
-              {s}
+              {s.label}
             </li>
           ))}
         </ol>
 
-        {step === 0 && (
-          <Step n={1} title="Sign in to Azure" busy={az?.signin === "pending"}>
+        {step === "azure" && (
+          <Step id="azure" title="Sign in to Azure" busy={az?.signin === "pending"}>
             <p>
               WorkStation reads your mail, calendar and Teams through a small Logic App in <strong>your own</strong> Azure subscription. It only
               runs when WorkStation calls it, so it costs very little. Sign in with the account that has the subscription.
@@ -339,8 +353,8 @@ export default function SetupPage() {
           </Step>
         )}
 
-        {step === 1 && (
-          <Step n={2} title="Create your proxy" busy={(az?.signin === "done" && !subs) || az?.deploy === "running"}>
+        {step === "proxy" && (
+          <Step id="proxy" title="Create your proxy" busy={(az?.signin === "done" && !subs) || az?.deploy === "running"}>
             {az?.account && <p className="muted">Signed in as {az.account.username ?? az.account.name}.</p>}
             {az?.signin !== "done" ? (
               <>
@@ -410,7 +424,7 @@ export default function SetupPage() {
                     {az?.deploy === "running" ? "Creating… (a minute or two)" : "Create the proxy"}
                   </button>
                   {setup?.target && az?.deploy !== "running" && (
-                    <button className="btn-secondary" onClick={() => setStep(2)}>
+                    <button className="btn-secondary" onClick={() => setStep("connections")}>
                       Already created: go to connections
                     </button>
                   )}
@@ -431,8 +445,8 @@ export default function SetupPage() {
           </Step>
         )}
 
-        {step === 2 && (
-          <Step n={3} title="Connect your Microsoft 365 data" busy={!conns}>
+        {step === "connections" && (
+          <Step id="connections" title="Connect your Microsoft 365 data" busy={!conns}>
             <p>
               Choose <strong>Connect</strong> on each one and sign in as yourself with your work account. Each opens a sign-in tab that closes itself
               when it's done. Connecting lets WorkStation read; it changes nothing in Microsoft 365 unless you turn on saving email drafts or
@@ -472,7 +486,7 @@ export default function SetupPage() {
             )}
             <Err e={connErr && `Couldn't check the connections: ${connErr} WorkStation keeps trying.`} />
             <div className="flex flex-wrap gap-2">
-              <button className="btn-primary" disabled={busy || !conns} onClick={() => act(async () => { await api.post("/api/setup/finish"); await load(); setStep(3); })}>
+              <button className="btn-primary" disabled={busy || !conns} onClick={() => act(async () => { await api.post("/api/setup/finish"); await load(); setStep("model"); })}>
                 {allConnected ? "Continue" : "Continue with what's connected"}
               </button>
             </div>
@@ -480,16 +494,16 @@ export default function SetupPage() {
           </Step>
         )}
 
-        {step === 3 && (
-          <Step n={4} title="AI model" busy={busy}>
-            {model.data && <ModelSelector data={model.data} onAccountChange={model.reload} onSaved={() => setStep(4)} onSkip={() => setStep(4)} />}
+        {step === "model" && (
+          <Step id="model" title="AI model" busy={busy}>
+            {model.data && <ModelSelector data={model.data} onAccountChange={model.reload} onSaved={next} onSkip={next} />}
             {model.loading && <p>Loading model settings…</p>}
             {model.error && <><Err e={model.error} /><button className="btn-secondary" onClick={model.reload}>Try again</button></>}
           </Step>
         )}
 
-        {step === 4 && (
-          <Step n={5} title="Your work browser" busy={!profiles || busy}>
+        {step === "browser" && (
+          <Step id="browser" title="Your work browser" busy={!profiles || busy}>
             <p>
               WorkStation can read the history of your <strong>work</strong> Edge profile, to show the documents and pages you use for each client. Only tick
               work profiles; nothing is read from the others.
@@ -505,15 +519,15 @@ export default function SetupPage() {
             ))}
             {profiles && !profiles.length && <p className="muted">No Edge profiles found.</p>}
             <EdgeExtensionSetup beforeSetUp={async () => void (await api.put("/api/settings/app", { browser_profiles: picked }))} />
-            <button className="btn-primary" disabled={busy || !profiles} onClick={() => act(async () => { await api.put("/api/settings/app", { browser_profiles: picked }); setStep(5); })}>
+            <button className="btn-primary" disabled={busy || !profiles} onClick={() => act(async () => { await api.put("/api/settings/app", { browser_profiles: picked }); next(); })}>
               {!profiles || picked.length ? "Save and continue" : "Continue without browser history"}
             </button>
             {busy && <Waiting extras={false} delay={SLOW} steps={["Saving your choice…"]} />}
           </Step>
         )}
 
-        {step === 5 && (
-          <Step n={6} title="GitHub Copilot credits (optional)" busy={!gh}>
+        {step === "github" && (
+          <Step id="github" title="GitHub Copilot credits (optional)" busy={!gh}>
             <p>
               If you use <strong>GitHub Copilot</strong>, WorkStation can show how many premium requests you've used, what's left and whether your pace will
               last until they reset, in the sidebar and on <strong>Token burn</strong>. It only reads those numbers. No GitHub Copilot? Skip this; you can
@@ -527,7 +541,7 @@ export default function SetupPage() {
                 </p>
                 {gh.error && <Err e={gh.error} />}
                 <div className="flex flex-wrap gap-2">
-                  <button className="btn-primary" onClick={() => setStep(6)}>
+                  <button className="btn-primary" onClick={next}>
                     Continue
                   </button>
                   <button className="btn-secondary" onClick={() => setNewToken(true)}>
@@ -542,10 +556,10 @@ export default function SetupPage() {
                   onSaved={(u) => {
                     setGh(u);
                     setNewToken(false);
-                    setStep(6);
+                    next();
                   }}
                 />
-                <button className="btn-secondary" disabled={!gh} onClick={() => (setNewToken(false), setStep(6))}>
+                <button className="btn-secondary" disabled={!gh} onClick={() => (setNewToken(false), next())}>
                   {gh?.configured ? "Keep the current token" : "Skip: I don't use GitHub Copilot"}
                 </button>
               </>
@@ -553,33 +567,33 @@ export default function SetupPage() {
           </Step>
         )}
 
-        {step === 6 && (
-          <Step n={7} title="Your organisation">
+        {step === "organisation" && (
+          <Step id="organisation" title="Your organisation">
             <p>
               Who you work for, so WorkStation can tell colleagues from partners and clients. It's worked out from your sign-in; check it, add any other
               domains your colleagues use, and any partners you work alongside. You can change it later in <strong>Settings</strong>.
             </p>
             <div className="rounded-lg border border-slate-200 p-4 dark:border-slate-700">
-              <OrganisationFields probe saveLabel="Save and continue" onSaved={() => setStep(7)} />
+              <OrganisationFields probe saveLabel="Save and continue" onSaved={next} />
             </div>
           </Step>
         )}
 
-        {step === 7 && (
-          <Step n={8} title="Make it yours">
+        {step === "you" && (
+          <Step id="you" title="Make it yours">
             <p>
               A few things about you, so WorkStation fits how you work. You can change any of them later in <strong>Settings</strong>, along with
               people to keep out of WorkStation and what to keep from Viva Engage.
             </p>
             <div className="space-y-5 rounded-lg border border-slate-200 p-4 dark:border-slate-700">
               <AppearanceFields />
-              <PersonaliseFields saveLabel="Save and continue" onSaved={() => setStep(8)} />
+              <PersonaliseFields saveLabel="Save and continue" onSaved={next} />
             </div>
           </Step>
         )}
 
-        {step === 8 && (
-          <Step n={9} title="All set">
+        {step === "done" && (
+          <Step id="done" title="All set">
             <p>
               WorkStation now collects every 15 minutes while it's running (it lives in the tray). The first collection reads the last two weeks, so give it a
               few minutes.
