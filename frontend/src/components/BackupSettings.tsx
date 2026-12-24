@@ -1,5 +1,5 @@
 /** Settings → Backup: how the daily backup is going, and the things to do with it. */
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api } from "../api/client";
 import { ago, dateTime } from "../lib/format";
 import {
@@ -15,6 +15,11 @@ export default function BackupSettings() {
   const [open, setOpen] = useState<"passphrase" | "off" | "restore" | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  // The form is much taller than what replaces it, which would leave the answer off the screen.
+  const said = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (message) said.current?.scrollIntoView({ block: "center" });
+  }, [message, data?.enabled]);
   const toggle = (what: NonNullable<typeof open>) => {
     setMessage(null);
     setErr(null);
@@ -103,7 +108,7 @@ export default function BackupSettings() {
             </div>
           </>
         )}
-        {message && <p role="status" className="text-teal-700 dark:text-teal-300">{message}</p>}
+        {message && <p ref={said} role="status" className="text-teal-700 dark:text-teal-300">{message}</p>}
         <Problem>{err}</Problem>
         {data?.enabled && open === "passphrase" && (
           <ChangePassphrase
