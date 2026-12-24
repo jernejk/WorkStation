@@ -20,9 +20,17 @@ Your laptop (the WorkStation app)                  Azure (pass-through only)
 └──────────────────────────────┘
 ```
 
-WorkStation runs on your own PC, as a Windows app. Microsoft 365 is reached through an Azure Logic App
-in your own subscription that relays to the Work IQ MCP connectors under your own sign-in, so no app registration,
-admin consent or IT involvement is needed. Analysis uses the provider selected in setup or Settings → AI model.
+WorkStation runs on your own PC, as a Windows app. Microsoft 365 is reached one of [two ways](outlook-sign-in.md),
+which you choose. The diagram shows the **Logic App**: an Azure Logic App in your own subscription that relays to the
+Work IQ MCP connectors under your own sign-in, so no app registration or admin consent is needed. Analysis uses the
+provider selected in setup or Settings → AI model.
+
+With **Sign in with Microsoft**, the collector calls Microsoft Graph from your PC with a delegated token
+(`saw/graph_auth.py`, `saw/graph.py`), through the same collectors. It reads Outlook mail, calendar and your profile
+only: the Teams, recap, file, task, OneNote, Viva Engage and directory features below need the Logic App. Email drafts
+and calendar blocks work either way, after an extra permission. Switching ways keeps what's been collected, without
+duplicating mail or events. The token is encrypted on your PC and only sent to `graph.microsoft.com` and Microsoft's
+sign-in service.
 
 ## What it collects and does
 
@@ -168,7 +176,7 @@ admin consent or IT involvement is needed. Analysis uses the provider selected i
 ## Does it run all the time?
 
 No service is installed. WorkStation is an ordinary app in the tray: while it runs, it collects at your saved interval (15 minutes by default)
-(it calls your Logic App, which relays to Microsoft 365). Closing its window leaves it running; **Quit** in the
+(it calls your Logic App, which relays to Microsoft 365, or Microsoft Graph if you signed in directly). Closing its window leaves it running; **Quit** in the
 tray stops it. **Start when I sign in** (in the tray menu, or ticked in the installer) starts it quietly at
 sign-in. When it isn't running, nothing is collected and the Logic App does nothing; it has no schedule of its own.
 
@@ -260,7 +268,7 @@ in Settings within a minute.
   Reporting off deletes pending counts and reports, sends nothing, and retains this ID locally; reporting back on reuses
   it without backfilling partly-off days. A new database gets a new ID; copying or restoring a database copies its ID.
   Summaries are retained by the receiver for 400 days; this change adds no permanent installation register.
-- The proxy URL grants mailbox access: the app keeps it encrypted. `.env` and
+- The proxy URL and the Microsoft sign-in token both grant mailbox access: the app keeps them encrypted. `.env` and
   `config/*.yaml` are gitignored. Never commit them.
 
 ## Known limits

@@ -2,6 +2,18 @@
 
 Key changes in each version, newest first. Shown on WorkStation's **About** page and shared as a PDF beside the installer.
 
+## Next version
+
+### Connecting Microsoft 365
+
+- **Sign in with Microsoft**: read Outlook mail and calendar without an Azure subscription, or keep using the Logic App.
+
+  Your organisation may ask an administrator to approve it. You need an application ID from an app registration.
+
+- **Switch either way**: change how WorkStation connects in Settings → Connection and accounts, keeping what's been collected.
+
+- **See what isn't connected**: with direct sign-in, pages that would look empty say Teams, files or tasks aren't included.
+
 ## 0.9.6 – 23 December 2026
 
 ### Everyday use

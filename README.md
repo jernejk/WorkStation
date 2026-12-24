@@ -10,6 +10,7 @@
   <a href="https://github.com/loryanstrant/WorkStation/releases/latest">Download</a> ·
   <a href="docs/install.md">Install guide</a> ·
   <a href="docs/getting-started.md">Getting started</a> ·
+  <a href="docs/outlook-sign-in.md">Connecting Microsoft 365</a> ·
   <a href="PRIVACY.md">Privacy</a>
 </p>
 
@@ -287,8 +288,8 @@ list and each person's rap sheet. Your own content and automated mail don't coun
 <details>
 <summary><b>Install it in minutes, and stay up to date</b></summary>
 
-One installer, no admin rights, with its own database. A setup wizard signs in to Azure, deploys a small Logic App
-that reaches Microsoft 365 with your own permissions, and lets you choose an AI provider. Once a day WorkStation checks for a new
+One installer, no admin rights, with its own database. A setup wizard connects Microsoft 365 the way you choose (sign in
+with Microsoft, or a small Logic App it deploys in your Azure subscription) and lets you choose an AI provider. Once a day WorkStation checks for a new
 version and gets it ready in the background; it installs in about a minute, without the installer, and shows what's
 new. It keeps managed Azure models up to date, too.
 
@@ -302,14 +303,18 @@ new. It keeps managed Azure models up to date, too.
 You need:
 
 - **A Windows 10 or 11 PC with Microsoft Edge.** No admin rights.
-- **An Azure subscription** you can create resources in. WorkStation's Logic App and AI model typically cost a few
-  dollars a month.
-- **Your work Microsoft 365 account.**
+- **Your Microsoft 365 account**, connected [one of two ways](docs/outlook-sign-in.md). You choose:
+  - **Sign in with Microsoft:** Outlook mail and calendar. No Azure subscription needed. You need an application
+    (client) ID from an app registration, and your organisation may need to approve it.
+  - **Logic App in your Azure subscription:** Outlook, Teams, files, tasks and more. You need an Azure subscription you
+    can create resources in.
+- **An AI provider:** Azure AI Foundry, GitHub Copilot or ChatGPT. With a Logic App and an Azure AI model, the two
+  typically cost a few dollars a month.
 
 Download `WorkStation-Setup-<version>.exe` from the
 [latest release](https://github.com/loryanstrant/WorkStation/releases/latest), run it, and follow
-[Installing WorkStation](docs/install.md). It takes about 30 minutes, most of it WorkStation's own setup creating what
-it needs in Azure. Then [Getting started](docs/getting-started.md) covers your first day.
+[Installing WorkStation](docs/install.md). With the Logic App it takes about 30 minutes, most of it WorkStation's own
+setup creating what it needs in Azure. Then [Getting started](docs/getting-started.md) covers your first day.
 
 The release workflow signs and timestamps new Windows builds through Azure Artifact Signing
 ([code signing policy](CODE_SIGNING_POLICY.md)). Earlier downloads are unchanged. Windows may still show
@@ -319,12 +324,13 @@ The release workflow signs and timestamps new Windows builds through Azure Artif
 
 - **Your PC** runs WorkStation, its database and its window, which only listens on `127.0.0.1`. It collects every 15
   minutes while it's running.
-- **A Logic App in your own Azure subscription** relays to Microsoft 365's Work IQ connectors under your own sign-in.
-  There's no app registration, admin consent or IT involvement, and it stores nothing.
+- **Microsoft 365** is reached the way you choose. **Sign in with Microsoft** reads Outlook mail, calendar and your
+  profile straight from Microsoft. A **Logic App in your own Azure subscription** relays to Microsoft 365's Work IQ
+  connectors under your own sign-in, with no app registration or admin consent, and stores nothing.
 - **Your chosen AI model** (Azure AI Foundry, GitHub Copilot or ChatGPT) reads conversations to find what's asked of you and to answer questions.
 
-WorkStation reads Microsoft 365; it can't change it, apart from saving an email draft or posting a Teams reply, each
-off until you turn it on and only when you click. Once a day it sends usage counts and a random installation ID, which
+WorkStation reads Microsoft 365; it can't change it, apart from saving an email draft, posting a Teams reply or
+booking a block on your calendar, each off until you turn it on and only when you click. Once a day it sends usage counts and a random installation ID, which
 links reports across days and survives updates. You can turn reporting off in Settings → Privacy.
 [PRIVACY.md](PRIVACY.md) has the detail, and [How WorkStation works](docs/how-it-works.md) has the rest.
 
@@ -334,6 +340,7 @@ links reports across days and survives updates. You can turn reporting off in Se
 | --- | --- |
 | [Installing WorkStation](docs/install.md) | What you need, installing, setup, updating and troubleshooting |
 | [Getting started](docs/getting-started.md) | Your first day, a daily routine, and finding your way around |
+| [Connecting Microsoft 365](docs/outlook-sign-in.md) | The two ways to connect, what each gives you, and registering an app |
 | [How WorkStation works](docs/how-it-works.md) | What each feature collects and does, in detail |
 | [Privacy](PRIVACY.md) | What's stored, what leaves your PC, and the usage summary |
 | [Building and developing](docs/development.md) | Building the app and installer, and the demo data |

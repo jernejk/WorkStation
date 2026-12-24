@@ -7,6 +7,10 @@ where everything is.
 WorkStation gathers what's happened across your Microsoft 365 work every 15 minutes by default, sorts it by client and topic, and
 works out what needs you, what you're waiting on and what you promised. Everything it collects stays on your PC.
 
+> **Signed in with Microsoft?** WorkStation reads your Outlook mail and calendar. Teams, meeting recaps, files, tasks,
+> OneNote, Viva Engage and people's directory details aren't connected, so what this page says about them applies to the
+> [Logic App](outlook-sign-in.md#1-what-each-way-gives-you).
+
 > **Help is built in.** The first time you open each page, it explains itself, and after an update a page that's
 > changed says what's new. The **?** next to every page's title brings it back, and **Manage → Help** has all of it in
 > one place.
@@ -178,7 +182,7 @@ conversations are deleted and never collected again. You can manage the list in 
 
 ## 5. Asking questions
 
-Ask questions in plain English across everything WorkStation has, plus Microsoft 365 Copilot search. For example:
+Ask questions in plain English across everything WorkStation has, plus Microsoft 365 Copilot search (with the Logic App). For example:
 
 - *What did we agree with the client about the pilot?*
 - *What's outstanding for me on the bid, and who's waiting on it?*
@@ -227,7 +231,8 @@ On any list of conversations (Today, Conversations, a topic), click a row once a
 ### Your data
 
 - Everything is stored in a database on your PC. WorkStation's window only listens on your own machine.
-- Microsoft 365 is read through your own Logic App, with your own permissions; nothing is stored in Azure.
+- Microsoft 365 is read with your own permissions, through your own Logic App (nothing is stored in Azure) or straight
+  from Microsoft if you signed in directly.
 - WorkStation sends conversation text to the provider you choose in **Settings → AI model** for analysis.
 - Security-classified mail, personal mail and automated mail bodies are left out before anything is stored, and
   obvious secrets are redacted.

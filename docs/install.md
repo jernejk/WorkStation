@@ -3,15 +3,17 @@
 WorkStation runs on your own Windows PC. Every 15 minutes by default it gathers what's happened across your Microsoft 365 work,
 sorts it by client and topic, and works out what needs you, what you're waiting on and what you promised.
 
-Setting it up takes about **30 minutes** the first time:
+You can connect Microsoft 365 [two ways](outlook-sign-in.md): **Sign in with Microsoft** (Outlook mail and calendar) or a
+**Logic App in your Azure subscription** (Outlook, Teams, files, tasks and more). With the Logic App, setting up takes
+about **30 minutes** the first time:
 
 1. Check you have what you need.
 2. Install the app.
-3. Go through WorkStation's own setup, which creates what it needs in Azure for you.
+3. Go through WorkStation's own setup.
 
-> **Your data stays yours.** Everything WorkStation collects is stored on your PC. Azure only passes requests through:
-> the Logic App keeps no content, and the AI model is your own. WorkStation can read your Microsoft 365 data but can't
-> change it, apart from two things you turn on yourself. See [PRIVACY.md](../PRIVACY.md).
+> **Your data stays yours.** Everything WorkStation collects is stored on your PC. A Logic App only passes requests
+> through and keeps no content, and the AI model is your own. WorkStation can read your Microsoft 365 data but can't
+> change it, apart from things you turn on yourself. See [PRIVACY.md](../PRIVACY.md).
 
 **Contents**
 
@@ -29,11 +31,17 @@ Setting it up takes about **30 minutes** the first time:
 | You need | Why, and what's enough |
 | --- | --- |
 | **A Windows 10 or 11 PC with Microsoft Edge** | WorkStation installs just for you. No admin rights are needed. |
-| **An Azure subscription** | For the Logic App that connects WorkStation to Microsoft 365, even if you choose another AI provider. |
-| **Owner or Contributor on that subscription** | WorkStation's setup creates the resource group, the Logic App, its connections and the AI model for you. |
-| **Your work Microsoft 365 account** | To connect your mail, calendar, Teams, files and so on. WorkStation reads them as you, with your permissions. |
+| **Your Microsoft 365 account** | WorkStation reads it as you, with your permissions. The Logic App needs a work account. |
+| **An AI provider** | Azure AI Foundry, GitHub Copilot or ChatGPT. |
 
-**What it costs.** Typically a few dollars a month in all:
+Then one of these, depending on the way you choose:
+
+| Way | You need |
+| --- | --- |
+| **Sign in with Microsoft** | An [Application (client) ID](outlook-sign-in.md#2-get-an-application-client-id) from your IT team or your own app registration. Your organisation may need to approve it. No Azure subscription is needed for the connection. |
+| **Logic App** | An Azure subscription where you're Owner or Contributor. Setup creates the resource group, the Logic App, its connections and, if you want it, the AI model. |
+
+**What it costs.** With the Logic App and an Azure AI model, typically a few dollars a month in all:
 
 - **Logic App:** a Consumption plan, charged per run. WorkStation calls it during collection (every 15 minutes by default; adjustable in Settings), which
   comes to cents or a few dollars a month.
@@ -75,7 +83,23 @@ in the nearest region that does and says so.
 
 ## 3. Set up WorkStation
 
-Setup has nine short steps. You can stop and come back; it remembers where you got to.
+Setup is a few short steps. You can stop and come back; it remembers where you got to.
+
+### Choose how to connect Microsoft 365
+
+The first page puts the two ways side by side: **Sign in with Microsoft** and **Logic App in your Azure subscription**.
+Neither is chosen for you; pick one and choose **Continue**. The pages after it depend on your choice, and you can go
+back, or change later in **Settings → Connection and accounts**.
+
+- **Sign in with Microsoft:** see [the next section](#with-direct-sign-in-sign-in-with-microsoft), then go on to
+  [the AI model](#step-4-ai-model).
+- **Logic App:** follow steps 1 to 3.
+
+### With direct sign-in: sign in with Microsoft
+
+Paste your **Application (client) ID** (and the tenant ID, if the registration is for one organisation), then choose
+**Sign in with Microsoft** and finish in your browser. If an administrator has to approve it, WorkStation gives you a
+link to send them. [Connecting Microsoft 365](outlook-sign-in.md) has the detail.
 
 ### Step 1: Sign in to Azure
 
@@ -107,8 +131,9 @@ closes itself when it's done, and the item gets a tick.
 ### Step 4: AI model
 
 Choose a provider here or later in **Settings → WorkStation → AI model**. Check your organisation allows the provider
-to receive your work content, including automatic analysis. This choice only changes the model. Your Microsoft 365
-connection still uses Azure.
+to receive your work content, including automatic analysis. This choice only changes the model, not how you connect to
+Microsoft 365. With direct sign-in and no Azure setup, use GitHub Copilot, ChatGPT or an Azure deployment you already
+have.
 
 **GitHub Copilot**
 
@@ -133,7 +158,8 @@ connection still uses Azure.
 
 **Azure AI Foundry**
 
-WorkStation shows your subscription's quota tier and the model it will create. Choose **Create my AI model**. In a
+With the Logic App setup, WorkStation shows your subscription's quota tier and the model it will create. Choose **Create
+my AI model**. In a
 minute or so it creates the resource, deploys the model, tests it and saves it. The key is encrypted, so only your
 Windows account on this PC can read it.
 
@@ -180,7 +206,8 @@ No GitHub Copilot? Choose **Skip: I don't use GitHub Copilot**.
 
 ### Step 7: Your organisation
 
-WorkStation fills in your organisation's name from your sign-in, so it can tell colleagues from clients and partners.
+With the Logic App, WorkStation fills in your organisation's name from your sign-in (with direct sign-in, check or type
+it), so it can tell colleagues from clients and partners.
 Add any other email domains your colleagues use, and any partners you work alongside (a vendor or subcontractor, say),
 then **Save and continue**. You can change these later in **Settings**.
 
@@ -212,8 +239,8 @@ Next: [Getting started](getting-started.md) covers your first day and a daily ro
 - **Keep it starting at sign-in**: right-click the tray icon and tick **Start when I sign in**.
 - **The Logic App does nothing on its own.** It has no schedule; it only runs when WorkStation calls it.
 - **Tray menu**: Open WorkStation, Collect now, Set up the Edge extension, Start when I sign in, Open app folder, Quit.
-- **Changing things later**: **Settings → Connection and accounts** holds your proxy, GitHub token and Edge profiles,
-  and **Run setup again** starts setup over. **Settings → AI model** shows the model WorkStation keeps up to date.
+- **Changing things later**: **Settings → Connection and accounts** holds how you connect to Microsoft 365, your GitHub
+  token and Edge profiles, and **Run setup again** starts setup over. **Settings → AI model** shows the model WorkStation keeps up to date.
 
 ### Optional: Copilot sessions and Cowork credits
 
@@ -257,8 +284,10 @@ Occasionally a version asks for one more step, and says so in what's new:
 
 1. Windows **Settings → Apps → Installed apps → WorkStation → Uninstall**.
 2. Your data stays in `%LOCALAPPDATA%\WorkStation\app`. Delete that folder to remove it too.
-3. In the Azure portal, delete the **WorkStation** resource group (the Logic App, its connections and the AI model),
-   so nothing keeps costing.
+3. If you used a Logic App, delete the **WorkStation** resource group in the Azure portal (the Logic App, its
+   connections and the AI model), so nothing keeps costing.
+4. If you signed in with Microsoft,
+   [remove the permission](outlook-sign-in.md#5-change-ways-disconnect-and-remove-access).
 
 ## 7. Using your own AI model
 
@@ -285,7 +314,7 @@ To create one:
 4. Copy the **endpoint**, the **API key** and the **deployment name**.
 
 The endpoint WorkStation needs ends in `/openai/v1`, like `https://<your-resource>.services.ai.azure.com/openai/v1`.
-If the portal shows one without it, add it. Paste all three into setup step 4, or **Settings → AI model**;
+If the portal shows one without it, add it. Paste all three into setup's AI model page, or **Settings → AI model**;
 WorkStation tests them before saving.
 
 If the deployment says there's **not enough quota**, lower the capacity (50K still works, just more slowly at first),
@@ -303,6 +332,7 @@ the Foundry portal under **Quota**.
 | Azure sign-in doesn't come back to WorkStation | Finish signing in in the browser, then go back to WorkStation; it notices within a few seconds. If it's still waiting, choose **Sign in to Azure** again. |
 | "Create the proxy" fails | The message says why. Usually the account can't create resources in that subscription, or the resource group name is taken. |
 | A connection won't connect | Use its **portal** link: **Edit API connection → Authorize → Save**. |
+| Direct sign-in doesn't finish, needs approval or has ended | See [Connecting Microsoft 365](outlook-sign-in.md#6-if-something-goes-wrong). |
 | "Create my AI model" fails | **No quota**: your subscription can't deploy any model WorkStation uses yet; request quota from the link, or skip and add a model later. **Forbidden** or **policy**: the account can't create AI resources in that subscription; use another subscription or your own model. |
 | The AI model test fails | **401**: wrong key. **404**: wrong endpoint or deployment name (the endpoint must end in `/openai/v1`). **429**: not enough quota; raise the deployment's capacity. |
 | Nothing new appears | Check WorkStation is running (the tray icon), then **Collect now**. Connections can need signing in again after a password change; **Run setup again** shows which. |

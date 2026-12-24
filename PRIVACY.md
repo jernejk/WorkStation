@@ -7,8 +7,9 @@ goes, and the one thing it sends to its author. It applies to WorkStation as rel
 ## In short
 
 - Everything WorkStation collects is stored **on your PC**, in a database only your PC can reach.
-- It reads your Microsoft 365 work **as you**, through a Logic App in **your own** Azure subscription, and analyses it
-  with the AI provider you choose. Check your organisation allows that provider to process work content.
+- It reads your Microsoft 365 work **as you**, the way you choose: through a Logic App in **your own** Azure
+  subscription, or by signing in with Microsoft. It analyses it with the AI provider you choose. Check your
+  organisation allows that provider to process work content.
 - It can't change anything in Microsoft 365, apart from three things you turn on yourself and use by clicking: saving
   an email draft, posting a Teams reply you've read, and booking a block of time on your own calendar with no one
   invited (and taking it off again).
@@ -17,14 +18,15 @@ goes, and the one thing it sends to its author. It applies to WorkStation as rel
 
 ## What WorkStation reads, and where it's kept
 
-WorkStation collects your mail, Teams chats, calendar, Copilot meeting recaps, files, Planner and To Do tasks,
-OneNote pages, Viva Engage threads and directory details for the people you work with. Your work Edge profile's
-history, your Copilot sessions and your Cowork and GitHub Copilot credits are optional, and only read if you set them
+With the Logic App, WorkStation collects your mail, Teams chats, calendar, Copilot meeting recaps, files, Planner and
+To Do tasks, OneNote pages, Viva Engage threads and directory details for the people you work with. With direct
+sign-in, it collects only your Outlook mail (including the names of attachments), calendar and profile. Either way, your
+work Edge profile's history, your Copilot sessions and your Cowork and GitHub Copilot credits are optional, and only read if you set them
 up.
 
 All of it is stored in a Postgres database in `%LOCALAPPDATA%\WorkStation\app` on your PC. The database and
-WorkStation's window only listen on `127.0.0.1`, so nothing else on your network can reach them. Keys and
-connection details are encrypted for your Windows account (DPAPI).
+WorkStation's window only listen on `127.0.0.1`, so nothing else on your network can reach them. Keys,
+connection details and the Microsoft sign-in token are encrypted for your Windows account (DPAPI).
 
 Before anything is stored, WorkStation leaves out:
 
@@ -38,8 +40,13 @@ the data folder in place: delete it to remove everything.
 
 ## Where your data goes
 
-- **Your Logic App** (your Azure subscription) relays requests for your Microsoft 365 data, and the answers, under
-  your own sign-in. It stores no content; its run history inputs and outputs are secured.
+- **Your Logic App** (your Azure subscription), if you use one, relays requests for your Microsoft 365 data, and the
+  answers, under your own sign-in. It stores no content; its run history inputs and outputs are secured.
+- **Microsoft, with direct sign-in:** your PC talks straight to Microsoft's sign-in service
+  (`login.microsoftonline.com`) and Microsoft Graph (`graph.microsoft.com`), and the token goes nowhere else. Signing in
+  asks only to read your mail, calendar and profile. Turning on email drafts also asks for `Mail.ReadWrite`, which
+  would technically let an app change mail; WorkStation only creates drafts with it. Turning on calendar blocks asks
+  for `Calendars.ReadWrite`; WorkStation only adds and removes its own blocks. It never asks to send mail.
 - **Your AI provider** receives conversation and file content, questions, attachments and relevant context from your
   Profile and searches, including during automatic analysis. Azure AI Foundry is the default. If you choose
   **GitHub Copilot**, GitHub processes those prompts under your Copilot plan and model policies. Its SDK downloads
@@ -109,10 +116,13 @@ change does not add a separate permanent installation register.
 ## Your choices
 
 - Exclusions, personal contacts and Viva Engage interests are in **Settings**.
+- **Settings → Connection and accounts** changes how WorkStation connects to Microsoft 365. **Disconnect** removes the
+  saved Microsoft sign-in from your PC; [remove the permission at Microsoft](docs/outlook-sign-in.md#5-change-ways-disconnect-and-remove-access)
+  too.
 - **Settings → History** controls how far back WorkStation reads.
 - Each optional source (browser history, Edge extension, GitHub token) can be left out or removed.
-- To remove WorkStation completely, uninstall it, delete `%LOCALAPPDATA%\WorkStation`, and delete its resource groups
-  in Azure.
+- To remove WorkStation completely, uninstall it and delete `%LOCALAPPDATA%\WorkStation`. Then delete its resource
+  groups in Azure, and remove its permission at Microsoft if you signed in directly.
 
 ## Changes and contact
 
