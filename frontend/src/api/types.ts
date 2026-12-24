@@ -466,6 +466,8 @@ export interface StatusInfo {
   ai_check?: { reason: "signin"; note: string | null } | null;
   /** Only when collection has stopped working (GH#27): signed out of Microsoft 365, or failing another way. */
   collection?: CollectionHealth | null;
+  /** Daily backup is on and there's been no good one for a few days. */
+  backup_overdue?: boolean;
 }
 
 export interface CollectionHealth {

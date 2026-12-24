@@ -7,9 +7,13 @@ import { AppearanceFields, PersonaliseFields } from "../components/Personalise";
 import { GitHubTokenForm } from "../components/GitHubToken";
 import { OrganisationFields } from "../components/Organisation";
 import { LOCALE } from "../lib/locale";
-import { useEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { api } from "../api/client";
-import type { CopilotUsage, ModelConfig } from "../api/types";
+import type { CopilotUsage, ModelConfig, StatusInfo } from "../api/types";
+import {
+  BackupFacts, ChoiceCard, Note, Progress, RESTORED_KEY, RestoreFlow, serviceName, TurnOnForm, useBackup, useFolders,
+  type BackupStatus, type Reconnect,
+} from "../components/Backup";
 import { loadSubscriptions, SubscriptionsProgress, type Subscription, type SubscriptionsStatus } from "../lib/azure";
 
 type Azure = {
@@ -107,6 +111,7 @@ const BACK = [
 /** The pages in order, and the conductor's pose on each (frontend/public/setup/<pose>.png; the usual mascot until a page
  *  has its own). A new page is one more line here. */
 const STEPS = [
+  { id: "start", label: "Start", pose: "thumbs" },
   { id: "azure", label: "Azure", pose: "ticket" },
   { id: "proxy", label: "Proxy", pose: "tracks" },
   { id: "connections", label: "Connections", pose: "thumbs" },
@@ -115,23 +120,57 @@ const STEPS = [
   { id: "github", label: "GitHub", pose: "credits" },
   { id: "organisation", label: "Organisation", pose: "organisation" },
   { id: "you", label: "You", pose: "dog" },
+  { id: "backup", label: "Backup", pose: "files" },
   { id: "done", label: "Done", pose: "flag" },
 ] as const;
 type StepId = (typeof STEPS)[number]["id"];
+/** The pages each thing to reconnect after a restore needs. */
+const RECONNECT: Record<Reconnect["step"], StepId[]> = {
+  microsoft365: ["azure", "proxy", "connections"],
+  model: ["model"],
+  browser: ["browser"],
+  github: ["github"],
+  backup: ["backup"],
+};
+/** After a restore only those pages are left to do: the rest came back with the backup. */
+function pagesFor(reconnect: Reconnect[] | null) {
+  if (!reconnect) return STEPS;
+  const wanted = new Set<StepId>(["start", "done", ...reconnect.flatMap((r) => RECONNECT[r.step] ?? [])]);
+  return STEPS.filter((s) => wanted.has(s.id));
+}
+const Pages = createContext<readonly (typeof STEPS)[number][]>(STEPS);
+/** Where setup is up to, so reloading the page doesn't start it again. */
+const STEP_KEY = "saw_setup_step";
+/** The only pages there can be before WorkStation is connected. */
+const BEFORE_CONNECTED: StepId[] = ["start", "azure", "proxy", "connections"];
+
+function savedRestore(): { reconnect: Reconnect[]; step?: StepId } | null {
+  try {
+    const v = JSON.parse(localStorage.getItem(RESTORED_KEY) || "null");
+    return Array.isArray(v?.reconnect) ? v : null;
+  } catch {
+    return null;
+  }
+}
+function forget() {
+  localStorage.removeItem(RESTORED_KEY);
+  sessionStorage.removeItem(STEP_KEY);
+}
 /** Anything that takes longer than this gets something to read while it waits. */
 const SLOW = 2500;
 
 function Step({ id, title, busy = false, children }: { id: StepId; title: string; busy?: boolean; children: React.ReactNode }) {
-  const i = STEPS.findIndex((s) => s.id === id);
+  const pages = useContext(Pages);
+  const i = pages.findIndex((s) => s.id === id);
   return (
     <section className="card p-6">
       <div className="eyebrow">
-        Step {i + 1} of {STEPS.length}
+        Step {i + 1} of {pages.length}
       </div>
       <h2 className="mt-1 text-lg font-semibold">{title}</h2>
       <div className="mt-3 space-y-3 text-sm">{children}</div>
       <div className="mt-5">
-        <SetupFact index={i} pose={STEPS[i].pose} busy={busy} />
+        <SetupFact index={i} pose={pages[i]?.pose ?? "flag"} busy={busy} />
       </div>
     </section>
   );
@@ -141,11 +180,92 @@ function Err({ e }: { e: string | null | undefined }) {
   return e ? <div className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-900/30 dark:text-red-300">{e}</div> : null;
 }
 
+/** The first page: set up from new, or bring everything back from a backup. */
+function Start({ hasData, reconnect, running, onContinue }: {
+  hasData: boolean; reconnect: Reconnect[] | null; running: BackupStatus["progress"]; onContinue: () => void;
+}) {
+  const [choice, setChoice] = useState<"setup" | "restore">("setup");
+  if (reconnect) {
+    const first = reconnect[0]?.step;
+    return (
+      <Step id="start" title="Restored">
+        <p role="status">Your data and settings are back. Sign-ins and keys aren't part of a backup, so there are a few things to reconnect:</p>
+        <ul className="list-disc space-y-1 pl-5">
+          {reconnect.map((r) => (
+            <li key={r.step}>{r.text}</li>
+          ))}
+        </ul>
+        <button className="btn-primary" autoFocus onClick={onContinue}>
+          {first === "microsoft365" ? "Reconnect Microsoft 365" : "Continue"}
+        </button>
+      </Step>
+    );
+  }
+  if (running)
+    return (
+      <Step id="start" title="Restore from a backup" busy>
+        <p>A restore is still running. This page reloads when it's finished.</p>
+        <Progress progress={running} />
+      </Step>
+    );
+  return (
+    <Step id="start" title="Start">
+      {hasData && (
+        <Note>WorkStation already has data on this PC. Setting up again keeps it. Restoring from a backup replaces it, and asks you first.</Note>
+      )}
+      <fieldset className="grid gap-3 sm:grid-cols-2">
+        <legend className="sr-only">How would you like to start?</legend>
+        <ChoiceCard name="start" title="Set up WorkStation" checked={choice === "setup"} onChange={() => setChoice("setup")}>
+          Connect Microsoft 365 and choose how it works
+        </ChoiceCard>
+        <ChoiceCard name="start" title="Restore from a backup" checked={choice === "restore"} onChange={() => setChoice("restore")}>
+          Moving to a new PC, or starting again after a problem
+        </ChoiceCard>
+      </fieldset>
+      {choice === "setup" && (
+        <button className="btn-primary" onClick={onContinue}>
+          Continue
+        </button>
+      )}
+      {/* Stays on the page when hidden, so changing your mind loses nothing. */}
+      <div hidden={choice !== "restore"}>
+        <RestoreFlow hasData={hasData} />
+      </div>
+    </Step>
+  );
+}
+
+/** Where backup got to, on the last page: the first one may still be running. */
+function BackupLine({ failed }: { failed: string | null }) {
+  const { data } = useBackup();
+  const { data: folders } = useFolders();
+  if (!data) return null;
+  if (data.enabled && data.error) return <Note>Backup is on, but the last one didn't finish: {data.error} See Settings → Backup.</Note>;
+  if (data.enabled)
+    return (
+      <p>
+        ✅ Daily backup is on, saved in <strong className="break-all">{serviceName(data.path!, folders)}</strong>.
+        {data.progress ? " The first backup is being made in the background." : data.last ? " The first backup is saved in the folder." : ""}
+      </p>
+    );
+  if (data.progress === "waiting") return <p>The first backup starts when the collection finishes.</p>;
+  return failed ? <Note>Backup isn't on: {failed} You can turn it on in Settings → Backup.</Note> : null;
+}
+
 export default function SetupPage() {
   const [setup, setSetup] = useState<Setup | null>(null);
-  const [step, setStep] = useState<StepId>("azure");
-  const at = STEPS.findIndex((s) => s.id === step);
-  const next = () => setStep(STEPS[Math.min(at + 1, STEPS.length - 1)].id);
+  const [step, setStep] = useState<StepId>("start");
+  const [ready, setReady] = useState(false); // nothing shows until where to start is known
+  const [reconnect, setReconnect] = useState<Reconnect[] | null>(null); // after a restore
+  const [hasData, setHasData] = useState(false);
+  const [backupFailed, setBackupFailed] = useState<string | null>(null);
+  const pages = pagesFor(reconnect);
+  const at = pages.findIndex((s) => s.id === step);
+  const next = () => setStep(pages[Math.min(at + 1, pages.length - 1)].id);
+  // Reloaded while a restore was running: the server carries on, and its answer went to the page that's gone.
+  const [running, setRunning] = useState<BackupStatus["progress"]>(null);
+  const backup = useBackup(!!running);
+  const { data: folders } = useFolders();
   const [back, setBack] = useState(90);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -169,12 +289,49 @@ export default function SetupPage() {
     return s;
   };
   useEffect(() => {
-    load().then((s) => {
+    const open = async () => {
       const again = new URLSearchParams(window.location.search).has("again"); // from Settings: start over
-      if (!s.needed && !again) setStep("model"); // already connected: go on to the model
-      else if (s.target) setStep("proxy");
-    });
+      if (again) {
+        forget();
+        window.history.replaceState(null, "", "/setup"); // so that a reload stays on the page it's on
+      }
+      const [s, status, now] = await Promise.all([
+        load(),
+        api.get<StatusInfo>("/api/status").catch(() => null),
+        api.get<BackupStatus>("/api/backup").catch(() => null),
+      ]);
+      const data = !!status && status.counts.items + status.counts.threads + status.counts.events > 0;
+      setHasData(data || !s.needed);
+      let restore = savedRestore();
+      if (restore && status && !data) {
+        forget(); // left from data that has since been removed
+        restore = null;
+      }
+      const saved = sessionStorage.getItem(STEP_KEY) as StepId | null;
+      if (now?.progress === "checking" || now?.progress === "restoring") {
+        setRunning(now.progress);
+        setStep("start"); // wherever setup was up to, the restore comes first
+      } else if (restore) {
+        setReconnect(restore.reconnect);
+        setStep(restore.step ?? "start");
+      } else if (again) setStep("start");
+      else if (saved && STEPS.some((p) => p.id === saved) && (!s.needed || BEFORE_CONNECTED.includes(saved))) setStep(saved);
+      else if (!s.needed) setStep("model"); // already connected: go on to the model
+      else setStep(s.target ? "proxy" : "start");
+      setReady(true);
+    };
+    open().catch((e) => setErr((e as Error).message));
   }, []);
+
+  useEffect(() => {
+    if (!ready) return;
+    if (reconnect) localStorage.setItem(RESTORED_KEY, JSON.stringify({ reconnect, step: step === "start" ? undefined : step }));
+    else sessionStorage.setItem(STEP_KEY, step);
+  }, [ready, reconnect, step]);
+
+  useEffect(() => {
+    if (running && backup.data && !backup.data.progress) window.location.reload();
+  }, [running, backup.data]);
 
   // Poll while Azure is doing something in the background.
   const waiting = setup?.azure.signin === "pending" || setup?.azure.deploy === "running";
@@ -326,7 +483,7 @@ export default function SetupPage() {
           </div>
         </div>
         <ol className="flex flex-wrap gap-2 text-xs">
-          {STEPS.map((s, i) => (
+          {pages.map((s, i) => (
             <li
               key={s.id}
               aria-label={i < at ? `${s.label} (done)` : undefined}
@@ -337,7 +494,12 @@ export default function SetupPage() {
           ))}
         </ol>
 
-        {step === "azure" && (
+        <Pages.Provider value={pages}>
+        {!ready && !err && <p className="muted">Loading…</p>}
+
+        {ready && step === "start" && <Start hasData={hasData} reconnect={reconnect} running={running} onContinue={next} />}
+
+        {ready && step === "azure" && (
           <Step id="azure" title="Sign in to Azure" busy={az?.signin === "pending"}>
             <p>
               WorkStation reads your mail, calendar and Teams through a small Logic App in <strong>your own</strong> Azure subscription. It only
@@ -350,10 +512,15 @@ export default function SetupPage() {
               <Waiting extras={false} delay={SLOW} steps={["Waiting for you to sign in, in the browser tab WorkStation opened…"]} />
             )}
             <Err e={az?.signin === "error" ? `Sign-in didn't work: ${az.error}` : null} />
+            {az?.signin !== "pending" && (
+              <button className="btn-secondary ml-2" onClick={() => setStep("start")}>
+                Back
+              </button>
+            )}
           </Step>
         )}
 
-        {step === "proxy" && (
+        {ready && step === "proxy" && (
           <Step id="proxy" title="Create your proxy" busy={(az?.signin === "done" && !subs) || az?.deploy === "running"}>
             {az?.account && <p className="muted">Signed in as {az.account.username ?? az.account.name}.</p>}
             {az?.signin !== "done" ? (
@@ -445,7 +612,7 @@ export default function SetupPage() {
           </Step>
         )}
 
-        {step === "connections" && (
+        {ready && step === "connections" && (
           <Step id="connections" title="Connect your Microsoft 365 data" busy={!conns}>
             <p>
               Choose <strong>Connect</strong> on each one and sign in as yourself with your work account. Each opens a sign-in tab that closes itself
@@ -486,7 +653,7 @@ export default function SetupPage() {
             )}
             <Err e={connErr && `Couldn't check the connections: ${connErr} WorkStation keeps trying.`} />
             <div className="flex flex-wrap gap-2">
-              <button className="btn-primary" disabled={busy || !conns} onClick={() => act(async () => { await api.post("/api/setup/finish"); await load(); setStep("model"); })}>
+              <button className="btn-primary" disabled={busy || !conns} onClick={() => act(async () => { await api.post("/api/setup/finish"); await load(); next(); })}>
                 {allConnected ? "Continue" : "Continue with what's connected"}
               </button>
             </div>
@@ -494,7 +661,7 @@ export default function SetupPage() {
           </Step>
         )}
 
-        {step === "model" && (
+        {ready && step === "model" && (
           <Step id="model" title="AI model" busy={busy}>
             {model.data && <ModelSelector data={model.data} onAccountChange={model.reload} onSaved={next} onSkip={next} />}
             {model.loading && <p>Loading model settings…</p>}
@@ -502,7 +669,7 @@ export default function SetupPage() {
           </Step>
         )}
 
-        {step === "browser" && (
+        {ready && step === "browser" && (
           <Step id="browser" title="Your work browser" busy={!profiles || busy}>
             <p>
               WorkStation can read the history of your <strong>work</strong> Edge profile, to show the documents and pages you use for each client. Only tick
@@ -526,7 +693,7 @@ export default function SetupPage() {
           </Step>
         )}
 
-        {step === "github" && (
+        {ready && step === "github" && (
           <Step id="github" title="GitHub Copilot credits (optional)" busy={!gh}>
             <p>
               If you use <strong>GitHub Copilot</strong>, WorkStation can show how many premium requests you've used, what's left and whether your pace will
@@ -567,7 +734,7 @@ export default function SetupPage() {
           </Step>
         )}
 
-        {step === "organisation" && (
+        {ready && step === "organisation" && (
           <Step id="organisation" title="Your organisation">
             <p>
               Who you work for, so WorkStation can tell colleagues from partners and clients. It's worked out from your sign-in; check it, add any other
@@ -579,7 +746,7 @@ export default function SetupPage() {
           </Step>
         )}
 
-        {step === "you" && (
+        {ready && step === "you" && (
           <Step id="you" title="Make it yours">
             <p>
               A few things about you, so WorkStation fits how you work. You can change any of them later in <strong>Settings</strong>, along with
@@ -592,7 +759,44 @@ export default function SetupPage() {
           </Step>
         )}
 
-        {step === "done" && (
+        {ready && step === "backup" && (
+          <Step id="backup" title="Back up your work (optional)">
+            {backup.data?.enabled ? (
+              <>
+                <p>
+                  ✅ Daily backup is on, saved in <strong className="break-all">{serviceName(backup.data.path!, folders)}</strong>. Change it in{" "}
+                  <strong>Settings → Backup</strong>.
+                </p>
+                <button className="btn-primary" onClick={next}>
+                  Continue
+                </button>
+              </>
+            ) : (
+              <>
+                <p>
+                  WorkStation can save an encrypted copy of your work once a day in a folder that OneDrive or Google Drive already syncs, or
+                  any other folder. If this PC is lost or replaced, you restore from it.
+                </p>
+                <BackupFacts />
+                <TurnOnForm
+                  id="setup-backup"
+                  onStarted={next}
+                  onFailed={setBackupFailed}
+                  notNow={
+                    <button type="button" className="btn-secondary" onClick={next}>
+                      Not now
+                    </button>
+                  }
+                />
+                <p className="text-xs muted">
+                  You can turn it on later in <strong>Settings → WorkStation → Backup</strong>.
+                </p>
+              </>
+            )}
+          </Step>
+        )}
+
+        {ready && step === "done" && (
           <Step id="done" title="All set">
             <p>
               WorkStation now collects every 15 minutes while it's running (it lives in the tray). The first collection reads the last two weeks, so give it a
@@ -622,11 +826,14 @@ export default function SetupPage() {
                 Skipped the Edge extension? Tray menu → <strong>Set up the Edge extension</strong> any time.
               </li>
             </ul>
-            <button className="btn-primary" disabled={busy} onClick={() => act(async () => { if (back > 14) await api.post("/api/history", { days: back }); await api.post("/api/run"); window.location.assign("/"); })}>
+            <BackupLine failed={backupFailed} />
+            <button className="btn-primary" disabled={busy} onClick={() => act(async () => { if (back > 14) await api.post("/api/history", { days: back }); await api.post("/api/run"); forget(); window.location.assign("/"); })}>
               Start collecting
             </button>
           </Step>
         )}
+
+        </Pages.Provider>
 
         <p className="text-xs leading-relaxed muted">
           WorkStation sends a daily usage summary: counts and a random installation ID, never names or content.

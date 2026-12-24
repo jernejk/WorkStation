@@ -3,6 +3,7 @@ import { createContext, useContext, useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { api } from "../api/client";
 import type { ClientConfig, DoneCheckLevel, ModelConfig, OrgConfig, ProjectConfig, RunInfo, ScheduleSettings, StatusInfo, TopicKind } from "../api/types";
+import BackupSettings from "../components/BackupSettings";
 import CollapsibleCard, { setAllSections } from "../components/CollapsibleCard";
 import HistoryBackfill from "../components/HistoryBackfill";
 import LoadProblem from "../components/LoadProblem";
@@ -25,7 +26,7 @@ const split = (s: string) =>
     .filter(Boolean);
 
 const TABS = [
-  { id: "station", title: "WorkStation", cards: ["collection", "appearance", "connection", "model", "done-check", "email-drafts", "teams-replies", "scheduling", "privacy"] },
+  { id: "station", title: "WorkStation", cards: ["collection", "appearance", "connection", "backup", "model", "done-check", "email-drafts", "teams-replies", "scheduling", "privacy"] },
   { id: "reads", title: "You and what WorkStation reads", cards: ["org", "hours", "personal", "engage"] },
   { id: "work", title: "Clients and topics", cards: ["clients", "topics"] },
   { id: "past", title: "History and runs", cards: ["history", "runs"] },
@@ -1086,7 +1087,7 @@ export default function SettingsPage() {
       </div>
 
       <LoadProblem error={error} loadedAt={loadedAt} reload={reloadStatus} />
-      <Group id="station" title="WorkStation" description="Collecting, connections, the AI model, spotting finished items, email drafts, Teams replies, scheduling, privacy and how WorkStation looks." cards={["collection", "appearance", "connection", "model", "done-check", "email-drafts", "teams-replies", "scheduling", "privacy"]}>
+      <Group id="station" title="WorkStation" description="Collecting, connections, backup, the AI model, spotting finished items, email drafts, Teams replies, scheduling, privacy and how WorkStation looks." cards={["collection", "appearance", "connection", "backup", "model", "done-check", "email-drafts", "teams-replies", "scheduling", "privacy"]}>
         <CollapsibleCard
           id="collection"
           title="Collection"
@@ -1125,6 +1126,7 @@ export default function SettingsPage() {
         </CollapsibleCard>
         <Appearance />
         <ConnectionSettings onSaved={reloadStatus} />
+        <BackupSettings />
         <ModelSettings onSaved={reloadStatus} />
         <DoneCheck />
         <EmailDrafts />

@@ -665,6 +665,14 @@ export default function TodayPage() {
       <LoadProblem error={error} loadedAt={loadedAt} reload={reload} />
       {customising && <Customise layout={layout} onClose={() => setCustomising(false)} />}
       <OrganisationCheck />
+      {status?.backup_overdue && (
+        <p role="status" className="card border-l-4 border-l-amber-500 px-4 py-3 text-sm">
+          There's been no good backup for a few days.{" "}
+          <Link to="/settings#backup" className="font-semibold text-brand-700 underline dark:text-brand-300">
+            Check Backup in Settings
+          </Link>
+        </p>
+      )}
       {summary && <DaySummary key={summary} kind={summary} agenda={data.agenda} onClose={() => setSummary(null)} />}
       {/* Reminders whose time has come go above everything else, until they're dealt with. */}
       {lists && lists.due.length > 0 && <DueNow lists={lists} />}
