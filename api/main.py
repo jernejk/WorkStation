@@ -19,7 +19,7 @@ from sqlalchemy.orm import Session
 from saw import APP_VERSION
 from saw.assign import rebuild_threads
 from saw.calendar_kind import is_background
-from saw import appconfig, connection_health, copilot_usage, cowork_usage, intros, llmconfig, manager, org, rematch, setup_model, telemetry, updates, whats_new
+from saw import appconfig, backup, connection_health, copilot_usage, cowork_usage, intros, llmconfig, manager, org, rematch, setup_model, telemetry, updates, whats_new
 from saw.config import settings
 from saw.db import SessionLocal, init_db
 from saw.collect.engage import INTERESTS_KEY as ENGAGE_INTERESTS
@@ -49,6 +49,7 @@ from saw.text import fix_teams_link, tidy_links
 
 from .actions import router as actions_router
 from .ask import router as ask_router
+from .backup import router as backup_router
 from .crimes import router as crimes_router
 from .files import router as files_router
 from .history import router as history_router
@@ -64,6 +65,7 @@ log = logging.getLogger(__name__)
 app = FastAPI(title="WorkStation", version=APP_VERSION)
 app.include_router(actions_router)
 app.include_router(ask_router)
+app.include_router(backup_router)
 app.include_router(crimes_router)
 app.include_router(files_router)
 app.include_router(history_router)
@@ -593,6 +595,7 @@ def status(s: Session = Depends(db)):
         "latest_item": _iso(last_item[0]) if last_item else None,
         "update": updates.summary(s),
         "ai_check": _ai_check(s),
+        "backup_overdue": backup.status(s).get("overdue", False),
         "collection": connection_health.health(s, _now()),
     }
 

@@ -517,7 +517,7 @@ class Builder:
             th.my_commitments = a["mine"]
             th.their_commitments = a["theirs"]
             th.decisions = a["decisions"]
-            th.importance = a["importance"]
+            th.importance = 5 if a["importance"] == "high" else 3  # integer on Postgres
             th.analysis_source = "llm"
             th.analysis_version = ANALYSIS_VERSION
             th.analysed_count = th.item_count

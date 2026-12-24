@@ -170,6 +170,37 @@ def _stand_ins(slow_ai: bool = False) -> None:
     saw.crimes._fetch_site = lambda: saw.crimes.bundled_entries()
 
 
+def _backup_folders(folder: Path, fresh: bool) -> None:
+    """Two demo sync clients, optionally shared by a second, empty demo installation."""
+    from saw import backup, setup_azure
+
+    def disconnected():
+        setup_azure.public_state = lambda: {"signin": "none", "account": None, "error": None, "deploy": "none", "deploy_error": None}
+        setup_azure.signed_in = lambda: False
+
+    setup_azure.clear_local_signin = disconnected
+    if fresh:
+        disconnected()
+    choices = []
+    for label in ("OneDrive - Strant Heavy Industries", "Google Drive"):
+        path = folder / label
+        if not fresh:
+            path.mkdir()
+        if not path.is_dir() or path.is_symlink() or path.is_junction():
+            sys.exit("Choose the ws-demo- folder printed by a demo started with --keep.")
+        choices.append({"label": label, "path": str(path)})
+
+    def only_demo(path):
+        if path not in {item["path"] for item in choices}:
+            raise backup.BackupError("Choose one of the two demo folders.")
+        return Path(path)
+
+    backup.suggestions = lambda: choices
+    backup._folder = only_demo
+    backup._machine = lambda: "Meridian" if fresh else "Kestrel"
+    backup._sync_warning = lambda _: None
+
+
 def _refuse_real_data() -> None:
     from saw.db import engine
 
@@ -187,7 +218,12 @@ def main() -> None:
     p.add_argument("--tz", help="IANA time zone for the app and the seed, e.g. Etc/GMT-10 (default: this device's)")
     p.add_argument("--keep", action="store_true", help="keep the temp folder (and its demo.db) on exit")
     p.add_argument("--stop-on-eof", action="store_true", help="stop cleanly when stdin closes (how shoot.py stops it)")
+    p.add_argument("--restore-from", type=Path, help="start empty with the sync folders of a previous --keep demo")
     args = p.parse_args()
+    if args.restore_from:
+        args.restore_from = args.restore_from.resolve()
+        if not args.restore_from.name.startswith("ws-demo-") or not (args.restore_from / "demo.db").is_file():
+            sys.exit("Give the ws-demo- folder printed by a demo started with --keep.")
     if args.port == 15440:
         sys.exit("Port 15440 is WorkStation's own database.")
 
@@ -206,11 +242,14 @@ def main() -> None:
         from saw import appconfig
         from saw.db import SessionLocal
 
-        counts = world.seed(testing=args.testing)
-        with SessionLocal() as s:
-            appconfig.save(s, proxy_url=PROXY_URL, github_token="demo-token-not-real", email_drafts=True, teams_post=True,
-                           schedule_calendar_blocks=True)  # Block time books (in world.FakeMcp, nothing leaves the PC)
-            s.commit()
+        _backup_folders(args.restore_from or folder, bool(args.restore_from))
+        counts = {}
+        if not args.restore_from:
+            counts = world.seed(testing=args.testing)
+            with SessionLocal() as s:
+                appconfig.save(s, proxy_url=PROXY_URL, github_token="demo-token-not-real", email_drafts=True, teams_post=True,
+                               schedule_calendar_blocks=True)  # Block time books (in world.FakeMcp, nothing leaves the PC)
+                s.commit()
         print(f"demo world: {sum(counts.values())} rows in {folder}", flush=True)
 
         import uvicorn
