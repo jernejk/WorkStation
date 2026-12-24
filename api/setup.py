@@ -79,6 +79,12 @@ def outlook_signin(body: OutlookIn):
     return graph_auth.signin(body.client_id, body.tenant, body.enable)
 
 
+@router.post("/api/setup/outlook/cancel")
+def outlook_cancel():
+    graph_auth.cancel()
+    return {"ok": True}
+
+
 @router.post("/api/setup/outlook/{action}")
 def outlook_connection(action: Literal["direct", "proxy", "disconnect"], s: Session = Depends(db)):
     try:

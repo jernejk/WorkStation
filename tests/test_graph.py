@@ -2,6 +2,8 @@
 
 import json
 import os
+import threading
+import time
 from urllib.parse import parse_qs, urlsplit
 
 import httpx
@@ -151,9 +153,10 @@ def test_approval_or_blocked_then_logic_app(demo, monkeypatch, code):
     c, identity, _ = demo
     identity.error = code
     out = sign(c, tenant="strantheavy.example")
-    if code in (53003, 65004):
+    if code == 53003:
         assert "error" in out and "approval" not in out
     else:
+        assert ("error" in out) == (code == 65004)  # declining isn't always a need for approval
         link = urlsplit(out["approval"])
         params = parse_qs(link.query)
         assert link.path == "/strantheavy.example/v2.0/adminconsent"
@@ -288,3 +291,40 @@ def test_repeated_401_with_cached_profile_and_failed_page(demo):
                     "endDateTime": "2026-12-25T00:00:00Z", "select": "id", "top": 10})
     assert len(mailbox.failures) == 1
     client.close()
+
+
+def test_a_closed_tab_can_be_cancelled_and_tried_again(demo, monkeypatch):
+    """Microsoft's own library waits here, with nothing opened."""
+    from msal.oauth2cli import authcode
+
+    c, identity, _ = demo
+    opened = []
+    monkeypatch.setattr(authcode, "_browse", lambda uri, **_: bool(opened.append(uri)) or True)
+    standin = identity.application
+
+    def application(info, cache):
+        app = standin(info, cache)
+        del app.acquire_token_interactive  # the real one
+        return app
+
+    monkeypatch.setattr(auth, "_application", application)
+    out = {}
+    waiting = threading.Thread(target=lambda: out.update(sign(c)), daemon=True)
+    waiting.start()
+    for _ in range(100):
+        if opened:
+            break
+        time.sleep(0.05)
+    assert opened and "already open" in sign(c)["error"]
+    assert c.post(PATH + "cancel").json() == {"ok": True}
+    waiting.join(5)
+    assert out["error"] == auth.UNFINISHED and out["approval"] and not settings.direct_outlook
+    monkeypatch.setattr(auth, "_application", standin)
+    assert sign(c)["connected"]
+
+
+def test_a_personal_account_can_come_back():
+    assert auth._same_person("0a1b2c3d4e5f6071", "00000000-0000-0000-0A1B-2C3D4E5F6071")
+    assert auth._same_person("a1b2c3d4e5f6071", "00000000-0000-0000-0a1b-2c3d4e5f6071")
+    assert not auth._same_person("0a1b2c3d4e5f6071", "5f3a0000-0000-4000-8a1b-2c3d4e5f6071")
+    assert not auth._same_person("5f3a0000-0000-4000-8a1b-2c3d4e5f6071", "5f3a0000-0000-4000-8a1b-2c3d4e5f6072")

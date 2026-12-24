@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 from urllib.parse import urlencode
 
 import msal
+from msal.oauth2cli.authcode import AuthCodeReceiver
 
 from . import secret
 from .config import settings
@@ -23,8 +24,10 @@ READ = ["User.Read", "Mail.Read", "Calendars.Read"]  # MSAL adds openid, profile
 WRITE = {"email_drafts": "Mail.ReadWrite", "schedule_calendar_blocks": "Calendars.ReadWrite"}
 LOGIN = "https://login.microsoftonline.com"
 EXPIRED = "Outlook needs you to sign in again."
+UNFINISHED = "Microsoft sign-in didn't finish. Your settings haven't changed."
 _lock = threading.Lock()
 _browser = threading.Lock()
+_waiting = None  # listens for the browser's answer while a sign-in is open
 
 # MSAL's loopback listener can log an entire authorisation URL, including the login hint.
 logging.getLogger("msal.oauth2cli.authcode").setLevel(logging.CRITICAL)
@@ -63,7 +66,22 @@ def _problem(result, info, scopes):
         return {"error": "Your organisation’s sign-in rules blocked access. Check with your administrator."}
     if codes & {"700016", "50011", "50194", "7000218"}:
         return {"error": "Check the application ID, tenant and desktop redirect address in the registration guide."}
-    return {"error": "Microsoft sign-in didn't finish. Your settings haven't changed."}
+    # Someone who can't approve the app themselves can only go back or close the tab, so offer the link here too.
+    return {"error": UNFINISHED, "approval": _approval(info, scopes)}
+
+
+def _same_person(me_id, oid):
+    """Graph calls a personal account by the last 16 digits of the object ID in its sign-in."""
+    a, b = me_id.lower(), oid.lower()
+    return a == b or (b.startswith("00000000-0000-0000-") and b.replace("-", "").lstrip("0") == a.lstrip("0"))
+
+
+def cancel():
+    """Stop waiting for the browser, so someone who closed the tab can start again at once."""
+    if _waiting:
+        _waiting.close()
+    if _browser.acquire(timeout=10):
+        _browser.release()
 
 
 def locked_connection(s):
@@ -75,6 +93,7 @@ def signin(client_id="", tenant="", enable=None):
     """Commit only a successful browser result. A declined upgrade leaves the read cache untouched."""
     from . import appconfig
 
+    global _waiting
     if not _browser.acquire(blocking=False):
         return {"error": "Finish the Microsoft sign-in already open in your browser."}
     try:
@@ -96,7 +115,12 @@ def signin(client_id="", tenant="", enable=None):
         scopes = READ + [scope for field, scope in WRITE.items() if field == enable or info.get(field)]
         cache = msal.SerializableTokenCache()
         app = _application(info, cache)
-        result = app.acquire_token_interactive(scopes, prompt="select_account", timeout=300)
+        with AuthCodeReceiver(port=0) as _waiting:
+            try:
+                result = app.acquire_token_interactive(scopes, prompt="select_account", timeout=300,
+                                                       port=_waiting.get_port(), auth_code_receiver=_waiting)
+            except msal.oauth2cli.oauth2.BrowserInteractionTimeoutError:  # nobody finished it, or it was cancelled
+                result = {}
         if not result.get("access_token"):
             return _problem(result, info, scopes)
         granted = {p.rsplit("/", 1)[-1].lower() for p in result.get("scope", "").split()}
@@ -114,7 +138,7 @@ def signin(client_id="", tenant="", enable=None):
             me = get_state(s, "me") or {}
             # Work accounts identify /me by the object ID in the directory where sign-in took place.
             oid = (result.get("id_token_claims") or {}).get("oid")
-            if not before.get("id") and oid and me.get("id") and me["id"].lower() != oid.lower():
+            if not before.get("id") and oid and me.get("id") and not _same_person(me["id"], oid):
                 return {"error": "Choose the Microsoft account that owns the mailbox already in WorkStation."}
             if enable:
                 info[enable] = True
@@ -131,6 +155,7 @@ def signin(client_id="", tenant="", enable=None):
     except Exception:
         return {"error": "Couldn't complete Microsoft sign-in. Check the registration and your connection, then try again."}
     finally:
+        _waiting = None
         _browser.release()
 
 
