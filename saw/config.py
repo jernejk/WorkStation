@@ -23,6 +23,16 @@ class Settings(BaseSettings):
     # Callback URL of the Logic App proxy in front of the Work IQ MCP connectors.
     # It carries a SAS signature, so it lives in .env only.
     proxy_url: str = ""
+    graph_client_id: str = ""
+    _graph_id: str = PrivateAttr(default="")
+
+    @property
+    def direct_outlook(self) -> bool:
+        return bool(self._graph_id)
+
+    @property
+    def m365_connected(self) -> bool:
+        return self.direct_outlook or bool(self.proxy_url)
 
     collect_interval_minutes: int = 15
     backfill_days: int = 14

@@ -17,7 +17,7 @@ from saw.config import settings
 from saw.db import SessionLocal
 from saw.filetags import set_manual, tag_files
 from saw.topic_exclusions import allowed, clear as clear_exclusion, excluded_urls
-from saw.mcp import McpClient
+from saw.mcp import m365_client
 from saw.models import BrowsePage, Client, Event, File, FileShare, Note, Project, Thread
 
 router = APIRouter(prefix="/api")
@@ -223,7 +223,7 @@ def prep_make(event_id: str, s: Session = Depends(db)):
         raise HTTPException(404, "Meeting not found")
     if is_background(e):
         raise HTTPException(409, "That's a booking that runs for days, not a meeting, so there's nothing to prep")
-    client = McpClient(settings.proxy_url) if settings.proxy_url else None
+    client = m365_client() if settings.proxy_url and not settings.direct_outlook else None
     try:
         with _prep_lock:
             out = prep_mod.prepare(s, event_id, client)

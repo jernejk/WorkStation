@@ -178,7 +178,7 @@ def test_the_api(s, monkeypatch):
     monkeypatch.setattr(settings, "email_drafts", True)
     monkeypatch.setattr(settings, "proxy_url", "https://example.logic.azure.com/x")
     outlook = FakeOutlook()
-    monkeypatch.setattr("api.main.McpClient", lambda url, timeout=60: type(
+    monkeypatch.setattr("api.main.m365_client", lambda timeout=60: type(
         "C", (), {"draft": staticmethod(outlook.draft), "close": lambda self: None})())
     r = c.post("/api/drafts/save", json=out)
     assert r.status_code == 200 and r.json()["saved"] and outlook.calls[0][0] == "ReplyToMessage"
@@ -302,7 +302,7 @@ def test_the_teams_api(s, monkeypatch):
     monkeypatch.setattr(settings, "teams_post", True)
     monkeypatch.setattr(settings, "proxy_url", "https://example.logic.azure.com/x")
     teams = FakeTeams()
-    monkeypatch.setattr("api.main.McpClient", lambda url, timeout=60: type(
+    monkeypatch.setattr("api.main.m365_client", lambda timeout=60: type(
         "C", (), {"post_chat": staticmethod(teams.post_chat), "unpost_chat": staticmethod(teams.unpost_chat),
                   "close": lambda self: None})())
     r = c.post("/api/teams/post", json={"thread": "chat:c1", "body": "Tuesday works, thanks."})

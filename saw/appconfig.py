@@ -13,7 +13,7 @@ from pathlib import Path
 
 from sqlalchemy.orm import Session
 
-from . import secret
+from . import graph_auth, secret
 from .config import ENGLISH, device_english, settings
 from .state import get_state, set_state
 
@@ -59,11 +59,19 @@ def effective(s: Session) -> tuple[dict, dict]:
                 log.warning("the saved %s can't be used (%s); using .env's", f, e)
         else:
             values[f], sources[f] = saved[f], "saved"
+    graph = get_state(s, graph_auth.CONNECTION) or {}
+    if graph.get("active"):
+        # A Logic App opt-in is not consent to grant a Graph write permission (or vice versa).
+        for field in graph_auth.WRITE:
+            values[field] = bool(graph.get(field))
+        values["teams_post"] = False
     return values, sources
 
 
 def load(s: Session) -> None:
     values, _ = effective(s)
+    graph = get_state(s, graph_auth.CONNECTION) or {}
+    settings._graph_id = graph["id"] if graph.get("active") else ""
     for f in FIELDS:
         setattr(settings, f, values[f])
 
@@ -89,6 +97,7 @@ def view(s: Session) -> dict:
     host = re.match(r"https?://([^/?#]+)", proxy or "")
     return {
         "proxy_set": bool(proxy),
+        "outlook": graph_auth.view(s),
         "proxy_host": host.group(1) if host else None,
         "github_token_set": bool(values["github_token"]),
         "github_token_hint": _hint(values["github_token"]),
@@ -144,11 +153,20 @@ def save(s: Session, **changes) -> dict:
         if english and english not in ENGLISHES:
             raise ValueError(f"WorkStation can write in {', '.join(ENGLISHES)}.")
         saved["english"] = english or device_english()
+    graph = graph_auth.locked_connection(s) if any(changes.get(f) is not None for f in (*graph_auth.WRITE, "teams_post")) else {}
     for f, v in changes.items():
         if f in HOURS or f == "english":
             continue
         if f not in FIELDS or v is None:
             continue
+        if graph.get("active") and f in graph_auth.WRITE:
+            if v:
+                raise ValueError("Allow Microsoft access before turning this on.")
+            graph = {**graph, f: False}
+            set_state(s, graph_auth.CONNECTION, graph)
+            continue
+        if graph.get("active") and f == "teams_post":
+            raise ValueError("Teams is not connected with direct sign-in.")
         if f == "collect_interval_minutes":
             if type(v) is not int or v not in COLLECT_INTERVALS:
                 raise ValueError("Choose 15 minutes, 30 minutes, 1 hour, 2 hours or 4 hours.")

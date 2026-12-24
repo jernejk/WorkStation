@@ -334,10 +334,10 @@ def get_calendar(s: Session, start_date: str | None = None, end_date: str | None
 
 
 def _live(server: str, tool: str, query: str):
-    from .mcp import McpClient
+    from .mcp import m365_client
 
     try:
-        client = McpClient(settings.proxy_url, timeout=150)
+        client = m365_client(timeout=150)
     except Exception as e:
         return f"Live lookup unavailable: {e}"
     try:
@@ -411,12 +411,12 @@ def find_files(s: Session, query: str = "", project: str = ""):
 
 def read_document(s: Session, url: str):
     """The text of a Word document in SharePoint/OneDrive (by its link), via Work IQ Word. Read-only."""
-    from .mcp import McpClient
+    from .mcp import m365_client
 
     if not (url or "").startswith("https://"):
         return {"error": "Give the document's SharePoint or OneDrive link"}
     try:
-        client = McpClient(settings.proxy_url, timeout=150)
+        client = m365_client(timeout=150)
     except Exception as e:
         return f"Document reading unavailable: {e}"
     try:

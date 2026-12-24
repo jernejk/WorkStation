@@ -68,10 +68,10 @@ def main() -> None:
         try:
             with SessionLocal() as s:
                 llmconfig.refresh(s)  # a model change in Settings (the API may be another process)
-                appconfig.refresh(s)
+                appconfig.refresh(s, every=0)  # Run now must use the connection just selected in the API
                 org.refresh(s)
                 telemetry.tick(s)  # the anonymous daily usage summary, when one is due
-            if not settings.proxy_url:
+            if not settings.m365_connected:
                 time.sleep(POLL_SECONDS)  # not set up yet: nothing to collect from
                 continue
             run_id = _next_run_id()

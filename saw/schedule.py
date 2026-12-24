@@ -345,14 +345,14 @@ def options(s: Session, thread_key: str, followup_id: int | None, now: datetime)
         "suggestion": suggestion(s, t, now), "presets": presets(now),
         "pending": item_out(pending, now) if pending else None,
         "block": {
-            "can_book": bool(settings.schedule_calendar_blocks and settings.proxy_url and not blocked),
+            "can_book": bool(settings.schedule_calendar_blocks and settings.m365_connected and not blocked),
             # Why Book is off: the setting, the connector refused a block with no one invited, or not connected yet.
             "off_reason": ("setting" if not settings.schedule_calendar_blocks else "unsupported" if blocked
-                           else "not_connected" if not settings.proxy_url else None),
+                           else "not_connected" if not settings.m365_connected else None),
             "unsupported": (blocked or {}).get("error"),
             "minutes": minutes, "focus": focus, "estimated": estimated, "lengths": list(LENGTHS),
             "title": _block_title(note), "details": bool(settings.schedule_block_details),
-            "availability": bool(settings.schedule_other_availability and settings.proxy_url),
+            "availability": bool(settings.schedule_other_availability and settings.m365_connected),
             "people": people(s, t, person), "max_people": MAX_PEOPLE,
             "due": _due_day(s, t, f),
         },

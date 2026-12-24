@@ -34,7 +34,7 @@ from saw.followup import SHOWN as FOLLOWUP_SHOWN
 from saw.followup import STATES as FOLLOWUP_STATES
 from saw.followup import TIDIED as FOLLOWUP_TIDIED
 from saw.followup import Followup, decide, hidden_items, is_hidden, marked_lists, sync_all as sync_followups
-from saw.mcp import McpClient
+from saw.mcp import McpClient, m365_client
 from saw.models import KINDS, Client, Event, File, FileShare, Item, PersonPhoto, Project, Run, Task, Thread, TopicItem
 from saw.pipeline import seed_projects_if_empty
 from saw.purge import other_participants, purge_excluded
@@ -121,7 +121,7 @@ def db():
 @app.get("/api/settings/org")
 def org_get(probe: bool = False, s: Session = Depends(db)):
     """My organisation. ``probe`` (setup, before the first collection): ask Microsoft 365 who I am first."""
-    if probe and settings.proxy_url:
+    if probe and settings.m365_connected:
         _probe_me(s)
     return org.view(s)
 
@@ -130,11 +130,11 @@ def _probe_me(s: Session) -> None:
     from saw.collect.base import load_identity
     from saw.collect.people import KEY as PROFILES, lookup
 
-    client = McpClient(settings.proxy_url, timeout=30)
+    client = m365_client(timeout=30)
     try:
         me = load_identity(s, client)
         known = dict(get_state(s, PROFILES) or {})
-        if me.email and not (known.get(me.email) or {}).get("companyName"):
+        if not settings.direct_outlook and me.email and not (known.get(me.email) or {}).get("companyName"):
             known[me.email] = {**(known.get(me.email) or {}), **lookup(client, me.email), "fetched": _iso(_now())}
             set_state(s, PROFILES, known)
         s.commit()
@@ -182,7 +182,7 @@ class ManagerIn(BaseModel):
 @app.put("/api/settings/manager")
 def manager_put(body: ManagerIn, s: Session = Depends(db)):
     person = body.model_dump()
-    if person.get("email") and not person.get("title") and settings.proxy_url:
+    if person.get("email") and not person.get("title") and settings.proxy_url and not settings.direct_outlook:
         person = {**_directory_person(person["email"]), **{k: v for k, v in person.items() if v}}
     try:
         out = manager.pick(s, person)
@@ -203,7 +203,7 @@ def _directory_person(email: str) -> dict:
     """Name and title from the directory, for someone picked by email; {} if they aren't there."""
     from saw.collect.people import lookup
 
-    client = McpClient(settings.proxy_url, timeout=30)
+    client = m365_client(timeout=30)
     try:
         p = lookup(client, email)
     except Exception:  # noqa: BLE001 - the name given is enough
@@ -579,6 +579,7 @@ def status(s: Session = Depends(db)):
         "version": APP_VERSION,
         "me": {k: me.get(k) for k in ("name", "email", "title", "given")} if me else None,
         "proxy_configured": bool(settings.proxy_url),
+        "direct_outlook": settings.direct_outlook,
         "llm": {"enabled": settings.llm_enabled, "model": settings.active_model or None},
         "interval_minutes": settings.collect_interval_minutes,
         "last_run": run_out(last) if last else None,
@@ -1588,7 +1589,7 @@ def save_draft(body: DraftSave, s: Session = Depends(db)):
     if not settings.email_drafts:
         raise HTTPException(403, "Saving drafts in Outlook is off. Turn it on in Settings → Email drafts, or copy the text.")
     try:
-        client = McpClient(settings.proxy_url, timeout=60)
+        client = m365_client(timeout=60)
     except Exception as e:  # noqa: BLE001 - no proxy set up
         raise HTTPException(400, str(e)) from e
     try:
@@ -1612,7 +1613,7 @@ class TeamsPostIn(BaseModel):
 
 def _teams_client() -> McpClient:
     try:
-        return McpClient(settings.proxy_url, timeout=60)
+        return m365_client(timeout=60)
     except Exception as e:  # noqa: BLE001 - no proxy set up
         raise HTTPException(400, str(e)) from e
 
@@ -2232,9 +2233,9 @@ def person_photo(email: str, s: Session = Depends(db)):
         raise HTTPException(400, "Give an email address")
     row = s.get(PersonPhoto, email)
     stale = row and row.data is None and (_now() - _aware_dt(row.fetched_at)).days >= PHOTO_RETRY_DAYS
-    if (row is None or stale) and settings.proxy_url:
+    if (row is None or stale) and settings.proxy_url and not settings.direct_outlook:
         data, mime = None, None
-        client = McpClient(settings.proxy_url, timeout=30)
+        client = m365_client(timeout=30)
         try:
             data, mime = client.rest_bytes("users", f"/codeless/v1.0/users/{email}/photo/$value")
         except Exception:

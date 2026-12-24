@@ -100,7 +100,7 @@ def fake(monkeypatch):
     Base.metadata.drop_all(engine)
     Base.metadata.create_all(engine)
     client = FakeClient()
-    monkeypatch.setattr(history, "McpClient", lambda *_a, **_k: client)
+    monkeypatch.setattr(history, "m365_client", lambda *_a, **_k: client)
     monkeypatch.setattr(history, "now", lambda: NOW)
     monkeypatch.setattr(crimes, "_fetch_site", lambda: (_ for _ in ()).throw(RuntimeError("offline")))
     with SessionLocal() as s:

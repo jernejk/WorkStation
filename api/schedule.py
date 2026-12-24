@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from saw import schedule as sch
 from saw.config import settings
 from saw.db import SessionLocal
-from saw.mcp import McpClient
+from saw.mcp import McpClient, m365_client
 from saw.models import Thread
 from saw.text import aware, fix_teams_link
 
@@ -36,7 +36,7 @@ def _fail(e: sch.ScheduleError):
 
 def _client(timeout: float = 60) -> McpClient | None:
     try:
-        return McpClient(settings.proxy_url, timeout=timeout) if settings.proxy_url else None
+        return m365_client(timeout=timeout) if settings.m365_connected else None
     except Exception:  # noqa: BLE001 - not set up: nothing to ask
         return None
 

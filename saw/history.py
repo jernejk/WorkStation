@@ -25,7 +25,7 @@ from .collect.teams import _members, _messages
 from .config import settings
 from .crimes import scan_crimes
 from .db import SessionLocal
-from .mcp import McpClient, McpError
+from .mcp import McpError, m365_client
 from .models import Item
 from .rules import load_exclusions_for
 from .state import get_state, set_state
@@ -271,7 +271,7 @@ def run_slice(budget_seconds: float = SLICE_SECONDS) -> dict | None:
         s.commit()
         if not st or st["status"] != "running":
             return st
-        client = McpClient(settings.proxy_url)
+        client = m365_client()
         me = load_identity(s, client)
         ctx = Ctx(s=s, client=client, me=me, excl=load_exclusions_for(s))
         deadline = time.monotonic() + budget_seconds
@@ -285,7 +285,10 @@ def run_slice(budget_seconds: float = SLICE_SECONDS) -> dict | None:
             # Steps advance the mail window or change the chat queue in place.
             checkpoint = copy.deepcopy(st)
             try:
-                STEPS[phase](ctx, st)
+                if getattr(client, "direct", False) and (phase != "mail" or parse_dt(st["mail_floor"]) <= parse_dt(st["target"])):
+                    _finish(st)  # no chat history with direct sign-in
+                else:
+                    STEPS[phase](ctx, st)
                 _apply(s, ctx)
                 st["consecutive_errors"] = 0
                 _save(s, st, ctx, client.calls - seen)
@@ -333,7 +336,8 @@ def _save(s: Session, st: dict, ctx: Ctx, new_calls: int) -> None:
         if isinstance(v, (int, float)):
             stats[k] = stats.get(k, 0) + v
     ctx.stats.clear()
-    stats["proxy_calls"] = stats.get("proxy_calls", 0) + new_calls
+    key = "graph_calls" if getattr(ctx.client, "direct", False) else "proxy_calls"
+    stats[key] = stats.get(key, 0) + new_calls
     st["stats"] = stats
     st["updated_at"] = iso_z(now())
     # A copy, so SQLAlchemy sees the JSON change rather than the same mutated object.

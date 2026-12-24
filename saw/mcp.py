@@ -91,6 +91,8 @@ def parse_tool_text(text: str):
 
 
 class McpClient:
+    direct = False
+
     def __init__(self, url: str, timeout: float = 180.0):
         if not url:
             raise McpError("SAW_PROXY_URL is not configured")
@@ -261,3 +263,14 @@ class McpClient:
             except json.JSONDecodeError:
                 pass  # e.g. OneNote page content is HTML
         return body
+
+
+def m365_client(timeout: float = 180) -> McpClient:
+    """Use the chosen connection only. A failed request must never switch accounts or transports."""
+    from .config import settings
+
+    if settings.direct_outlook:
+        from .graph import GraphClient
+
+        return GraphClient(timeout=min(timeout, 60))
+    return McpClient(settings.proxy_url, timeout=timeout)

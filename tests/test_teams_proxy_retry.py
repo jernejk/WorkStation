@@ -160,7 +160,7 @@ def test_collection_run_recovers_a_message_or_keeps_the_teams_cursor(proxy, monk
 
     # The real orchestration/transactions, with no other network sources or AI.
     monkeypatch.setattr(pipeline, "SessionLocal", sessions)
-    monkeypatch.setattr(pipeline, "McpClient", lambda _: ctx.client)
+    monkeypatch.setattr(pipeline, "m365_client", lambda: ctx.client)
     monkeypatch.setattr(pipeline, "load_identity", lambda *_: Me("fictional-me", "me@contoso.example", "Me", "Me"))
     monkeypatch.setattr(pipeline, "STEPS", [
         ("mail", lambda c: set_state(c.s, "mail.test_cursor", posted)),

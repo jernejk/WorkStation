@@ -15,6 +15,7 @@ from datetime import datetime, timedelta, timezone
 
 from sqlalchemy.orm import Session
 
+from . import graph_auth
 from .config import settings
 from .models import Run
 from .state import get_state
@@ -53,21 +54,29 @@ def short(error: str | None) -> str:
 
 def health(s: Session, now: datetime | None = None) -> dict | None:
     """What to tell the person about collection, or None when there's nothing to say."""
-    if not settings.proxy_url:
+    if not settings.m365_connected:
         return None  # not set up yet: setup says what to do
     now = now or datetime.now(timezone.utc)
     done = s.query(Run).filter(Run.status.in_(("ok", "partial", "error")))
+    connection = get_state(s, graph_auth.CONNECTION) or {}
+    if connection.get("since"):
+        # Failures on the other connection (or before a new sign-in) don't describe this one.
+        done = done.filter(Run.finished_at >= datetime.fromisoformat(connection["since"]))
     latest = done.order_by(Run.finished_at.desc(), Run.id.desc()).first()
+    if settings.direct_outlook and latest and graph_auth.EXPIRED in (latest.error or ""):
+        good = done.filter(Run.status == "ok").order_by(Run.finished_at.desc()).first()
+        return {"kind": "signin", "direct": True, "failed_runs": 1, "since": _iso(latest.requested_at),
+                "last_success": _iso(good.finished_at) if good else None, "error": graph_auth.EXPIRED, "portal": None}
     if latest is None or latest.status != "error":
         return None
     good = done.filter(Run.status != "error").order_by(Run.finished_at.desc()).first()
-    failed = s.query(Run).filter(Run.status == "error")
+    failed = done.filter(Run.status == "error")
     if good is not None:
         failed = failed.filter(Run.finished_at > good.finished_at)
     count = failed.count()
     first = failed.order_by(Run.finished_at, Run.id).first()
     last_success = _aware(good.finished_at) if good else None
-    if SIGNIN.search(latest.error or "") and count >= SIGNIN_AFTER:
+    if not settings.direct_outlook and SIGNIN.search(latest.error or "") and count >= SIGNIN_AFTER:
         kind = "signin"
     elif count >= FAILING_AFTER and (last_success is None or now - last_success >= FAILING_FOR):
         kind = "failing"
