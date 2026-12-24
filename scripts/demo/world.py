@@ -1202,7 +1202,10 @@ def copilot(b: Builder) -> None:
 class FakeMcp:
     """Stands in for the Logic App connector client: drafts and posts 'succeed', reads fail softly."""
 
+    mailbox = None  # optional Outlook fixtures shared with the Graph stand-in
+
     def __init__(self, *args, **kwargs):
+        self.calls = 0
         self.n = 0
 
     def draft(self, tool: str, args: dict) -> dict:
@@ -1222,6 +1225,24 @@ class FakeMcp:
 
     def call(self, server: str = "", tool: str = "", args: dict | None = None, *rest, **kwargs):
         from saw.mcp import McpError
+        if self.mailbox:
+            from saw.schedule import _event_time
+            from saw.text import iso_z, parse_dt
+
+            self.calls += 1
+            if tool == "GetMyDetails":
+                return self.mailbox.profile
+            if tool == "SearchMessagesQueryParameters":
+                return {"value": self.mailbox.messages}
+            if tool == "GetAttachments":
+                return {"data": self.mailbox.attachments}
+            if tool == "ListCalendarView":
+                rows = []
+                for e in self.mailbox.events:
+                    start, end = _event_time(e["start"]), _event_time(e["end"])
+                    if start < parse_dt(args["endDateTime"]) and end > parse_dt(args["startDateTime"]):
+                        rows.append({**e, "start": {"dateTime": iso_z(start)}, "end": {"dateTime": iso_z(end)}})
+                return {"value": rows + list(FakeMcp.events.values())}
         if server == "calendar" and tool == "ListCalendarView":  # Book's live check: only what was booked here
             return {"value": list(FakeMcp.events.values())}
         raise McpError("Demo mode: no Microsoft 365 connection.")

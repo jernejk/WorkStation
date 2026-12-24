@@ -9,7 +9,8 @@ It seeds a fresh SQLite database (scripts/demo/world.py) in a new temp folder, r
 read) and deletes it on exit. Stand-ins replace everything that would reach out: Microsoft 365 (the Logic App
 connector), Azure sign-in and costs, the AI model (canned answers from world.py), GitHub, update checks and
 organisation icons. On top of that, any connection to anything but this machine is refused, so a missed code path
-fails rather than leaks. Collections never run (the worker isn't started; Run now only queues one).
+fails rather than leaks. Normally Run now only queues a collection. --direct-outlook starts empty, asks for administrator approval
+on the first Microsoft sign-in, accepts the next and processes Run now against fictional Outlook data.
 
 --tz sets the time zone the app (and the seed) uses; shoot.py picks one where it's about 8:30 in the morning so
 today's meetings are still ahead. The frontend must be built (npm --prefix frontend run build).
@@ -128,6 +129,7 @@ def _stand_ins(slow_ai: bool = False) -> None:
     import saw.crimes
     import saw.github_model
     import saw.llmconfig
+    import saw.graph  # load the real base class before replacing the proxy client
     import saw.mcp
     import saw.setup_azure as az
 
@@ -182,6 +184,7 @@ def _refuse_real_data() -> None:
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("--port", type=int, default=8765)
+    p.add_argument("--direct-outlook", action="store_true", help="start in setup with a fictional Outlook account")
     p.add_argument("--testing", action="store_true", help="add the Eastfield handover requests and email attachments")
     p.add_argument("--slow-ai", action="store_true", help="make Ask take a few seconds, as it does with a real AI model")
     p.add_argument("--tz", help="IANA time zone for the app and the seed, e.g. Etc/GMT-10 (default: this device's)")
@@ -196,6 +199,8 @@ def main() -> None:
     os.chdir(folder)
     sys.path[:0] = [str(ROOT), str(HERE)]
     _local_only()
+    stop = threading.Event()
+    collector = None
     try:
         if args.slow_ai:
             os.environ["SAW_LLM_BASE_URL"] = _slow_ai()
@@ -206,10 +211,16 @@ def main() -> None:
         from saw import appconfig
         from saw.db import SessionLocal
 
-        counts = world.seed(testing=args.testing)
+        import outlook
+
+        outlook.stand_ins(args.direct_outlook, PROXY_URL)
+        counts = {} if args.direct_outlook else world.seed(testing=args.testing)
         with SessionLocal() as s:
-            appconfig.save(s, proxy_url=PROXY_URL, github_token="demo-token-not-real", email_drafts=True, teams_post=True,
-                           schedule_calendar_blocks=True)  # Block time books (in world.FakeMcp, nothing leaves the PC)
+            if args.direct_outlook:
+                appconfig.save(s, email_drafts=False, teams_post=False)
+            else:
+                appconfig.save(s, proxy_url=PROXY_URL, github_token="demo-token-not-real", email_drafts=True,
+                               teams_post=True, schedule_calendar_blocks=True)
             s.commit()
         print(f"demo world: {sum(counts.values())} rows in {folder}", flush=True)
 
@@ -225,8 +236,14 @@ def main() -> None:
 
             threading.Thread(target=watch, daemon=True).start()
         print(f"serving http://127.0.0.1:{args.port}", flush=True)
+        if args.direct_outlook:
+            collector = threading.Thread(target=outlook.collect_requests, args=(stop,), daemon=True)
+            collector.start()
         server.run()
     finally:
+        stop.set()
+        if collector:
+            collector.join(timeout=5)
         os.chdir(HERE)
         if not args.keep:
             from saw.db import engine
