@@ -131,6 +131,24 @@ connection still uses Azure.
    available. To disconnect, choose **ChatGPT** and **Sign out**. If ChatGPT was active, analysis uses simpler
    rules until you save a model again. To change accounts, sign out and choose **Use another account**.
 
+**Claude Code (your Claude plan)**
+
+1. [Install Claude Code](https://code.claude.com/docs/en/setup). WorkStation runs your copy; it doesn't include,
+   download or update it.
+2. Choose **Claude Code (your Claude plan)**. If it isn't signed in, choose **Sign in**. Claude Code opens in its own
+   window and you sign in with Anthropic in your browser; WorkStation notices when you're done. You can also run
+   `claude auth login` in a terminal, then **Check again**. See
+   [how Claude Code signs in](https://code.claude.com/docs/en/authentication).
+3. Choose a model, or **Another model** to type its name, and select **Test and save**. The test uses a short sample
+   question. WorkStation keeps the old provider until the test succeeds.
+4. Use counts towards your own plan's limits, and automatic analysis can use a lot. If Claude Code is using an API
+   key, WorkStation says so, and that key is billed instead. What Anthropic does with your data depends on your kind
+   of account: see its [data usage](https://code.claude.com/docs/en/data-usage) and
+   [legal and compliance](https://code.claude.com/docs/en/legal-and-compliance) pages.
+
+With Claude Code, Ask can't read images or save memories. To stop WorkStation using it, choose **Disconnect**. You
+stay signed in to Claude Code.
+
 **Azure AI Foundry**
 
 WorkStation shows your subscription's quota tier and the model it will create. Choose **Create my AI model**. In a

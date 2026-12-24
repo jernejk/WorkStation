@@ -7,6 +7,7 @@ import ManagedModelPanel from "./ManagedModel";
 
 const path = "/api/settings/model";
 export const names = { azure: "Azure AI Foundry", copilot: "GitHub Copilot", chatgpt: "ChatGPT", claude_code: "Claude Code" };
+const choices = { ...names, claude_code: "Claude Code (your Claude plan)" };
 type Choice = { id: string; name: string };
 type Props = { data: ModelConfig; onSaved: () => void; onSkip?: () => void; onAccountChange?: () => void };
 
@@ -34,14 +35,14 @@ export default function ModelSelector({ data, onSaved, onSkip, onAccountChange }
             setSaved("");
             setProvider(e.target.value as ModelProvider);
           }}>
-            {Object.entries(names).map(([id, name]) => <option key={id} value={id}>{id === "claude_code" ? "Claude Code (your Claude plan)" : name}</option>)}
+            {Object.entries(choices).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
           </select>
         </div>
         {provider === "azure" ? (
           <AzureFields data={data} onSaved={onSaved} onSkip={onSkip} busy={busy} setBusy={setBusy} done={done} />
         ) : provider === "claude_code" ? (
           <ClaudeFields data={data} setBusy={setBusy} done={done}
-            onDisconnect={() => { setSaved("Disconnected from Claude Code."); (onAccountChange ?? onSaved)(); }} />
+            onDisconnect={() => { setSaved("WorkStation has stopped using Claude Code. You're still signed in to it."); (onAccountChange ?? onSaved)(); }} />
         ) : (
           <SubscriptionFields onDisconnect={() => { setSaved(""); (onAccountChange ?? onSaved)(); }} key={provider} provider={provider} data={data} busy={busy} setBusy={setBusy} done={done} />
         )}

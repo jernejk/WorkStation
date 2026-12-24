@@ -2,6 +2,16 @@
 
 Key changes in each version, newest first. Shown on WorkStation's **About** page and shared as a PDF beside the installer.
 
+## Next version
+
+### Choosing your AI
+
+- **Use Claude through Claude Code**: run WorkStation's AI on your own Claude plan; no images in Ask.
+
+  Choose Claude Code in setup or Settings → AI model. WorkStation runs the Claude Code you installed, and signing in
+  happens with Anthropic. Use counts towards your plan's limits, or is billed to your API key if Claude Code uses one.
+  Ask can't save memories with it.
+
 ## 0.9.6 – 23 December 2026
 
 ### Everyday use

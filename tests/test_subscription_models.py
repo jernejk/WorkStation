@@ -204,6 +204,8 @@ def test_claude_code_status_and_missing_install(client, monkeypatch):
                                                        "configDirectory": "private", "extra": "private"})
     status = client.get(URL + "/claude-code")
     assert status.json()["authMethod"] == "api_key" and "private" not in status.text
+    with claude_code._slots, claude_code._slots:  # two analyses running don't hold up the page
+        assert client.get(URL + "/claude-code").json()["loggedIn"]
     for bad in ("haiku&echo", "--version", "haiku%PATH%", "model with spaces", 'sonnet"'):
         assert client.put(URL, json={**CLAUDE, "model": bad}).status_code == 400
 
@@ -262,3 +264,63 @@ def test_claude_code_process_isolation_and_errors(monkeypatch):
     with pytest.raises(ValueError, match="too long"):
         claude_code.complete(sub, body, 1)
     assert len(killed) == 1 and not any(folder.exists() for folder in folders)
+
+
+def test_claude_code_sign_in_opens_once_and_can_be_cancelled(client, monkeypatch):
+    import subprocess
+    import threading
+
+    from saw import claude_code
+
+    opened, closed = [], threading.Event()
+
+    class Login:
+        def __init__(self, args, cwd, env, **kwargs):
+            opened.append(args)
+            assert not os.listdir(cwd) and "SAW_PRIVATE" not in env and not kwargs.get("shell")
+            assert "stdin" not in kwargs and "stdout" not in kwargs  # WorkStation never reads the sign-in
+            self.ended = threading.Event()
+
+        def poll(self):
+            return 0 if self.ended.is_set() else None
+
+        def wait(self, timeout=None):
+            if not self.ended.wait(timeout):
+                raise subprocess.TimeoutExpired("claude", timeout)
+            closed.set()
+
+    monkeypatch.setenv("SAW_PRIVATE", "private")
+    monkeypatch.setattr(claude_code, "_login", None)
+    monkeypatch.setattr(claude_code, "_binary", lambda: "claude")
+    monkeypatch.setattr(claude_code, "_run", lambda *a: {"loggedIn": False})
+    monkeypatch.setattr(claude_code, "_kill", lambda child: child.ended.set())
+    monkeypatch.setattr(subprocess, "Popen", Login)
+    start = URL + "/claude-code/signin"
+    json_type = {"Content-Type": "application/json"}
+
+    monkeypatch.setattr(claude_code, "can_sign_in", lambda: False)
+    assert "claude auth login" in client.post(start, headers=json_type).text and not opened
+    monkeypatch.setattr(claude_code, "can_sign_in", lambda: True)
+    assert client.post(start).status_code == 415 and not opened  # a plain cross-site post
+    assert client.post(start, headers=json_type).json()["signingIn"]
+    assert client.post(start, headers=json_type).json()["signingIn"]
+    assert opened == [["claude", "auth", "login"]]
+    assert not client.delete(start).json()["signingIn"] and closed.wait(2)
+
+    closed.clear()  # left open: closed after the time limit
+    monkeypatch.setattr(claude_code, "LOGIN_SECONDS", 0.01)
+    assert client.post(start, headers=json_type).is_success
+    claude_code._login.ended.wait(2)
+    assert claude_code._login.ended.is_set() and not client.get(URL + "/claude-code").json()["signingIn"]
+
+    monkeypatch.setattr(claude_code, "_binary", lambda: None)
+    assert "installed" in client.post(start, headers=json_type).text
+
+
+def test_claude_code_limit_and_busy_messages():
+    from saw import claude_code
+
+    assert str(claude_code._failure("You've hit your limit · resets 3pm (Australia/Brisbane)")) == (
+        "Claude Code has reached a usage limit. It resets at 3pm (Australia/Brisbane). "
+        "Try again then, or choose another AI provider.")
+    assert "busy" in str(claude_code._failure("API Error: 529 overloaded_error"))

@@ -4,7 +4,7 @@ import json
 import time
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
@@ -88,6 +88,24 @@ def claude_status():
         return claude_code.status()
     except ValueError as e:
         raise HTTPException(400, str(e)) from e
+
+
+@router.post("/claude-code/signin")
+def claude_sign_in(request: Request):
+    # Another website can't send this content type without permission, so it can't open a sign-in window.
+    if request.headers.get("content-type") != "application/json":
+        raise HTTPException(415, "Sign in from WorkStation.")
+    try:
+        claude_code.sign_in()
+        return claude_code.status()
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from e
+
+
+@router.delete("/claude-code/signin")
+def claude_cancel_sign_in():
+    claude_code.cancel_sign_in()
+    return claude_status()
 
 
 @router.delete("/claude-code")

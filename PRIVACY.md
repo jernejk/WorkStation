@@ -52,6 +52,15 @@ the data folder in place: delete it to remove everything.
   encrypts these for your Windows account. Changing providers leaves the sign-in available. Choose **ChatGPT →
   Sign out** to remove tokens and request revocation. A local registration identifier and account reference remain
   so you can sign in again. WorkStation has no access to your ChatGPT conversations.
+- **Claude Code**, if selected, is the copy you installed. It sends the same work content to Anthropic, or to the
+  cloud provider you've set Claude Code up with, under your own account or API key. You sign in with Anthropic:
+  WorkStation keeps no Claude sign-in details and reads none. It asks Claude Code whether you're signed in, and shows
+  the account and plan it reports without storing them. Each request runs in an empty temporary folder with built-in
+  tools and your customisations off, and no session saved; the instructions are passed in a temporary file that's
+  deleted afterwards. Claude Code's own telemetry settings still apply. What Anthropic does with the content depends on
+  your kind of account: see Anthropic's [data usage](https://code.claude.com/docs/en/data-usage) and
+  [legal and compliance](https://code.claude.com/docs/en/legal-and-compliance) pages. **Disconnect** stops
+  WorkStation using Claude Code; you stay signed in to it.
 - **Microsoft 365** only receives what you ask for: an email draft saved to Outlook Drafts, a Teams reply you
   posted (and its Undo), or a block of time booked on your own calendar with no one invited (and its Undo or
   deletion). Each is off until you turn it on in Settings, and only happens when you click. WorkStation never sends

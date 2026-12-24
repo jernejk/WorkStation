@@ -154,6 +154,11 @@ admin consent or IT involvement is needed. Analysis uses the provider selected i
   and the account’s own model list. A one-time loopback listener handles the browser callback. The API and collector
   share the protected login and serialise token refresh. Requests go to the public Responses API with streaming on
   and storage off. WorkStation accepts only completed responses, including Ask’s tool calls.
+- **Claude Code** runs the person's own, unmodified `claude` in print mode for each request: an empty temporary
+  folder, built-in tools off, safe mode and strict MCP settings (so hooks, plugins and MCP servers stay out), and no
+  session saved. The prompt goes in on standard input. For Ask, the model names one of WorkStation's read-only lookups
+  at a time in a JSON reply, and WorkStation runs it. Two requests run at once at most, and one that takes too long is
+  stopped with everything it started. WorkStation keeps no Claude sign-in; it only reads `claude auth status`.
 - **Azure AI model costs:** work nobody is waiting for (reading conversations, the follow-up check, learning about you and
   topic suggestions, during a collection run) is sent on Azure's **Flex** tier, which costs half as much for the same
   model and answers a little later when Azure is busy. If Flex is busy, takes over 10 minutes, or isn't offered for the
