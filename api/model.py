@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from saw import ask, chatgpt_auth, chatgpt_model, github_model, llm_call, llmconfig, secret
+from saw import ask, chatgpt_auth, chatgpt_model, claude_code, github_model, llm_call, llmconfig, secret
 from saw.config import Subscription, settings
 from saw.db import SessionLocal
 
@@ -24,7 +24,7 @@ def db():
 
 
 class ModelIn(BaseModel):
-    provider: Literal["azure", "copilot", "chatgpt"] = "azure"
+    provider: Literal["azure", "copilot", "chatgpt", "claude_code"] = "azure"
     copilot_token: str | None = None
     base_url: str = ""
     model: str = ""
@@ -33,6 +33,8 @@ class ModelIn(BaseModel):
 
 
 def candidate(body: ModelIn, s: Session) -> Subscription:
+    if body.provider == "claude_code":
+        return Subscription(body.provider, claude_code.validate_model(body.model.strip()), "")
     if body.provider == "chatgpt":
         return chatgpt_auth.candidate(s, body.model)
     if body.provider != "copilot":
@@ -52,6 +54,8 @@ def candidate(body: ModelIn, s: Session) -> Subscription:
 @router.post("/models")
 def available(body: ModelIn, s: Session = Depends(db)):
     try:
+        if body.provider == "claude_code":
+            raise ValueError("Choose a Claude Code model and test it to check availability.")
         sub = candidate(body, s)
         return chatgpt_model.models(sub) if sub.provider == "chatgpt" else github_model.models(sub)
     except ValueError as e:
@@ -64,6 +68,8 @@ def check(sub: Subscription):
     body = {"input": [{"role": "system", "content": "Reply with JSON only."},
                       {"role": "user", "content": 'Reply with {"ok":true}.'}],
             "text": {"format": {"type": "json_object"}}}
+    if sub.provider == "claude_code" and settings.llm_reasoning_effort:
+        body["reasoning"] = {"effort": settings.llm_reasoning_effort}
     started = time.monotonic()
     response = llm_call.subscribed(sub, body, timeout=60)
     try:
@@ -74,6 +80,24 @@ def check(sub: Subscription):
         raise ValueError("The model didn't return the expected JSON. Try another model.")
     seconds = round(time.monotonic() - started, 1)
     return {"ok": True, "message": f"{sub.model} answered in {seconds}s.", "seconds": seconds}
+
+
+@router.get("/claude-code")
+def claude_status():
+    try:
+        return claude_code.status()
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from e
+
+
+@router.delete("/claude-code")
+def disconnect_claude(s: Session = Depends(db)):
+    sub = llmconfig.subscription(s)
+    if sub and sub.provider == "claude_code":
+        # Keep Azure settings dormant. Only Test and save should send work to a provider again.
+        llmconfig.choose(s, Subscription(sub.provider, "", ""))
+        s.commit()
+    return llmconfig.view(s)
 
 
 @router.get("/chatgpt")

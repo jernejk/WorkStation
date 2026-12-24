@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
 import { api } from "../api/client";
 import type { ModelConfig, ModelProvider, ModelTest } from "../api/types";
+import ClaudeFields from "./ClaudeFields";
 import CreateModel from "./CreateModel";
 import ManagedModelPanel from "./ManagedModel";
 
 const path = "/api/settings/model";
-export const names = { azure: "Azure AI Foundry", copilot: "GitHub Copilot", chatgpt: "ChatGPT" };
+export const names = { azure: "Azure AI Foundry", copilot: "GitHub Copilot", chatgpt: "ChatGPT", claude_code: "Claude Code" };
 type Choice = { id: string; name: string };
 type Props = { data: ModelConfig; onSaved: () => void; onSkip?: () => void; onAccountChange?: () => void };
 
@@ -33,11 +34,14 @@ export default function ModelSelector({ data, onSaved, onSkip, onAccountChange }
             setSaved("");
             setProvider(e.target.value as ModelProvider);
           }}>
-            {Object.entries(names).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+            {Object.entries(names).map(([id, name]) => <option key={id} value={id}>{id === "claude_code" ? "Claude Code (your Claude plan)" : name}</option>)}
           </select>
         </div>
         {provider === "azure" ? (
           <AzureFields data={data} onSaved={onSaved} onSkip={onSkip} busy={busy} setBusy={setBusy} done={done} />
+        ) : provider === "claude_code" ? (
+          <ClaudeFields data={data} setBusy={setBusy} done={done}
+            onDisconnect={() => { setSaved("Disconnected from Claude Code."); (onAccountChange ?? onSaved)(); }} />
         ) : (
           <SubscriptionFields onDisconnect={() => { setSaved(""); (onAccountChange ?? onSaved)(); }} key={provider} provider={provider} data={data} busy={busy} setBusy={setBusy} done={done} />
         )}
@@ -52,7 +56,7 @@ type Actions = { busy: boolean; setBusy: (value: boolean) => void; done: (messag
 
 type Account = { connected: boolean; registered: boolean; pending: boolean; email?: string; error: string };
 
-function SubscriptionFields({ provider, data, busy, setBusy, done, onDisconnect }: Actions & { onDisconnect: () => void; provider: Exclude<ModelProvider, "azure">; data: ModelConfig }) {
+function SubscriptionFields({ provider, data, busy, setBusy, done, onDisconnect }: Actions & { onDisconnect: () => void; provider: "copilot" | "chatgpt"; data: ModelConfig }) {
   const current = data.provider === provider;
   const chat = provider === "chatgpt";
   const [account, setAccount] = useState<Account>();

@@ -12,7 +12,11 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Subscription:
     provider: str
     model: str
-    credential: str = field(repr=False)  # protected token or a reference to a protected login
+    credential: str = field(repr=False)  # empty for Claude Code, which handles its own sign-in
+
+    @property
+    def enabled(self) -> bool:
+        return bool(self.model and (self.provider == "claude_code" or self.credential))
 
 
 class Settings(BaseSettings):
@@ -171,7 +175,7 @@ class Settings(BaseSettings):
     @property
     def llm_enabled(self) -> bool:
         if self._subscription:
-            return bool(self._subscription.model and self._subscription.credential)
+            return self._subscription.enabled
         return bool(self.llm_base_url and self.llm_api_key and self.llm_model)
 
     @field_validator("timezone")

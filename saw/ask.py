@@ -834,14 +834,17 @@ def run_agent(
                       "ms": int((time.monotonic() - started) * 1000)})
         return out
 
-    # The Copilot SDK owns the tool loop. Give it only the same lookups as the Responses loop below.
+    # Providers with their own tool loop use the same lookup callback and session.
     sub = settings._subscription
-    if sub and sub.provider == "copilot" and call_model is _real_call_model:
+    if sub and sub.provider in ("copilot", "claude_code") and call_model is _real_call_model:
         from . import llm_call
 
         with llm_usage.task("ask", on_wait=on_wait):
             try:
-                resp = llm_call.subscribed(sub, {"input": items, "tools": tool_specs()}, lookup=lookup)
+                body = {"input": items, "tools": tool_specs(), "max_output_tokens": 6000}
+                if settings.llm_reasoning_effort:
+                    body["reasoning"] = {"effort": settings.llm_reasoning_effort}
+                resp = llm_call.subscribed(sub, body, lookup=lookup)
             except Exception:
                 llm_usage.record("ask", None, failed=True)
                 raise

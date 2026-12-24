@@ -90,7 +90,7 @@ def view(s: Session) -> dict:
         "api_key_set": bool(key),
         "api_key_hint": f"…{key[-4:]}" if len(key) >= 12 else None,
         "sources": sources,
-        "enabled": bool(sub.model and sub.credential) if sub else bool(values["base_url"] and key and values["model"]),
+        "enabled": sub.enabled if sub else bool(values["base_url"] and key and values["model"]),
         "key_encrypted": secret.encrypted(),
         "efforts": list(EFFORTS),
     }
