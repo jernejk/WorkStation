@@ -130,6 +130,7 @@ def test_direct_only_and_history(demo):
     assert c.get("/api/setup").json()["needed"]
     assert sign(c)["connected"] and set(identity.requests[0][2]) == READ
     assert not c.get("/api/setup").json()["needed"]
+    assert c.get("/api/settings/app").json()["outlook"]["account"] == "alex.morgan@strantheavy.example"
     assert c.post(PATH + "proxy").status_code == 400
     run = collect()
     assert run.status == "ok"
@@ -315,12 +316,20 @@ def test_a_closed_tab_can_be_cancelled_and_tried_again(demo, monkeypatch):
         if opened:
             break
         time.sleep(0.05)
-    assert opened and "already open" in sign(c)["error"]
+    again = sign(c) if opened else {}
+    assert again["busy"] and "already open" in again["error"]
     assert c.post(PATH + "cancel").json() == {"ok": True}
     waiting.join(5)
     assert out["error"] == auth.UNFINISHED and out["approval"] and not settings.direct_outlook
     monkeypatch.setattr(auth, "_application", standin)
     assert sign(c)["connected"]
+
+
+def test_the_tray_says_which_sign_in_stopped():
+    from saw.connection_health import notification
+
+    assert "Outlook" in notification({"kind": "signin", "direct": True})[0]
+    assert "connections" in notification({"kind": "signin"})[1]
 
 
 def test_a_personal_account_can_come_back():

@@ -1,8 +1,11 @@
 """Fictional Outlook mailbox and Microsoft identity endpoints, entirely in process."""
 
 import base64
+import hashlib
 import json
 import re
+import threading
+import time
 from datetime import datetime, timedelta, timezone
 
 import httpx
@@ -22,14 +25,23 @@ class Identity:
         self.error = None
         self.requests = []
         self.account = "demo"
+        self.wait = 0  # seconds the pretend browser takes to answer
+        self.nonce = ""
 
     def application(self, info, cache):
         authority = "https://login.microsoftonline.com/" + (info["tenant"] or "common")
         app = msal.PublicClientApplication(info["client_id"], authority=authority, token_cache=cache,
                                            http_client=self, instance_discovery=False)
 
-        def browser(scopes, **kwargs):
+        def browser(scopes, auth_code_receiver=None, **kwargs):
+            if self.wait and auth_code_receiver:
+                closed, close = threading.Event(), auth_code_receiver.close
+                auth_code_receiver.close = lambda: (closed.set(), close())  # Cancel closes the listener
+                if closed.wait(self.wait):
+                    return {}
             flow = app.initiate_auth_code_flow(scopes, redirect_uri="http://localhost")
+            self.client = info["client_id"]
+            self.nonce = hashlib.sha256(flow["nonce"].encode("ascii")).hexdigest()  # how MSAL sends it
             return app.acquire_token_by_auth_code_flow(flow, {"state": flow["state"], "code": "demo"})
 
         app.acquire_token_interactive = browser
@@ -45,10 +57,18 @@ class Identity:
         error, self.error = self.error, None
         if error:
             return httpx.Response(400, json={"error": "invalid_grant", "error_description": f"AADSTS{error}: demo"})
-        account = json.dumps({"uid": self.account, "utid": "strant"}).encode()
-        return httpx.Response(200, json={"access_token": "demo-access", "refresh_token": "demo-refresh",  # gitleaks:allow
-            "client_info": base64.urlsafe_b64encode(account).decode(), "token_type": "Bearer",
-            "scope": data["scope"], "expires_in": 3600})
+        def encode(value):
+            return base64.urlsafe_b64encode(json.dumps(value).encode()).decode().rstrip("=")
+
+        answer = {"access_token": "demo-access", "refresh_token": "demo-refresh",  # gitleaks:allow
+                  "client_info": encode({"uid": self.account, "utid": "strant"}), "token_type": "Bearer",
+                  "scope": data["scope"], "expires_in": 3600}
+        if data["grant_type"] == "authorization_code":  # says who signed in
+            claims = {"iss": url.split("/oauth2/")[0] + "/v2.0", "aud": self.client, "sub": self.account,
+                      "exp": int(time.time()) + 3600, "iat": int(time.time()), "nonce": self.nonce,
+                      "preferred_username": PROFILE["mail"]}
+            answer["id_token"] = f"{encode({'alg': 'none'})}.{encode(claims)}."
+        return httpx.Response(200, json=answer)
 
 
 def _person(name, address):
@@ -158,6 +178,7 @@ def stand_ins(direct, proxy_url):
 
     init_db()
     identity.error = 90094  # show administrator approval once, then allow a retry
+    identity.wait = 3  # long enough to see the waiting state, and to cancel it
     state = {"signin": "none", "account": None, "deploy": "none", "error": None, "deploy_error": None}
     az.public_state = lambda: state
     az.start_signin = lambda: state.update(signin="done", account={"username": PROFILE["mail"]}) or state

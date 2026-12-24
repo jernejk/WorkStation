@@ -94,6 +94,10 @@ def health(s: Session, now: datetime | None = None) -> dict | None:
 
 def notification(h: dict) -> tuple[str, str]:
     """(title, message) for the tray."""
+    if h.get("direct"):
+        return ("WorkStation: Outlook needs you to sign in again",
+                "Nothing new has been collected since your Microsoft sign-in stopped working. "
+                "Open WorkStation and choose Sign in again.")
     if h["kind"] == "signin":
         return ("WorkStation: Microsoft 365 needs signing in again",
                 "Nothing new has been collected since your Microsoft 365 connections lost their sign-in. "

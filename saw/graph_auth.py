@@ -41,7 +41,7 @@ def view(s) -> dict:
     info = get_state(s, CONNECTION) or {}
     return {"connected": bool(info.get("id")), "active": bool(info.get("active")), "published": bool(PUBLISHED_CLIENT_ID),
             "client_id": info.get("client_id") or PUBLISHED_CLIENT_ID or settings.graph_client_id,
-            "tenant": info.get("tenant", "")}
+            "tenant": info.get("tenant", ""), "account": info.get("account", "")}
 
 
 def _application(info, cache):
@@ -95,7 +95,7 @@ def signin(client_id="", tenant="", enable=None):
 
     global _waiting
     if not _browser.acquire(blocking=False):
-        return {"error": "Finish the Microsoft sign-in already open in your browser."}
+        return {"error": "Finish the Microsoft sign-in already open in your browser.", "busy": True}
     try:
         with SessionLocal() as s:
             before = get_state(s, CONNECTION) or {}
@@ -144,7 +144,8 @@ def signin(client_id="", tenant="", enable=None):
                 info[enable] = True
                 if enable == "schedule_calendar_blocks":
                     set_state(s, "schedule.block_unsupported", None)
-            info.update(id=uuid.uuid4().hex, active=True, owner=owner, since=datetime.now(timezone.utc).isoformat())
+            info.update(id=uuid.uuid4().hex, active=True, owner=owner, since=datetime.now(timezone.utc).isoformat(),
+                        account=account.get("username", ""))  # shown in setup and Settings
             set_state(s, CONNECTION, info)
             set_state(s, CACHE, secret.protect(cache.serialize()))
             if not before.get("active"):
