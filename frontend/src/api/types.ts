@@ -855,7 +855,7 @@ export interface Plate {
 }
 
 /** Settings → AI model (GET/PUT /api/settings/model). The API key itself is never returned. */
-export type ModelProvider = "azure" | "copilot" | "chatgpt" | "claude_code";
+export type ModelProvider = "azure" | "copilot" | "chatgpt" | "claude_code" | "claude_api";
 
 export interface ModelConfig {
   provider: ModelProvider;

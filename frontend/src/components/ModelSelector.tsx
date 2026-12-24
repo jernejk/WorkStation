@@ -6,8 +6,11 @@ import CreateModel from "./CreateModel";
 import ManagedModelPanel from "./ManagedModel";
 
 const path = "/api/settings/model";
-export const names = { azure: "Azure AI Foundry", copilot: "GitHub Copilot", chatgpt: "ChatGPT", claude_code: "Claude Code" };
-const choices = { ...names, claude_code: "Claude Code (your Claude plan)" };
+export const names = {
+  azure: "Azure AI Foundry", copilot: "GitHub Copilot", chatgpt: "ChatGPT", claude_code: "Claude Code", claude_api: "Claude API",
+};
+// The two ways to use Claude sit together, each saying who pays.
+const claude = { claude_code: "Claude Code (your Claude plan)", claude_api: "Claude API key (pay as you go)" };
 type Choice = { id: string; name: string };
 type Props = { data: ModelConfig; onSaved: () => void; onSkip?: () => void; onAccountChange?: () => void };
 
@@ -35,7 +38,10 @@ export default function ModelSelector({ data, onSaved, onSkip, onAccountChange }
             setSaved("");
             setProvider(e.target.value as ModelProvider);
           }}>
-            {Object.entries(choices).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+            {Object.entries(names).filter(([id]) => !(id in claude)).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+            <optgroup label="Claude">
+              {Object.entries(claude).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+            </optgroup>
           </select>
         </div>
         {provider === "azure" ? (
@@ -44,7 +50,11 @@ export default function ModelSelector({ data, onSaved, onSkip, onAccountChange }
           <ClaudeFields data={data} setBusy={setBusy} done={done}
             onDisconnect={() => { setSaved("WorkStation has stopped using Claude Code. You're still signed in to it."); (onAccountChange ?? onSaved)(); }} />
         ) : (
-          <SubscriptionFields onDisconnect={() => { setSaved(""); (onAccountChange ?? onSaved)(); }} key={provider} provider={provider} data={data} busy={busy} setBusy={setBusy} done={done} />
+          <SubscriptionFields key={provider} provider={provider} data={data} busy={busy} setBusy={setBusy} done={done}
+            onDisconnect={() => {
+              setSaved(provider === "claude_api" ? "Key removed. WorkStation has stopped using the Claude API." : "");
+              (onAccountChange ?? onSaved)();
+            }} />
         )}
         {saved && <p role="status" className="text-teal-700 dark:text-teal-300">{saved}</p>}
         {onSkip && <button className="btn-secondary" onClick={onSkip}>{data.enabled ? "Keep the current model" : "Skip for now"}</button>}
@@ -57,9 +67,13 @@ type Actions = { busy: boolean; setBusy: (value: boolean) => void; done: (messag
 
 type Account = { connected: boolean; registered: boolean; pending: boolean; email?: string; error: string };
 
-function SubscriptionFields({ provider, data, busy, setBusy, done, onDisconnect }: Actions & { onDisconnect: () => void; provider: "copilot" | "chatgpt"; data: ModelConfig }) {
+function SubscriptionFields({ provider, data, busy, setBusy, done, onDisconnect }: Actions & { onDisconnect: () => void; provider: "copilot" | "chatgpt" | "claude_api"; data: ModelConfig }) {
   const current = data.provider === provider;
   const chat = provider === "chatgpt";
+  const claudeKey = provider === "claude_api";
+  const secretName = claudeKey ? "key" : "token";
+  // Once a key is removed, the provider stays chosen with nothing saved.
+  const saved = current && data.enabled;
   const [account, setAccount] = useState<Account>();
   const [disconnected, setDisconnected] = useState(false);
   const [token, setToken] = useState("");
@@ -103,11 +117,28 @@ function SubscriptionFields({ provider, data, busy, setBusy, done, onDisconnect 
     }
   }
 
+  async function removeKey() {
+    setBusy(true);
+    setError("");
+    try {
+      await api.del(path + "/claude-api");
+      setToken("");
+      clear();
+      onDisconnect();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function act(list: boolean) {
     setBusy(true);
     setLoading(list);
     setError("");
-    const body = chat ? { provider, model } : { provider, copilot_token: token.trim(), model };
+    const body = chat ? { provider, model }
+      : claudeKey ? { provider, api_key: token.trim(), model }
+      : { provider, copilot_token: token.trim(), model };
     try {
       if (list) {
         const choices = await api.post<Choice[]>(path + "/models", body);
@@ -131,8 +162,14 @@ function SubscriptionFields({ provider, data, busy, setBusy, done, onDisconnect 
   return (
     <div className="space-y-3">
       <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-amber-950 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-100">
-        After you save, WorkStation sends work content, including messages and attachments, to <strong>{names[provider]}</strong>.
-        Automatic analysis can use many credits. Check your organisation allows this.
+        {claudeKey ? <>
+          <p>After you save, WorkStation sends work content, including messages, documents and images, to <strong>Anthropic</strong>.
+            Check your organisation allows this.</p>
+          <p className="mt-1">Use is billed to your API key, not to a Claude plan. Automatic analysis can use a lot.</p>
+        </> : <>
+          After you save, WorkStation sends work content, including messages and attachments, to <strong>{names[provider]}</strong>.
+          Automatic analysis can use many credits. Check your organisation allows this.
+        </>}
       </div>
       {chat ? (
         <div className="space-y-2">
@@ -166,23 +203,32 @@ function SubscriptionFields({ provider, data, busy, setBusy, done, onDisconnect 
           {account?.error && <p role="alert" className="text-red-600 dark:text-red-400">{account.error}</p>}
         </div>
       ) : <>
-      <p>
+      {!claudeKey && <p>
         <a className="text-brand-700 underline dark:text-brand-300" href="https://github.com/settings/personal-access-tokens/new?name=WorkStation+AI" target="_blank" rel="noreferrer">Create a fine-grained token</a>{" "}
         on the personal account with your Copilot seat. Under Account permissions, add <strong>Copilot Requests</strong>.
         The token for displaying credits is separate.
-      </p>
+      </p>}
+      {claudeKey && <p>
+        <a className="text-brand-700 underline dark:text-brand-300" href="https://platform.claude.com/settings/keys" target="_blank" rel="noreferrer">Create an API key</a>{" "}
+        in the Claude Console. Anthropic bills it separately from any Claude plan.
+      </p>}
       <div>
-        <label className="eyebrow mb-1 block" htmlFor="copilot-token">GitHub Copilot token</label>
-        <input className="input" id="copilot-token" type="password" autoComplete="new-password" value={token}
-          placeholder={current ? "Leave blank to use the saved token" : "Paste the token here"}
+        <label className="eyebrow mb-1 block" htmlFor={provider + "-secret"}>{claudeKey ? "Anthropic API key" : "GitHub Copilot token"}</label>
+        <input className="input" id={provider + "-secret"} type="password" autoComplete="new-password" value={token}
+          placeholder={saved ? `Leave blank to use the saved ${secretName}` : `Paste the ${secretName} here`}
           onChange={(e) => { setToken(e.target.value); clear(); }} />
         <p className="mt-1 text-xs muted">
-          {data.key_encrypted ? "Encrypted for your Windows account." : "Stored in the local database without encryption."} GitHub’s runtime downloads on first use.
+          {data.key_encrypted ? "Encrypted for your Windows account." : "Stored in the local database without encryption."}
+          {claudeKey ? " It’s never shown again." : " GitHub’s runtime downloads on first use."}
         </p>
       </div>
+      {claudeKey && saved && <div className="space-y-1">
+        <button type="button" className="btn-secondary" onClick={removeKey}>Remove the key</button>
+        <p className="text-xs muted">Removing it stops AI requests until you test and save another model.</p>
+      </div>}
       </>}
       {ready &&
-      <button type="button" className="btn-secondary" disabled={busy || (!chat && !token.trim() && !current)} onClick={() => act(true)}>
+      <button type="button" className="btn-secondary" disabled={busy || (!chat && !token.trim() && !saved)} onClick={() => act(true)}>
         {loading ? "Loading models…" : models.length ? "Refresh models" : "Load models"}
       </button>}
       {ready && (models.length > 0 || model) && <>
@@ -197,7 +243,7 @@ function SubscriptionFields({ provider, data, busy, setBusy, done, onDisconnect 
         <button type="button" className="btn-primary" disabled={!model || busy} onClick={() => act(false)}>
           {busy && !loading ? "Testing…" : "Test and save"}
         </button>
-        <p className="text-xs muted">The test sends one short question without any work data. It uses your plan.</p>
+        <p className="text-xs muted">The test sends one short question without any work data. {claudeKey ? "It’s billed to your key." : "It uses your plan."}</p>
       </>}
       {error && <p role="alert" className="text-red-600 dark:text-red-400">{error}</p>}
     </div>

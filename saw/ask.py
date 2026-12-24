@@ -838,7 +838,7 @@ def run_agent(
 
     # Providers with their own tool loop use the same lookup callback and session.
     sub = settings._subscription
-    if sub and sub.provider in ("copilot", "claude_code") and call_model is _real_call_model:
+    if sub and sub.provider in ("copilot", "claude_code", "claude_api") and call_model is _real_call_model:
         from . import llm_call
 
         with llm_usage.task("ask", on_wait=on_wait):

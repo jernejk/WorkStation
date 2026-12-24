@@ -61,6 +61,13 @@ the data folder in place: delete it to remove everything.
   your kind of account: see Anthropic's [data usage](https://code.claude.com/docs/en/data-usage) and
   [legal and compliance](https://code.claude.com/docs/en/legal-and-compliance) pages. **Disconnect** stops
   WorkStation using Claude Code; you stay signed in to it.
+- **Claude API key**, if selected, sends the same work content, including images you attach in Ask, to Anthropic's API
+  (api.anthropic.com) under your own key, and Anthropic bills the key. The key is encrypted for your Windows account
+  and never shown again. WorkStation ignores any Anthropic key or sign-in set elsewhere on your PC. With Opus 5.5,
+  Sonnet 5.5 or Fable, Anthropic may pass a request the model declines to another Claude model. The terms for API keys
+  aren't the ones for Claude plans: see Anthropic's [commercial terms](https://www.anthropic.com/legal/commercial-terms)
+  and [API data retention](https://platform.claude.com/docs/en/manage-claude/api-and-data-retention). **Remove the
+  key**, or saving another provider, deletes it from WorkStation. You can also delete it in the Claude Console.
 - **Microsoft 365** only receives what you ask for: an email draft saved to Outlook Drafts, a Teams reply you
   posted (and its Undo), or a block of time booked on your own calendar with no one invited (and its Undo or
   deletion). Each is off until you turn it on in Settings, and only happens when you click. WorkStation never sends

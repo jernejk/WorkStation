@@ -229,7 +229,7 @@ On any list of conversations (Today, Conversations, a topic), click a row once a
 - Everything is stored in a database on your PC. WorkStation's window only listens on your own machine.
 - Microsoft 365 is read through your own Logic App, with your own permissions; nothing is stored in Azure.
 - WorkStation sends conversation text to the provider you choose in **Settings → AI model** (Azure AI Foundry, GitHub
-  Copilot, ChatGPT or Claude Code) for analysis.
+  Copilot, ChatGPT, Claude Code or a Claude API key) for analysis.
 - Security-classified mail, personal mail and automated mail bodies are left out before anything is stored, and
   obvious secrets are redacted.
 - Once a day WorkStation sends usage counts and a random installation ID, never names or content. The ID links reports

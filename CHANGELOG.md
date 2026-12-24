@@ -12,6 +12,11 @@ Key changes in each version, newest first. Shown on WorkStation's **About** page
   happens with Anthropic. Use counts towards your plan's limits, or is billed to your API key if Claude Code uses one.
   Ask can't save memories with it.
 
+- **Use Claude with an API key**: run WorkStation's AI on your own Anthropic API key, with images in Ask.
+
+  Choose Claude API key in setup or Settings → AI model, paste the key, load its models, then test and save. Anthropic
+  bills what you use, separately from any Claude plan. **Remove the key** forgets it.
+
 ## 0.9.6 – 23 December 2026
 
 ### Everyday use

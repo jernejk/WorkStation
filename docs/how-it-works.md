@@ -159,6 +159,11 @@ admin consent or IT involvement is needed. Analysis uses the provider selected i
   session saved. The prompt goes in on standard input. For Ask, the model names one of WorkStation's read-only lookups
   at a time in a JSON reply, and WorkStation runs it. Two requests run at once at most, and one that takes too long is
   stopped with everything it started. WorkStation keeps no Claude sign-in; it only reads `claude auth status`.
+- **Claude API** uses Anthropic's Python SDK with only the saved key and Anthropic's own address: `ANTHROPIC_*`
+  variables and Anthropic sign-in files on the PC are ignored. Models come from the key's own list. Ask gives Claude
+  WorkStation's lookups as tools, sends images as they are, and returns Claude's replies unchanged between lookups. The
+  tools and instructions are cached between lookups. A busy service is waited for and tried again as for Azure
+  (`saw/claude_api.py`).
 - **Azure AI model costs:** work nobody is waiting for (reading conversations, the follow-up check, learning about you and
   topic suggestions, during a collection run) is sent on Azure's **Flex** tier, which costs half as much for the same
   model and answers a little later when Azure is busy. If Flex is busy, takes over 10 minutes, or isn't offered for the

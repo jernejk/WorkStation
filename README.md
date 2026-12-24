@@ -306,8 +306,12 @@ You need:
   dollars a month.
 - **Your work Microsoft 365 account.**
 
-To use Claude instead of Azure's models, you also need [Claude Code](https://code.claude.com/docs/en/setup) installed,
-with an account it can sign in to. WorkStation runs your copy, and use counts towards your own plan's limits.
+To use Claude instead of Azure's models, you also need one of these:
+
+- [Claude Code](https://code.claude.com/docs/en/setup) installed, with an account it can sign in to. WorkStation runs
+  your copy, and use counts towards your own plan's limits.
+- An [Anthropic API key](https://platform.claude.com/settings/keys). Anthropic bills what you use, separately from any
+  Claude plan.
 
 Download `WorkStation-Setup-<version>.exe` from the
 [latest release](https://github.com/loryanstrant/WorkStation/releases/latest), run it, and follow
@@ -324,7 +328,7 @@ The release workflow signs and timestamps new Windows builds through Azure Artif
   minutes while it's running.
 - **A Logic App in your own Azure subscription** relays to Microsoft 365's Work IQ connectors under your own sign-in.
   There's no app registration, admin consent or IT involvement, and it stores nothing.
-- **Your chosen AI model** (Azure AI Foundry, GitHub Copilot, ChatGPT or Claude Code) reads conversations to find what's asked of you and to answer questions.
+- **Your chosen AI model** (Azure AI Foundry, GitHub Copilot, ChatGPT, Claude Code or a Claude API key) reads conversations to find what's asked of you and to answer questions.
 
 WorkStation reads Microsoft 365; it can't change it, apart from saving an email draft or posting a Teams reply, each
 off until you turn it on and only when you click. Once a day it sends usage counts and a random installation ID, which

@@ -149,6 +149,21 @@ connection still uses Azure.
 With Claude Code, Ask can't read images or save memories. To stop WorkStation using it, choose **Disconnect**. You
 stay signed in to Claude Code.
 
+**Claude API key (pay as you go)**
+
+1. [Create an API key](https://platform.claude.com/settings/keys) in the Claude Console. Anthropic bills what you use,
+   separately from any Claude plan.
+2. Choose **Claude API key (pay as you go)**, paste the key and choose **Load models**.
+3. Choose a model (Claude Opus 5.5 is listed first) and select **Test and save**. The test uses a short sample
+   question. WorkStation keeps the old provider until the test succeeds.
+4. Automatic analysis can use a lot, so keep an eye on use and cost in the Claude Console. Anthropic's
+   [pricing](https://platform.claude.com/docs/en/about-claude/pricing),
+   [commercial terms](https://www.anthropic.com/legal/commercial-terms) and
+   [API data retention](https://platform.claude.com/docs/en/manage-claude/api-and-data-retention) apply.
+
+With an API key, Ask reads images and saves memories as it does with Azure. To stop WorkStation using the key, choose
+**Remove the key**.
+
 **Azure AI Foundry**
 
 WorkStation shows your subscription's quota tier and the model it will create. Choose **Create my AI model**. In a

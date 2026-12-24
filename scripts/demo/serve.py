@@ -154,6 +154,7 @@ def _stand_ins(slow_ai: bool = False) -> None:
     import saw.copilot_usage
     import saw.chatgpt_auth
     import saw.chatgpt_model
+    import saw.claude_api
     import saw.crimes
     import saw.github_model
     import saw.llmconfig
@@ -165,6 +166,10 @@ def _stand_ins(slow_ai: bool = False) -> None:
     saw.github_model.models = lambda sub: [{"id": "gpt-5-mini", "name": "GPT-5 mini"},
                                           {"id": "gpt-6.1-sol", "name": "GPT-6.1 Sol"}]
     saw.github_model.complete = lambda *a, **kw: {"output_text": '{"ok":true}'}
+    saw.claude_api.models = lambda sub: [{"id": "claude-opus-5-5", "name": "Claude Opus 5.5"},
+                                         {"id": "claude-sonnet-5-5", "name": "Claude Sonnet 5.5"},
+                                         {"id": "claude-haiku-5-5", "name": "Claude Haiku 5.5"}]
+    saw.claude_api.complete = lambda *a, **kw: {"output_text": '{"ok":true}'}
     demo_account = {"connected": False, "pending": False, "registered": False, "error": ""}
     saw.chatgpt_auth.status = lambda: dict(demo_account)
     saw.chatgpt_auth.start = lambda new=False: demo_account.update(connected=True, email=world.ME_EMAIL) or dict(demo_account)

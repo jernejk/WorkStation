@@ -16,6 +16,7 @@ dependencies = [
     "msal>=1.28",
     "PyJWT[crypto]>=2.10,<3",
     "microsoft-copilot-sdk==2.0.16",
+    "anthropic>=1.17,<2",
     "tzlocal>=5.2",
     "tzdata>=2024.1",
 ]
