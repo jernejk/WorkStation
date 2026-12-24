@@ -94,6 +94,9 @@ def main() -> None:
     log.info("worker started; interval %s min", settings.collect_interval_minutes)
     while True:
         delay = POLL_SECONDS
+        if backup.wanted():
+            time.sleep(0.5)  # someone's backup or restore goes first
+            continue
         try:
             with backup.exclusive():
                 delay = _poll()

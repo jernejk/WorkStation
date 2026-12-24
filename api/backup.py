@@ -86,30 +86,32 @@ def check(body: Folder):
 
 @router.post("/configure")
 def configure(body: Configure):
-    with backup.exclusive():
-        backup.configure(body.path, body.checked())
+    phrase = body.checked()
+    with backup.exclusive(wait=True):
+        backup.configure(body.path, phrase)
         backup.run()
     return status()
 
 
 @router.post("/now")
 def now():
-    with backup.exclusive():
+    with backup.exclusive(wait=True):
         backup.run()
     return status()
 
 
 @router.post("/disable")
 def disable():
-    with backup.exclusive():
+    with backup.exclusive(wait=True):
         backup.disable()
     return status()
 
 
 @router.post("/phrase")
 def change(body: Change):
-    with backup.exclusive():
-        backup.change_phrase(body.current.get_secret_value(), body.checked())
+    phrase = body.checked()
+    with backup.exclusive(wait=True):
+        backup.change_phrase(body.current.get_secret_value(), phrase)
     return status()
 
 
@@ -122,7 +124,7 @@ def copies(body: Unlock):
 def restore(body: Restore):
     if not body.replace:
         raise backup.BackupError("Confirm that you want to replace the data and settings on this PC.")
-    with backup.exclusive():
+    with backup.exclusive(wait=True):
         if setup_azure.busy() or chatgpt_auth.status()["pending"] or setup_model.job["status"] == "running":
             raise backup.BackupError("Finish signing in or setting up your model before restoring.")
         reconnect = backup.restore(body.path, body.phrase.get_secret_value(), body.id, body.index)

@@ -2,6 +2,8 @@
 
 import os
 import secrets
+import threading
+import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -244,12 +246,60 @@ def test_local_api_confirmation_and_worker_lock(folder, monkeypatch):
     assert out.json()["last"] and PHRASE not in out.text
     info = c.post("/api/backup/list", json=body).json()["copies"][0]
     restore = {**body, **info, "replace": True}
+    monkeypatch.setattr(b, "WAIT", 0.05)
     with b.exclusive():
-        assert c.post("/api/backup/restore", json=restore).status_code == 400
+        assert "running" in c.post("/api/backup/restore", json=restore).text
+    assert not b.wanted()
     assert c.post("/api/backup/restore", json={**restore, "replace": False}).status_code == 400
     assert c.post("/api/backup/restore", json={**restore, "index": "../key"}).status_code == 400
     out = c.post("/api/backup/restore", json=restore).json()
-    assert out["restored"] and any("Azure" in step for step in out["reconnect"])
+    assert out["restored"] and [r["step"] for r in out["reconnect"]][0] == "microsoft365"
+
+
+def test_someone_waiting_goes_before_the_worker(folder):
+    archive, _ = _first(folder)
+    seen, done = [], threading.Event()
+
+    def person():
+        with b.exclusive(wait=True):
+            seen.append("person")
+        done.set()
+
+    with b.exclusive():  # the worker, collecting
+        t = threading.Thread(target=person)
+        t.start()
+        while not b.wanted():
+            time.sleep(0.01)
+        with SessionLocal() as s:
+            assert b.status(s)["progress"] == "waiting" and not seen
+    assert done.wait(5) and seen == ["person"] and not b.wanted()
+    t.join()
+
+
+def test_a_damaged_file_is_written_again_and_an_unreadable_old_index_stops_nothing(folder, monkeypatch):
+    archive, name = _first(folder)
+    for blob in archive.glob("*.blob"):
+        blob.write_bytes(blob.read_bytes()[:-1])
+    monkeypatch.setattr(b, "_now", lambda: NOW + timedelta(days=1))
+    b.run()
+    assert not b._config()["error"]
+    new = next(n for n in b._indices(archive) if n != name)
+    b.restore(folder, PHRASE, archive.name, new)
+    (archive / name).write_bytes(b"cut short")
+    blobs = set(archive.glob("*.blob"))
+    b._save({**{"path": folder, "id": archive.name, "start": NOW.isoformat()},
+             "key": secret.protect(b._unlock(archive, PHRASE).hex())})
+    b.run()
+    assert not b._config()["error"] and blobs <= set(archive.glob("*.blob"))
+
+
+def test_a_message_that_looks_like_a_marker_is_kept(folder):
+    with SessionLocal.begin() as s:
+        s.add(Item(id="one", thread_key="two", source="mail", ts=NOW, body="plain: a note from Kestrel"))
+    archive, name = _first(folder)
+    b.restore(folder, PHRASE, archive.name, name)
+    with SessionLocal() as s:
+        assert s.get(Item, "one").body == "plain: a note from Kestrel"
 
 
 def test_large_rows_and_incremental_edit(folder, monkeypatch):

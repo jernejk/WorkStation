@@ -9,6 +9,7 @@ import base64
 import hashlib
 import hmac
 import json
+import logging
 import os
 import re
 import secrets
@@ -17,6 +18,7 @@ import sqlite3
 import sys
 import tempfile
 import threading
+import time
 from contextlib import contextmanager
 from datetime import date, datetime, timedelta, timezone
 from itertools import batched
@@ -33,6 +35,7 @@ from .config import settings
 from .db import Base, SessionLocal, engine
 from .state import get_state, set_state
 
+log = logging.getLogger(__name__)
 KEY = "backup.local"
 ROOT = "WorkStation backups"
 ID = r"[0-9a-f]{32}"
@@ -121,8 +124,8 @@ def _lines(conn, table):
                     value = value.isoformat()
                 elif isinstance(value, bytes):
                     value = base64.b64encode(value).decode()
-                elif _private(value):
-                    value = ""
+                elif isinstance(value, str) and value.startswith(secret.DPAPI):
+                    value = ""  # not PLAIN here: a message may well start with "plain:"
                 values.append(value)
             yield _json(values) + b"\n", [values[i] for i in pk]
 
@@ -244,23 +247,25 @@ def _reconnect(conn):
     """Record only what to ask for after a move, never the connection details."""
     state = Base.metadata.tables["sync_state"]
     rows = dict(conn.execute(select(state.c.key, state.c.value).where(state.c.key.in_(
-        (appconfig.KEY, llmconfig.KEY, "chatgpt.account")))).all())
+        (appconfig.KEY, llmconfig.KEY)))).all())
     app = rows.get(appconfig.KEY) or {}
     model = rows.get(llmconfig.KEY) or {}
     provider = (model.get("subscription") or {}).get("provider")
-    steps = ["Sign in to Azure and reconnect the Logic App to Microsoft 365."]
+    steps = [("microsoft365", "Connect Microsoft 365 again.")]
     if provider == "copilot":
-        steps.append("Add your GitHub Copilot Requests token.")
-    if provider == "chatgpt" or rows.get("chatgpt.account"):
-        steps.append("Sign in to ChatGPT again.")
-    if model.get("api_key") or (not provider and settings.llm_api_key):
-        steps.append("Reconnect your Azure AI model with its API key.")
-    if app.get("github_token", settings.github_token):
-        steps.append("Add your GitHub token for Copilot credits.")
+        steps.append(("model", "Add your GitHub Copilot token for the AI model."))
+    elif provider == "chatgpt":
+        steps.append(("model", "Sign in to ChatGPT again."))
+    elif provider:
+        steps.append(("model", "Check your AI model and sign in to it again."))
+    elif model.get("api_key") or settings.llm_api_key:
+        steps.append(("model", "Add the API key for your Azure AI model."))
     if app.get("browser_profiles", settings.browser_profiles):
-        steps.append("Select your work Edge profiles again.")
-    steps.append("Set up daily backups on this PC.")
-    return steps
+        steps.append(("browser", "Choose your work Edge profiles again."))
+    if app.get("github_token", settings.github_token):
+        steps.append(("github", "Add your GitHub token for Copilot credits."))
+    steps.append(("backup", "Turn on daily backup on this PC."))
+    return [{"step": step, "text": text} for step, text in steps]
 
 
 def _snapshot(folder, key, now, machine):
@@ -282,16 +287,23 @@ def _snapshot(folder, key, now, machine):
                 name = hmac.digest(names_key, t.name.encode() + b"/" + data, "sha256").hex() + ".blob"
                 path = folder / name
                 aad = t.name + "/" + name
-                if not path.exists():
+                try:
+                    good = path.exists() and _open(key, aad, _read(path, LIMIT + 28)) == data
+                except BackupError as e:
+                    if str(e) != DAMAGED:
+                        raise
+                    good = False
+                if not good:  # new, or damaged since: a new snapshot must never point at a bad file
                     _atomic(path, _seal(key, aad, data))
-                else:
-                    # Don't commit a new snapshot pointing at a corrupt or truncated file.
-                    _open(key, aad, _read(path, LIMIT + 28))
                 blocks.append([name, len(data) + 28])
                 manifest["size"] += len(data) + 28
     name = secrets.token_hex(16) + ".index"
     _atomic(folder / name, _seal(key, name, _json(manifest)))
-    _prune(folder, key, now)
+    try:
+        _prune(folder, key, now)
+    except BackupError:
+        # An older index can't be read, so there's no telling which files it used. Remove nothing; today's backup is good.
+        log.warning("backup: an older backup can't be read, so nothing old was removed")
     return manifest
 
 
@@ -474,7 +486,7 @@ def restore(path, phrase, ident, index):
             _stage(stage, folder, key, m)
         with _phase("restoring"):
             _replace(stage, key, m)
-    return m.get("reconnect", ["Reconnect Azure, Microsoft 365 and your AI provider. Set up daily backups again."])
+    return m["reconnect"]
 
 
 def _windows_folders():
@@ -551,9 +563,9 @@ def _now():
 def status(s):
     cfg = get_state(s, KEY)
     if not cfg:
-        return {"enabled": False, "progress": _progress}
+        return {"enabled": False, "progress": progress()}
     since = datetime.fromisoformat(cfg.get("success") or cfg["start"])
-    return {"enabled": True, "progress": _progress, "path": cfg["path"], "last": cfg.get("success"), "error": cfg.get("error"),
+    return {"enabled": True, "progress": progress(), "path": cfg["path"], "last": cfg.get("success"), "size": cfg.get("size"), "error": cfg.get("error"),
             "overdue": _now() - since >= timedelta(days=3)}
 
 
@@ -620,7 +632,7 @@ def run(*, daily=False):
         with _phase("backing_up"):
             folder = _archive(cfg["path"], cfg["id"])
             _wrapper(folder)
-            _snapshot(folder, _data_key(cfg), now, _machine())
+            size = _snapshot(folder, _data_key(cfg), now, _machine())["size"]
             error = _sync_warning(folder)
     except BackupError as e:
         error = str(e)
@@ -629,21 +641,39 @@ def run(*, daily=False):
     except Exception:
         error = "Couldn't finish the backup. Try again from Settings."
     if not error:
-        cfg["success"] = now.isoformat()
+        cfg.update(success=now.isoformat(), size=size)
     _save({**cfg, "attempt": now.isoformat(), "error": error})
 
 
 _lock = threading.Lock()
+WAIT = 300  # seconds a backup or restore someone asked for waits for a collection to finish
+_waiting = set()
+
+
+def progress():
+    return _progress or ("waiting" if _waiting else None)
+
+
+def wanted():
+    """Someone is waiting: the worker lets them go first, or fetching a long history would keep them out for hours."""
+    return bool(_waiting)
 
 
 @contextmanager
-def exclusive():
-    """One worker operation, backup or restore. Fail fast, without locking user data.
+def exclusive(wait=False):
+    """One worker operation, backup or restore, without locking user data. Fails fast unless told to wait.
 
     The desktop threads share the lock. Postgres also covers a separately hosted worker.
     """
     busy = "A collection, backup or restore is running. Try again when it finishes."
-    if not _lock.acquire(blocking=False):
+    me = object()
+    if wait:
+        _waiting.add(me)
+    try:
+        got = _lock.acquire(timeout=WAIT if wait else 0)
+    finally:
+        _waiting.discard(me)
+    if not got:
         raise BackupError(busy)
     try:
         if engine.dialect.name == "postgresql":
